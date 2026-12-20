@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { existsSync } from 'node:fs'
 import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
@@ -8,12 +9,14 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import type { Api, FileItem, Policy, Settings, State } from '../shared/api.ts'
 import { parseAddress } from '../shared/address.ts'
-import { canOpenOutside, SCHEME } from '../shared/open.ts'
+import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { Connections } from './connections.ts'
 import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
+import { Media } from './media.ts'
 import { pack, read } from './portable.ts'
+import { Search } from './search.ts'
 import { Store } from './store.ts'
 import { downloadJob, localName, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
@@ -40,11 +43,13 @@ let store: Store
 let connections: Connections
 let jobs: Jobs
 let updater: Updater
+let media: Media
+let search: Search
 const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string } | { kind: 'import'; file: ReturnType<typeof read> }>()
 
 // ---- 화면에 상태 보내기 ----
 
-const state = (): State => ({ settings: store.data.settings, connections: connections.views(), jobs: jobs.views(), update: updater.view, autoStart: autoStart() })
+const state = (): State => ({ settings: store.data.settings, connections: connections.views().map((c) => ({ ...c, index: search.view(c.id) })), jobs: jobs.views(), update: updater.view, autoStart: autoStart() })
 let timer: NodeJS.Timeout | undefined
 /** 전송 중에는 변경이 잦아 0.1초에 한 번만 보낸다 */
 function changed(): void {
@@ -64,7 +69,9 @@ async function start(): Promise<void> {
     },
     decrypt: async (s: string) => (await safeStorage.decryptStringAsync(Buffer.from(s, 'base64'))).result,
   }
-  connections = new Connections(store, crypto, `NAS Drive (${hostname()})`, changed)
+  connections = new Connections(store, crypto, `NAS Drive (${hostname()})`, changed, (id) => { if (store.data.settings.autoIndex) void search.auto(id).catch(() => {}) })
+  search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed)
+  media = new Media(join(app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), (id, run) => connections.use(id, run))
   jobs = new Jobs(changed)
   // 개발 중에만 시험용 주소로 바꿀 수 있다. 설치본은 항상 GitHub를 본다
   const test = app.isPackaged ? undefined : process.env.NAS_DRIVE_TEST_UPDATE
@@ -79,7 +86,7 @@ async function start(): Promise<void> {
     },
   })
 
-  protocol.handle(SCHEME, (r) => serveFile(r, (id, run) => connections.use(id, run)))
+  protocol.handle(SCHEME, (r) => (new URL(r.url).searchParams.has('play') ? media.stream(r) : serveFile(r, (id, run) => connections.use(id, run))))
   void cleanOpened()
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   nativeTheme.themeSource = store.data.settings.mode
@@ -90,6 +97,10 @@ async function start(): Promise<void> {
   // 자동 시작이면 트레이에서 기다린다
   if (!process.argv.includes('--hidden') || !tray) openWindow()
   void connections.startAll()
+  for (const c of store.data.connections) void search.open(c.id).catch(() => {})
+  setInterval(() => {
+    if (store.data.settings.autoIndex) for (const c of connections.views()) if (c.status === 'connected') void search.auto(c.id).catch(() => {})
+  }, 3600_000)
 
   void updater.clean().then(() => {
     if (!app.isPackaged && !test) return
@@ -169,7 +180,8 @@ app.on('before-quit', (e) => {
   }
   quitting = true
   jobs?.cancelAll()
-  void Promise.all([logout(), cleanOpened()]).then(() => {
+  media?.close()
+  void Promise.all([search?.close().catch(() => {}), logout(), cleanOpened()]).then(() => {
     closed = true
     app.quit()
   })
@@ -200,6 +212,8 @@ async function installUpdate(): Promise<void> {
   quitting = true
   updater.installing()
   jobs.cancelAll()
+  media.close()
+  await search.close().catch(() => {})
   await logout()
   try {
     const [file, args] = await updater.command(process.pid)
@@ -265,7 +279,7 @@ const bool = (x: unknown): boolean => x === true
 const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   skin: (x) => oneOf(x, 'auto', 'win', 'mac'), mode: (x) => oneOf(x, 'system', 'light', 'dark'), view: (x) => oneOf(x, 'list', 'tile'), closeToTray: bool,
   startTabs: (x) => oneOf(x, 'first', 'last'), openWith: (x) => oneOf(x, 'double', 'single'), treeFollow: bool, showExt: bool, showHidden: bool, foldersFirst: bool, checkboxes: bool, compact: bool,
-  relativeDate: bool, infoPane: bool, openIn: (x) => oneOf(x, 'app', 'outside'), confirmDelete: bool, warnExt: bool, autoUpdate: bool, sortKey: (x) => oneOf(x, 'name', 'mtime', 'kind', 'size'), sortDesc: bool,
+  relativeDate: bool, infoPane: bool, openIn: (x) => oneOf(x, 'app', 'outside'), confirmDelete: bool, warnExt: bool, autoUpdate: bool, sortKey: (x) => oneOf(x, 'name', 'mtime', 'kind', 'size'), sortDesc: bool, searchIn: (x) => oneOf(x, 'folder', 'nas', 'all'), autoIndex: bool,
   // 폴더는 고르는 창으로만 정한다. 화면에서는 비우기만 할 수 있다
   downloadFolder: (x) => { if (x !== '') throw new Error('잘못된 요청입니다'); return '' },
   lastTabs: (x) => { if (!Array.isArray(x)) throw new Error('잘못된 요청입니다'); return x.slice(0, 50).map((t: { conn: unknown; path: unknown }) => ({ conn: text(t.conn), path: text(t.path) })) },
@@ -312,8 +326,13 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   async removeConnection(id) {
     jobs.cancelAll(text(id))
     await connections.remove(id)
+    await search.forget(id)
   },
-  list: (id, path) => connections.listAll(text(id), text(path)),
+  async list(id, path) {
+    const items = await connections.listAll(text(id), text(path))
+    void search.seen(id, path, items).catch(() => {})
+    return items
+  },
   mkdir: (id, parent, name) => connections.use(text(id), (n) => n.mkdir(text(parent), text(name))),
   rename: (id, path, name) => connections.use(text(id), (n) => n.rename(text(path), text(name))),
   async existing(id, dest, names) {
@@ -347,7 +366,10 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const s = staged.get(text(token))
     staged.delete(token)
     if (s?.kind !== 'download') throw new Error('저장할 폴더를 다시 선택하세요')
-    jobs.add('download', s.id, title(s.items.map((i) => i.name)), downloadJob(() => connections.provider(s.id), s.items, s.folder, policyOf(policy)))
+    let saved: string | undefined
+    const make = (p: Policy) => downloadJob(() => connections.provider(s.id), s.items, s.folder, p, (path) => { saved = path })
+    // 다시 받을 때는 전에 받은 파일을 고쳤을 수 있으므로 덮어쓰지 않는다
+    jobs.add('download', s.id, title(s.items.map((i) => i.name)), make(policyOf(policy)), { again: () => make('keep'), saved: () => saved })
   },
   async transfer(id, paths, dest, move, policy) {
     const list = texts(paths)
@@ -383,7 +405,32 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   },
   cancelJob: async (id) => jobs.cancel(id),
   retryJob: async (id) => jobs.retry(id),
+  removeJob: async (id) => jobs.remove(id),
+  async revealJob(id) {
+    const path = jobs.saved(id)
+    if (!path || !existsSync(path)) throw new Error('받은 파일이 그 자리에 없습니다')
+    shell.showItemInFolder(path)
+  },
   clearJobs: async () => jobs.clear(),
+  async search(q, id) {
+    const ids = connections.views().map((c) => c.id).filter((x) => id === undefined || x === id)
+    return search.find(text(q), ids, store.data.settings.showHidden)
+  },
+  async buildIndex(id) {
+    connections.provider(text(id))
+    void search.build(id).catch(() => {})
+  },
+  stopIndex: (id) => search.stop(text(id)),
+  async media(id, path, hevc) {
+    if (!['video', 'audio'].includes(openKind(text(path)) ?? '')) throw new Error('잘못된 요청입니다')
+    connections.provider(text(id))
+    return media.probe(fileUrl(id, path, 0), hevc === true)
+  },
+  async diagnose(id) {
+    const c = connections.views().find((x) => x.id === text(id))
+    const lines = await connections.use(id, (n) => n.diagnose())
+    return [`NAS Drive ${app.getVersion()}, ${process.platform}, ${c?.protocol} 연결`, ...lines].join('\n')
+  },
   checkUpdate: () => updater.check(false),
   async setAutoStart(on) {
     if (autoStart() === undefined) throw new Error('이 컴퓨터에서는 쓸 수 없습니다')

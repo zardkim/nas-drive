@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import type { ConnectionView, FileItem, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
+import type { ConnectionView, FileItem, Found, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
 import { addressText } from '../shared/address.ts'
 import { canOpenOutside, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
@@ -7,8 +7,10 @@ import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, UpdateButton 
 import { Files } from './Files.tsx'
 import { date, isHidden, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
 import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
+import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
 import { nasColor, Sidebar } from './Sidebar.tsx'
+import { percent, Transfers } from './Transfers.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
 
 const nas = window.nas
@@ -18,7 +20,6 @@ type Tab = { key: number; at: Place; back: Place[]; next: Place[] }
 type Clip = { conn: string; paths: string[]; move: boolean }
 type MenuItem = { label: string; keys?: string; off?: boolean; run: () => void } | null
 const JOB = { upload: '업로드', download: '다운로드', copy: '복사', move: '이동', delete: '삭제' }
-const JOB_STATUS = { queued: '대기 중', running: '', done: '완료', error: '실패', canceled: '취소됨' }
 let nextTab = 1
 
 export function App({ first }: { first: State }) {
@@ -117,12 +118,25 @@ export function App({ first }: { first: State }) {
     setCursor(-1)
   }, [here, tab.key])
   const ready = loaded?.at === here && online
+  const searching = settings.searchIn !== 'folder' && !!filter.trim()
+  const [foundCount, setFoundCount] = useState(0)
   const items = useMemo(() => {
-    if (!ready) return []
+    // 검색 결과를 보는 동안 뒤에 가려진 항목이 지워지거나 옮겨지지 않게 한다
+    if (!ready || searching) return []
     const f = filter.trim().normalize('NFC').toLowerCase()
     const shown = loaded!.items.filter((i) => (settings.showHidden || !isHidden(i.name)) && (!f || i.name.normalize('NFC').toLowerCase().includes(f)))
     return sorted(shown, settings.sortKey, settings.sortDesc, settings.foldersFirst)
-  }, [ready, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
+  }, [ready, searching, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
+  // '위치 열기'로 온 항목을 골라 둔다
+  const want = useRef('')
+  useEffect(() => {
+    const at = want.current ? items.findIndex((i) => i.path === want.current) : -1
+    if (at < 0) return
+    want.current = ''
+    anchor.current = at
+    setSelected(new Set([items[at]!.path]))
+    setCursor(at)
+  }, [items])
   // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
   const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
 
@@ -138,6 +152,17 @@ export function App({ first }: { first: State }) {
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => { if (update.error) setNotice(update.error) }, [update.error])
+  // 전송 목록을 열어 두지 않아도 다운로드의 결과를 알 수 있게 한다
+  const before = useRef(new Map<number, string>())
+  useEffect(() => {
+    for (const j of jobs) {
+      const was = before.current.get(j.id)
+      if (was === j.status) continue
+      before.current.set(j.id, j.status)
+      if (j.status === 'error') setNotice(`${j.title} ${JOB[j.kind]} 실패: ${j.error}`)
+      else if (j.status === 'done' && j.saved) setNotice(`${j.title}을(를) 다운로드했습니다`)
+    }
+  }, [jobs])
   const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => setNotice(e.message))
   /** 누른 즉시 바뀌어 보이도록 화면을 먼저 바꾸고 저장한다 */
   const setSettings = (p: Partial<Settings>) => {
@@ -173,8 +198,8 @@ export function App({ first }: { first: State }) {
     newFolder: () => setDialog(<NameDialog title="새 폴더" initial="새 폴더" action="만들기" isDir onClose={close} onSubmit={async (n) => { await nas.mkdir(conn, path, n); refresh() }} />),
     upload: () => attempt(async () => uploadStaged(await nas.pickUpload(false))),
     uploadFolder: () => attempt(async () => uploadStaged(await nas.pickUpload(true))),
-    download: (list = picked) => attempt(async () => {
-      const s = await nas.pickDownload(conn, list)
+    download: (list = picked, from = conn) => attempt(async () => {
+      const s = await nas.pickDownload(from, list)
       if (s) askPolicy(s.conflicts, true, (p) => attempt(() => nas.download(s.token, p)))
     }),
     copy: (move: boolean) => setClip({ conn, paths: picked.map((i) => i.path), move }),
@@ -197,15 +222,15 @@ export function App({ first }: { first: State }) {
       const what = picked.length === 1 ? `'${picked[0]!.name}'을(를)` : `${picked.length}개 항목을`
       confirm('삭제할까요?', `${what} ${connection!.name}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.`, '삭제', run)
     },
-    open: (i: FileItem, newTab = false) => {
-      if (i.isDir) return newTab ? addTab({ conn, path: i.path }) : go({ conn, path: i.path })
+    open: (i: FileItem, newTab = false, from = conn, all = items) => {
+      if (i.isDir) return newTab ? addTab({ conn: from, path: i.path }) : goNas(from, i.path)
       const k = openKind(i.name)
-      if (k === 'app' || (settings.openIn === 'outside' && canOpenOutside(i.name))) return act.outside(i)
-      if (!k) return act.download()
-      setViewing({ conn, item: i, list: items.filter((x) => !x.isDir && openKind(x.name) === k) })
+      if (k === 'app' || (settings.openIn === 'outside' && canOpenOutside(i.name))) return act.outside(i, from)
+      if (!k) return act.download([i], from)
+      setViewing({ conn: from, item: i, list: all.filter((x) => !x.isDir && openKind(x.name) === k) })
     },
-    outside: (i: FileItem) => attempt(async () => {
-      await nas.openOutside(conn, i)
+    outside: (i: FileItem, from = conn) => attempt(async () => {
+      await nas.openOutside(from, i)
       setNotice(`${i.name}을(를) 받아서 기본 앱으로 엽니다. 읽기 전용 사본입니다`)
     }),
   }
@@ -294,6 +319,24 @@ export function App({ first }: { first: State }) {
       { label: '붙여넣기', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: '새로 고침', keys: 'F5', run: refresh },
     ] })
   }
+  // ---- 검색 결과 ----
+  const openFound = (i: Found, all: Found[]) => {
+    if (i.isDir) setFilter('')
+    act.open(i, false, i.conn, all.filter((x) => x.conn === i.conn))
+  }
+  const placeOf = (i: Found) => {
+    want.current = i.path
+    setFilter('')
+    goNas(i.conn, parentOf(i.path))
+  }
+  const foundMenu = (e: MouseEvent, i: Found, all: Found[]) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setMenu({ x: e.clientX, y: e.clientY, items: [
+      ...(i.isDir || openKind(i.name) ? [{ label: '열기', keys: 'Enter', run: () => openFound(i, all) }] : []), { label: '위치 열기', run: () => placeOf(i) },
+      { label: '다운로드', off: parentOf(i.path) === '/', run: () => act.download([i], i.conn) },
+    ] })
+  }
   const removeNas = (c: ConnectionView) => confirm('목록에서 제거할까요?', `${c.name}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.`, '제거', () => attempt(() => nas.removeConnection(c.id)))
   const nasMenu = (e: MouseEvent, c: ConnectionView) => {
     e.preventDefault()
@@ -323,8 +366,10 @@ export function App({ first }: { first: State }) {
   const sel = picked.length === 1 ? picked[0]! : undefined
   const total = picked.reduce((n, i) => n + i.size, 0)
 
+  const scope = settings.searchIn === 'all' ? connections : connections.filter((c) => c.id === conn)
   let content: ReactNode
   if (!connections.length) content = <Empty title="NAS를 추가하세요" text="여러 대를 추가하면 왼쪽에 나란히 표시됩니다."><button type="button" className="primary" onClick={() => openConnect()}>NAS 추가</button></Empty>
+  else if (searching) content = <Results query={filter} scope={scope} single={settings.searchIn === 'all' ? undefined : conn} settings={settings} dark={dark} onFound={setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
   else if (!connection || connection.status === 'connecting') content = <Empty title="연결하는 중입니다" text={connection?.name ?? ''} />
   else if (connection.status === 'login') content = <Empty title="로그인이 필요합니다" text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>로그인</button></Empty>
   else if (connection.status === 'offline') {
@@ -368,7 +413,8 @@ export function App({ first }: { first: State }) {
           {connection && <button type="button" onClick={() => go({ conn, path: '/' })}><Icon name="nas" size={16} color={nasColor(connection, dark)} />{connection.name}</button>}
           {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
         </nav>
-        <div className="search"><Icon name="search" size={17} /><input type="search" aria-label="현재 폴더에서 찾기" placeholder="현재 폴더에서 찾기" value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} /></div>
+        <div className="search"><Icon name="search" size={17} /><input type="search" aria-label="찾기" placeholder={settings.searchIn === 'folder' ? '현재 폴더에서 찾기' : settings.searchIn === 'nas' ? `${connection?.name ?? 'NAS'}에서 찾기` : '모든 NAS에서 찾기'} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
+          <select aria-label="찾을 범위" title="찾을 범위" value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">이 폴더</option><option value="nas">이 NAS</option><option value="all">모든 NAS</option></select></div>
         <UpdateButton update={update} />
         <button type="button" className="plain square" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>
@@ -397,27 +443,13 @@ export function App({ first }: { first: State }) {
         </aside>}
       </div>
       <footer>
-        <span className="count" role="status">{ready ? `${items.length.toLocaleString('ko-KR')}개 항목${picked.length ? `, ${picked.length.toLocaleString('ko-KR')}개 선택` : ''}` : ''}</span>
+        <span className="count" role="status">{searching ? `${foundCount.toLocaleString('ko-KR')}개 찾음` : ready ? `${items.length.toLocaleString('ko-KR')}개 항목${picked.length ? `, ${picked.length.toLocaleString('ko-KR')}개 선택` : ''}` : ''}</span>
         <div className="jobs">{running.slice(0, 2).map((j) => <JobLine key={j.id} job={j} connections={connections} />)}</div>
-        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}>전송 목록{running.length ? ` ${running.length}` : ''}{failed ? `, 실패 ${failed}` : ''}</button>
+        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="download" size={15} />전송 목록{running.length ? ` ${running.length}` : ''}{failed ? `, 실패 ${failed}` : ''}</button>
       </footer>
-      {panel && (
-        <section className="panel" aria-label="전송 목록">
-          <header><h2>전송 목록</h2><button type="button" className="plain" disabled={jobs.length === running.length} onClick={() => void nas.clearJobs()}>끝난 항목 지우기</button></header>
-          <ul>
-            {!jobs.length && <li className="sub">전송한 항목이 없습니다</li>}
-            {[...jobs].reverse().map((j) => (
-              <li key={j.id}>
-                <div className="job" style={{ flex: 1 }}><JobLine job={j} connections={connections} />{j.error && <div className="fail">{j.error}</div>}</div>
-                {(j.status === 'running' || j.status === 'queued') && <button type="button" onClick={() => void nas.cancelJob(j.id)}>취소</button>}
-                {(j.status === 'error' || j.status === 'canceled') && <button type="button" onClick={() => void nas.retryJob(j.id)}>다시 시도</button>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {panel && <Transfers jobs={jobs} connections={connections} attempt={attempt} onClose={() => setPanel(false)} />}
       {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
-      {viewing && <Viewer {...viewing} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i]) }} onOutside={(i) => { setViewing(undefined); act.outside(i) }} />}
+      {viewing && <Viewer {...viewing} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i], viewing.conn) }} onOutside={(i) => { setViewing(undefined); act.outside(i, viewing.conn) }} />}
       {settingsOpen && <SettingsPage state={state} dark={dark} set={setSettings} attempt={attempt} notify={setNotice} onAdd={() => openConnect()} onEdit={openConnect} onRemove={removeNas} onClose={() => setSettingsOpen(false)} />}
       {dialog}
       {notice && <Notice key={notice}><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></Notice>}
@@ -437,11 +469,11 @@ function Empty({ title, text, children }: { title: string; text: string; childre
 }
 
 function JobLine({ job: j, connections }: { job: JobView; connections: ConnectionView[] }) {
-  const pct = j.total > 0 ? Math.floor((j.done / j.total) * 100) : 0
+  const pct = percent(j)
   const where = connections.find((c) => c.id === j.connection)?.name ?? ''
   return (
     <div className="job">
-      <div><span className="clip" title={j.title}>{j.title}</span><span>{where} {JOB[j.kind]} {JOB_STATUS[j.status] || `${pct}%`}</span></div>
+      <div><span className="clip" title={j.title}>{j.title}</span><span>{where} {JOB[j.kind]} {j.status === 'queued' ? '대기 중' : `${pct}%`}</span></div>
       {j.status === 'running' && <progress aria-label={`${j.title} 진행률`} value={j.total > 0 ? j.done : undefined} max={j.total || 1} />}
     </div>
   )

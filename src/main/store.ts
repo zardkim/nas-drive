@@ -9,7 +9,7 @@ type Data = { settings: Settings; connections: Saved[] }
 export const DEFAULTS: Settings = {
   skin: 'auto', mode: 'system', view: 'list', closeToTray: true,
   startTabs: 'first', openWith: 'double', treeFollow: true, showExt: true, showHidden: false, foldersFirst: true, checkboxes: false, compact: false, relativeDate: false, infoPane: true,
-  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, lastTabs: [],
+  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [],
 }
 
 export class Store {

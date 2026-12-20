@@ -83,6 +83,7 @@ export type SendOptions = {
   headers?: Record<string, string | number>
   body?: Buffer | { head: Buffer; file: Readable; size: number; tail: Buffer }
   signal?: AbortSignal
+  /** 0이면 응답이 시작된 뒤에는 쉬어도 끊지 않는다 (재생을 잠시 멈춘 영상) */
   idleMs?: number
   onSent?: (bytes: number) => void
 }
@@ -116,7 +117,8 @@ export class NasHttp {
     const plain = this.#target.protocol === 'http'
     const req = (plain ? http : https).request({
       agent: stream ? this.#uploadAgent : this.#agent, host: this.#target.host, port: this.#target.port, method: o.method, path: o.path, signal: o.signal,
-      headers: { ...o.headers, ...(b === undefined ? {} : { 'Content-Length': length }) },
+      // 이름을 밝히지 않는 요청을 막는 프록시가 있다
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NAS-Drive)', Accept: '*/*', ...o.headers, ...(b === undefined ? {} : { 'Content-Length': length }) },
     })
     // https는 VerifiedAgent가 같은 시간 안에 끊는다
     if (plain) req.once('socket', (s) => {
@@ -124,7 +126,8 @@ export class NasHttp {
       const t = setTimeout(() => req.destroy(new Error('연결 시간이 초과됐습니다')), CONNECT_MS)
       for (const e of ['connect', 'close'] as const) s.once(e, () => clearTimeout(t))
     })
-    req.setTimeout(o.idleMs ?? IDLE_MS, () => req.destroy(new Error('NAS 응답이 없습니다')))
+    req.setTimeout(o.idleMs || IDLE_MS, () => req.destroy(new Error('NAS 응답이 없습니다')))
+    if (o.idleMs === 0) req.once('response', () => req.setTimeout(0))
     const response = new Promise<IncomingMessage>((ok, no) => {
       req.once('response', ok)
       req.on('error', no)

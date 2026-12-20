@@ -20,16 +20,18 @@ export class Connections {
   #crypto: Crypto
   #device: string
   #changed: () => void
+  #connected: (id: string) => void
   #live = new Map<string, Live>()
 
-  constructor(store: Store, crypto: Crypto, device: string, changed: () => void) {
+  constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}) {
     this.#store = store
     this.#crypto = crypto
     this.#device = device
     this.#changed = changed
+    this.#connected = connected
   }
 
-  views(): ConnectionView[] {
+  views(): Omit<ConnectionView, 'index'>[] {
     return this.#store.data.connections.map(({ id, name, protocol = 'https', host, port, account, save, useOtp = false, remember, color = 0 }) => {
       const l = this.#live.get(id)
       return { id, name, protocol, host, port, account, save, useOtp, remember, color, status: l?.status ?? 'connecting', error: l?.error }
@@ -190,8 +192,10 @@ export class Connections {
   }
 
   #set(id: string, live: Live): void {
+    const before = this.#live.get(id)?.status
     this.#live.set(id, live)
     this.#changed()
+    if (live.status === 'connected' && before !== 'connected') this.#connected(id)
   }
 
   #make(s: Saved, secret: Secret, otp?: string): SynologyProvider {

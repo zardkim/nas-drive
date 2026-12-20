@@ -3,7 +3,8 @@
 import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { IncomingMessage } from 'node:http'
-import { NasHttp, readJson, type Target } from './http.ts'
+import { Readable } from 'node:stream'
+import { HttpError, NasHttp, readJson, type Target } from './http.ts'
 import type { Conflict, Download, FileItem, FileList, Job, ListOptions, NasProvider, UploadSource } from './types.ts'
 
 const AUTH_ERRORS: Record<number, string> = {
@@ -46,6 +47,12 @@ const ERRORS: Record<number, string> = {
   1805: '같은 이름이 이미 있습니다',
 }
 const SESSION_ENDED = new Set([106, 107, 119])
+/** 파일을 달라고 하는 방법. 앞의 것이 공식 문서의 예와 같다 */
+const WAYS = ['get', 'post', 'cookie'] as const
+type Way = (typeof WAYS)[number]
+class NotFileError extends Error {
+  override name = 'NotFileError'
+}
 
 export class SynologyError extends Error {
   override name = 'SynologyError'
@@ -75,6 +82,7 @@ export class SynologyProvider implements NasProvider {
   #sid: string | undefined
   #login: Promise<void> | undefined
   #closed = false
+  #way: Way = 'get'
   apis: ApiInfo = {}
   /** 로그인할 때 DSM이 준 기기 값. 저장해 두면 다음부터 OTP를 생략할 수 있다 */
   deviceId: string | undefined
@@ -175,24 +183,117 @@ export class SynologyProvider implements NasProvider {
   }
 
   async download(path: string, job: Job = {}, range?: { start: number; end?: number }): Promise<Download> {
-    const api = 'SYNO.FileStation.Download'
-    return this.#withSession(async (sid) => {
-      const q = new URLSearchParams({ api, version: String(this.#version(api, 2)), method: 'download', path: JSON.stringify([path]), mode: '"download"', _sid: sid })
-      const res = await this.#http.send({
-        method: 'GET', path: `${this.#path(api)}?${q}`, signal: job.signal,
-        headers: range ? { Range: `bytes=${range.start}-${range.end ?? ''}` } : {},
-      })
-      if (!isFile(res)) {
-        if (res.statusCode === 404) {
-          res.resume()
-          throw new SynologyError(api, 408)
-        }
-        unwrap(api, await readJson(res))
-        throw new Error('NAS가 파일 대신 다른 응답을 보냈습니다')
+    // 목록은 잘 보이는데 파일만 못 읽는 NAS와 프록시가 있다. 되는 방법을 찾으면 다음부터 그것을 먼저 쓴다
+    let first: unknown
+    for (const way of [this.#way, ...WAYS.filter((w) => w !== this.#way)]) {
+      try {
+        const d = await this.#read(way, path, job, range)
+        this.#way = way
+        return d
+      } catch (e) {
+        if (job.signal?.aborted || !(e instanceof SynologyError || e instanceof HttpError || e instanceof NotFileError)) throw e
+        if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') throw e
+        first ??= e
       }
-      const length = res.headers['content-length']
-      return { body: res, size: length === undefined ? undefined : Number(length), partial: res.statusCode === 206, ...(res.headers['content-range'] ? { range: res.headers['content-range'] } : {}) }
+    }
+    throw first
+  }
+
+  async #read(way: Way, path: string, job: Job, range?: { start: number; end?: number }): Promise<Download> {
+    const res = await this.#withSession(async (sid) => {
+      const res = await this.#file('SYNO.FileStation.Download', 'download', way, sid, { path: JSON.stringify([path]), mode: way === 'cookie' ? '"open"' : '"download"' }, job, range)
+      return { res, body: await fileBody('SYNO.FileStation.Download', path, res) }
     })
+    const { headers, statusCode } = res.res
+    const length = headers['content-length'] === undefined ? undefined : Number(headers['content-length'])
+    // 일부만 달라고 했는데 전체를 보내면 필요한 부분만 골라낸다
+    if (range && statusCode === 200 && length) {
+      if (range.start >= length) {
+        res.body.destroy()
+        throw new HttpError(416)
+      }
+      const end = Math.min(range.end ?? length - 1, length - 1)
+      const body = range.start === 0 && end === length - 1 ? res.body : slice(res.body, range.start, end)
+      return { body, size: end - range.start + 1, partial: true, range: `bytes ${range.start}-${end}/${length}` }
+    }
+    if (range?.start && statusCode === 200) {
+      res.body.destroy()
+      throw new NotFileError('NAS가 파일의 중간부터 보내지 못합니다')
+    }
+    return { body: res.body, size: length, partial: statusCode === 206, ...(headers['content-range'] ? { range: headers['content-range'] } : {}) }
+  }
+
+  async thumbnail(path: string, job: Job = {}): Promise<Download> {
+    const api = 'SYNO.FileStation.Thumb'
+    return this.#withSession(async (sid) => {
+      const res = await this.#file(api, 'get', 'post', sid, { path: JSON.stringify(path), size: '"large"' }, job)
+      const body = await fileBody(api, '', res)
+      const length = res.headers['content-length']
+      return { body, size: length === undefined ? undefined : Number(length), partial: false }
+    })
+  }
+
+  /** 파일을 달라는 요청. 공백을 +로 적으면 그대로 +로 읽는 곳이 있어 %20으로 적는다 */
+  #file(api: string, method: string, way: Way, sid: string, params: Record<string, string>, job: Job, range?: { start: number; end?: number }): Promise<IncomingMessage> {
+    const q = new URLSearchParams({ api, version: String(this.#version(api, 2)), method, ...params, ...(way === 'cookie' ? {} : { _sid: sid }) }).toString().replaceAll('+', '%20')
+    return this.#http.send({
+      ...(way === 'post' ? { method: 'POST', path: this.#path(api), body: Buffer.from(q) } : { method: 'GET', path: `${this.#path(api)}?${q}` }),
+      signal: job.signal, ...(job.patient ? { idleMs: 0 } : {}),
+      headers: {
+        'Accept-Encoding': 'identity', ...(way === 'post' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}), ...(way === 'cookie' ? { Cookie: `id=${sid}` } : {}),
+        ...(range ? { Range: `bytes=${range.start}-${range.end ?? ''}` } : {}),
+      },
+    })
+  }
+
+  async diagnose(): Promise<string[]> {
+    const out = [`버전: ${['Auth', 'FileStation.List', 'FileStation.Download', 'FileStation.Thumb'].map((n) => `${n.split('.').pop()} ${this.apis[n === 'Auth' ? 'SYNO.API.Auth' : `SYNO.${n}`]?.maxVersion ?? '없음'}`).join(', ')}`]
+    const why = (e: unknown) => (e instanceof SynologyError ? `오류 ${e.code}` : e instanceof HttpError ? `HTTP ${e.status}` : e instanceof NotFileError ? e.message : `연결 문제 ${(e as { code?: string }).code ?? ''}`)
+    // 이미지가 있으면 이미지로, 없으면 아무 파일로 시험한다
+    const image = /\.(jpe?g|png)$/i
+    let file: FileItem | undefined
+    const dirs = ['/']
+    for (let n = 0; n < 60 && dirs.length && !(file && image.test(file.name)); n++) {
+      try {
+        const { items } = await this.list(dirs.shift()!, { limit: 300 })
+        const files = items.filter((i) => !i.isDir && i.size > 0)
+        file = files.find((i) => image.test(i.name)) ?? file ?? files[0]
+        dirs.push(...items.filter((i) => i.isDir && !/^[@#]/.test(i.name)).map((i) => i.path))
+      } catch (e) {
+        out.push(`폴더 목록: ${why(e)}`)
+      }
+    }
+    if (!file) return [...out, '시험할 파일을 찾지 못했습니다']
+    out.push(`시험한 파일: ${image.test(file.name) ? '이미지' : '다른 종류'}, ${file.size}바이트`)
+    for (const way of WAYS) {
+      for (const range of [undefined, { start: 1, end: 10 }]) {
+        const stop = new AbortController()
+        const label = `${{ get: '주소로 요청', post: '본문으로 요청', cookie: '쿠키로 요청' }[way]}${range ? ', 일부만' : ''}`
+        try {
+          const path = file.path
+          const line = await this.#withSession(async (sid) => {
+            const res = await this.#file('SYNO.FileStation.Download', 'download', way, sid, { path: JSON.stringify([path]), mode: way === 'cookie' ? '"open"' : '"download"' }, { signal: stop.signal }, range)
+            const h = res.headers
+            const info = `HTTP ${res.statusCode}, ${h['content-type'] ?? '종류 없음'}, 크기 ${h['content-length'] ?? '없음'}, 첨부 표시 ${h['content-disposition'] ? '있음' : '없음'}`
+            const body = await fileBody('SYNO.FileStation.Download', path, res).catch((e) => { throw e instanceof SynologyError && SESSION_ENDED.has(e.code) ? e : new NotFileError(`${info}, ${why(e)}`) })
+            body.on('error', () => {}).destroy()
+            return info
+          })
+          out.push(`${label}: 정상 (${line})`)
+        } catch (e) {
+          out.push(`${label}: 실패 (${why(e)})`)
+        }
+        stop.abort()
+      }
+    }
+    try {
+      const d = await this.thumbnail(file.path)
+      d.body.on('error', () => {}).destroy()
+      out.push('미리보기: 정상')
+    } catch (e) {
+      out.push(`미리보기: 실패 (${why(e)})`)
+    }
+    return out
   }
 
   // ---- 세션 ----
@@ -296,8 +397,71 @@ function unwrap(api: string, reply: unknown): Record<string, unknown> {
   throw new SynologyError(api, r?.error?.code ?? 100, errorCodes(r?.error?.errors))
 }
 
-function isFile(res: IncomingMessage): boolean {
-  return (res.statusCode === 200 || res.statusCode === 206) && res.headers['content-disposition'] !== undefined
+const SMALL = 64 * 1024
+/** 파일이면 본문을, 파일 대신 온 오류면 그 오류를 던진다 */
+async function fileBody(api: string, path: string, res: IncomingMessage): Promise<Readable> {
+  if (res.statusCode !== 200 && res.statusCode !== 206) {
+    const head = /json/.test(res.headers['content-type'] ?? '') ? await text(res) : undefined
+    res.on('error', () => {}).resume()
+    const reply = head && parse(head)
+    if (reply) unwrap(api, reply)
+    throw res.statusCode === 404 && api.endsWith('Download') ? new SynologyError(api, 408) : new HttpError(res.statusCode ?? 0)
+  }
+  if (res.headers['content-disposition'] !== undefined) return res
+  // 첨부 표시를 지우는 프록시가 있다. DSM의 오류와 프록시의 안내 페이지만 걸러 낸다
+  const type = res.headers['content-type'] ?? ''
+  if (/html/.test(type) && !/\.(html?|xhtml)$/i.test(path)) {
+    res.on('error', () => {}).resume()
+    throw new NotFileError('NAS 대신 다른 서버가 안내 페이지를 보냈습니다. 프록시 설정을 확인하세요')
+  }
+  if (Number(res.headers['content-length'] ?? 0) > SMALL) return res
+  // 종류 표시는 믿지 않는다. '{'로 시작하면 DSM의 오류인지 앞부분을 보고, 아니면 그대로 이어서 보낸다
+  const parts: Buffer[] = []
+  let n = 0
+  const it = res[Symbol.asyncIterator]() as AsyncIterator<Buffer>
+  let ended = false
+  while (n < SMALL) {
+    const c = await it.next()
+    if ((ended = !!c.done)) break
+    parts.push(c.value)
+    n += c.value.length
+    if (parts[0]![0] !== 0x7b) break
+  }
+  const reply = ended ? parse(Buffer.concat(parts).toString('utf8')) : undefined
+  if (reply) unwrap(api, reply)
+  return Readable.from((async function* () {
+    try {
+      yield* parts
+      for (let c = ended ? undefined : await it.next(); c && !c.done; c = await it.next()) yield c.value
+    } finally {
+      res.destroy()
+    }
+  })(), { objectMode: false })
+}
+async function text(res: IncomingMessage): Promise<string> {
+  const parts: Buffer[] = []
+  for await (const c of res) if (parts.push(c as Buffer) > 100) break
+  return Buffer.concat(parts).toString('utf8')
+}
+/** DSM의 실패 응답일 때만 돌려준다. 내용이 JSON인 파일과 헷갈리지 않는다 */
+function parse(s: string): Reply | undefined {
+  try {
+    const r = JSON.parse(s) as Reply
+    return r?.success === false && typeof r.error?.code === 'number' ? r : undefined
+  } catch {
+    return undefined
+  }
+}
+function slice(body: Readable, start: number, end: number): Readable {
+  return Readable.from((async function* () {
+    let at = 0
+    for await (const c of body as AsyncIterable<Buffer>) {
+      const part = c.subarray(Math.max(0, start - at), Math.max(0, end + 1 - at))
+      at += c.length
+      if (part.length) yield part
+      if (at > end) return
+    }
+  })(), { objectMode: false })
 }
 
 function toItem(f: RawFile): FileItem {

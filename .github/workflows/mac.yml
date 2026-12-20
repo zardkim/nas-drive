@@ -33,6 +33,7 @@ jobs:
         run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
       - run: npm ci
       - run: npm run typecheck
+      - run: node scripts/ffmpeg.ts darwin-x64 darwin-arm64
       - run: npm test
       - run: npm run build
       - name: 앱 조작 시험
@@ -47,6 +48,7 @@ jobs:
             mnt=$(hdiutil attach -nobrowse -readonly "$f" | tail -1 | cut -f3-)
             codesign --verify --deep --strict "$mnt/NAS Drive.app"
             test -L "$mnt/Applications"
+            test -x "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg"
             hdiutil detach -quiet "$mnt"
             echo "정상: $f"
           done

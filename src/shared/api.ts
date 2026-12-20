@@ -26,13 +26,20 @@ export type Settings = {
   autoUpdate: boolean
   sortKey: 'name' | 'mtime' | 'kind' | 'size'
   sortDesc: boolean
+  /** 검색할 범위. folder는 보고 있는 폴더만 */
+  searchIn: 'folder' | 'nas' | 'all'
+  autoIndex: boolean
   lastTabs: { conn: string; path: string }[]
 }
 export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {
   id: string; name: string; protocol: Protocol; host: string; port: number; account: string
-  save: boolean; useOtp: boolean; remember: boolean; color: number; status: ConnectionStatus; error?: string
+  save: boolean; useOtp: boolean; remember: boolean; color: number; status: ConnectionStatus; error?: string; index: IndexView
 }
+/** at: 마지막으로 다 읽은 시각. 0이면 아직 없다 */
+export type IndexView = { state: 'none' | 'building' | 'ready'; count: number; at: number; folders?: number; error?: string }
+export type Found = FileItem & { conn: string }
+export type MediaPlan = { mode: 'direct' | 'copy' | 'encode'; duration: number; video?: string; audio?: string }
 export type ConnectionInput = {
   id?: string; name: string; protocol: Protocol; host: string; port: number; account: string
   /** 비워 두면 저장된 비밀번호를 쓴다 */
@@ -51,7 +58,7 @@ export type ConnectResult =
 export type Policy = 'error' | 'overwrite' | 'skip' | 'keep'
 export type JobKind = 'upload' | 'download' | 'copy' | 'move' | 'delete'
 export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'canceled'
-export type JobView = { id: number; kind: JobKind; connection: string; title: string; status: JobStatus; done: number; total: number; error?: string }
+export type JobView = { id: number; kind: JobKind; connection: string; title: string; status: JobStatus; done: number; total: number; error?: string; /** 초당 바이트 */ speed?: number; /** 다시 받을 수 있다 */ again: boolean; /** 저장한 위치를 열 수 있다 */ saved: boolean }
 /** 고른 파일은 번호로만 가리킨다 */
 export type Staged = { token: string; names: string[] }
 export type UpdateView = {
@@ -84,7 +91,17 @@ export type Api = {
   openOutside(id: string, item: FileItem): Promise<void>
   cancelJob(id: number): Promise<void>
   retryJob(id: number): Promise<void>
+  /** 끝난 항목을 목록에서만 지운다 */
+  removeJob(id: number): Promise<void>
+  revealJob(id: number): Promise<void>
   clearJobs(): Promise<void>
+  /** 색인에서 찾는다. id가 없으면 모든 NAS */
+  search(q: string, id?: string): Promise<{ items: Found[]; more: boolean }>
+  buildIndex(id: string): Promise<void>
+  stopIndex(id: string): Promise<void>
+  /** 영상이나 음악을 어떻게 재생할지. hevc: 이 컴퓨터가 HEVC를 풀 수 있는지 */
+  media(id: string, path: string, hevc: boolean): Promise<MediaPlan>
+  diagnose(id: string): Promise<string>
   checkUpdate(): Promise<void>
   setAutoStart(on: boolean): Promise<void>
   pickDownloadFolder(): Promise<void>

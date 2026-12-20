@@ -26,9 +26,9 @@ test('모든 항목을 통과하고 흔적과 개인 정보를 남기지 않는�
   for (const secret of [mock.password, mock.account, mock.host, '123456', '_sid']) assert.ok(!text.includes(secret), secret)
 })
 
-test('Range를 무시하는 NAS는 그 항목만 실패로 적는다', async () => {
+test('Range를 무시하는 NAS도 앱이 필요한 부분만 골라 통과한다', async () => {
   const { failed, left } = await run({ range: false })
-  assert.deepEqual(failed, ['이어받기 (Range)'])
+  assert.deepEqual(failed, [])
   assert.deepEqual(left, [])
 })
 

@@ -5,7 +5,7 @@ import type { NasProvider } from '../nas/types.ts'
 import { mimeOf } from '../shared/open.ts'
 import { message } from './errors.ts'
 
-type Use = <T>(id: string, run: (nas: NasProvider) => Promise<T>) => Promise<T>
+export type Use = <T>(id: string, run: (nas: NasProvider) => Promise<T>) => Promise<T>
 
 export async function serveFile(request: Request, use: Use): Promise<Response> {
   const u = new URL(request.url)
@@ -18,14 +18,15 @@ export async function serveFile(request: Request, use: Use): Promise<Response> {
   }
   const mime = mimeOf(path)
   if (request.method !== 'GET' || !mime) return new Response('', { status: 403 })
-  const m = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') ?? '')
+  const thumb = u.searchParams.has('thumb')
+  const m = thumb ? null : /^bytes=(\d+)-(\d*)$/.exec(request.headers.get('range') ?? '')
   try {
-    const d = await use(u.hostname, (nas) => nas.download(path, {}, m ? { start: Number(m[1]), ...(m[2] ? { end: Number(m[2]) } : {}) } : undefined))
+    const d = await use(u.hostname, (nas) => thumb ? nas.thumbnail(path) : nas.download(path, { patient: true }, m ? { start: Number(m[1]), ...(m[2] ? { end: Number(m[2]) } : {}) } : undefined))
     d.body.on('error', () => {}) // 보다가 닫으면 전송이 중간에 끊긴다
     return new Response(Readable.toWeb(d.body) as ReadableStream<Uint8Array> as unknown as BodyInit, {
       status: d.partial ? 206 : 200,
       headers: {
-        'Content-Type': mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*',
+        'Content-Type': thumb ? 'image/jpeg' : mime, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*',
         // 그림 파일(SVG) 안의 스크립트와 외부 주소를 막는다
         ...(mime === 'application/pdf' ? {} : { 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" }),
         ...(d.size === undefined ? {} : { 'Content-Length': String(d.size) }),

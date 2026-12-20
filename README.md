@@ -27,6 +27,10 @@ scripts/dist.sh                   # release/ 에 Windows 설치 파일 만들기
 xattr -cr "/Applications/NAS Drive.app"
 ```
 
+## 포함한 프로그램
+
+영상과 음악 재생에 [FFmpeg](https://ffmpeg.org) 6.1.1 실행 파일을 함께 넣는다. 받은 곳과 라이선스는 설치 폴더의 `resources/ffmpeg`에 있다. 개발할 때는 `node scripts/ffmpeg.ts`로 받는다.
+
 ## 업데이트와 릴리스
 
 설치 파일은 [GitHub](https://github.com/zardkim/nas-drive/releases)와 [Gitea](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에 같은 것을 올린다. 앱의 업데이트 알림은 GitHub의 최신 릴리스를 본다.

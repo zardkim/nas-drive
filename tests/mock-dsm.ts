@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, readFileSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes } from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -12,7 +12,9 @@ import { tmpdir } from 'node:os'
 import { basename, join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
-export type MockOptions = { plain?: boolean; otp?: string; range?: boolean; slowTask?: boolean; keepAliveMs?: number; port?: number }
+/** 실제 NAS와 프록시에서 있을 수 있는 다른 응답. 폴더 목록은 되는데 파일만 못 읽는 경우다 */
+export type Quirk = 'no-disposition' | 'block-get' | 'plain-plus' | 'cookie-only' | 'no-download'
+export type MockOptions = { quirk?: Quirk; plain?: boolean; otp?: string; range?: boolean; slowTask?: boolean; keepAliveMs?: number; port?: number }
 export type MockDsm = Awaited<ReturnType<typeof startMock>>
 
 class Fail extends Error {
@@ -34,6 +36,7 @@ const APIS: Record<string, [string, number, number]> = {
   'SYNO.FileStation.CopyMove': ['entry.cgi', 1, 3],
   'SYNO.FileStation.Upload': ['entry.cgi', 2, 3],
   'SYNO.FileStation.Download': ['entry.cgi', 1, 2],
+  'SYNO.FileStation.Thumb': ['entry.cgi', 1, 3],
 }
 
 export async function startMock(o: MockOptions = {}) {
@@ -212,7 +215,13 @@ export async function startMock(o: MockOptions = {}) {
   }
 
   async function download(req: IncomingMessage, res: ServerResponse, q: URLSearchParams): Promise<void> {
+    const cookie = /(?:^|; )id=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
+    if (cookie && !q.has('_sid')) q.set('_sid', cookie)
     session(q)
+    if (o.quirk === 'block-get' && req.method === 'GET') return void res.writeHead(403, { 'Content-Type': 'text/html' }).end('<html>Forbidden</html>')
+    if (o.quirk === 'no-download') return void res.writeHead(200, { 'Content-Type': 'text/html' }).end('<html>안내</html>')
+    if (o.quirk === 'cookie-only' && !cookie) throw new Fail(105)
+    if (o.quirk === 'plain-plus' && req.url!.includes('+')) throw new Fail(408)
     const p = param(q, 'path')[0]
     const file = must(p)
     const { size } = await stat(file)
@@ -220,7 +229,7 @@ export async function startMock(o: MockOptions = {}) {
     const from = m ? Number(m[1]) : 0
     const to = m?.[2] ? Math.min(Number(m[2]), size - 1) : size - 1
     res.writeHead(m ? 206 : 200, {
-      'Content-Type': 'application/octet-stream', 'Content-Length': size ? to - from + 1 : 0, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(basename(p))}`,
+      'Content-Type': o.quirk === 'no-disposition' ? (/\.json$/.test(p) ? 'application/json' : /\.txt$/.test(p) ? 'text/plain' : 'image/jpeg') : 'application/octet-stream', 'Content-Length': size ? to - from + 1 : 0, ...(o.quirk === 'no-disposition' ? {} : { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(basename(p))}` }),
       ...(m ? { 'Content-Range': `bytes ${from}-${to}/${size}` } : {}),
     })
     seen.downloading++
@@ -241,10 +250,15 @@ export async function startMock(o: MockOptions = {}) {
         await upload(req, q)
         return answer({ success: true })
       }
-      if (q.get('api') === 'SYNO.FileStation.Download') return await download(req, res, q)
       let body = ''
       for await (const c of req.setEncoding('utf8')) body += c
       new URLSearchParams(body).forEach((v, k) => q.set(k, v))
+      if (q.get('api') === 'SYNO.FileStation.Download') return await download(req, res, q)
+      if (q.get('api') === 'SYNO.FileStation.Thumb') {
+        session(q)
+        if (!/\.(jpe?g|heic)$/i.test(must(param(q, 'path')))) throw new Fail(400)
+        return void res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(await readFile(join(import.meta.dirname, 'e2e', 'fixtures', '사진.jpg')))
+      }
       answer({ success: true, data: await handle(q) })
     } catch (e) {
       const f = e instanceof Fail ? e : new Fail(100)

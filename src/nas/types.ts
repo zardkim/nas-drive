@@ -14,7 +14,7 @@ export type ListOptions = { offset?: number; limit?: number; sortBy?: 'name' | '
 
 /** 같은 이름이 있을 때. error면 NAS가 오류로 답한다 */
 export type Conflict = 'error' | 'overwrite' | 'skip'
-export type Job = { signal?: AbortSignal; onProgress?: (done: number, total: number) => void }
+export type Job = { signal?: AbortSignal; /** 받는 쪽이 오래 쉬어도 끊지 않는다 */ patient?: boolean; onProgress?: (done: number, total: number) => void }
 /** 세션이 끝나 다시 보내야 할 수 있어 스트림이 아니라 여는 함수를 받는다 */
 export type UploadSource = { size: number; mtime?: number; open: () => Readable }
 export type Download = { body: Readable; size: number | undefined; partial: boolean; /** Content-Range 그대로 */ range?: string }
@@ -31,4 +31,8 @@ export interface NasProvider {
   copyMove(paths: string[], dest: string, move: boolean, conflict: Conflict, job?: Job): Promise<void>
   upload(dest: string, name: string, source: UploadSource, conflict: Conflict, job?: Job): Promise<void>
   download(path: string, job?: Job, range?: { start: number; end?: number }): Promise<Download>
+  /** NAS가 만들어 둔 큰 미리보기 (JPEG) */
+  thumbnail(path: string, job?: Job): Promise<Download>
+  /** 파일을 읽는 방법을 하나씩 시험한 결과. 주소, 계정, 파일 이름은 넣지 않는다 */
+  diagnose(): Promise<string[]>
 }

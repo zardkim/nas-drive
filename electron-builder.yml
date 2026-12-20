@@ -5,6 +5,7 @@ copyright: nuricom
 directories: { output: release, buildResources: build }
 files: [dist/**/*, package.json]
 asar: true
+extraResources: [{ from: 'vendor/ffmpeg/${platform}-${arch}', to: ffmpeg }] # scripts/ffmpeg.ts가 받는다
 publish: null
 win:
   icon: build/icon.ico

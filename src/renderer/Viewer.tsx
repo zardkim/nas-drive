@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { FileItem } from '../shared/api.ts'
-import { canOpenOutside, fileUrl, openKind } from '../shared/open.ts'
+import { canOpenOutside, fileUrl, needsPreview, openKind } from '../shared/open.ts'
 import { size } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
+import { Player } from './Player.tsx'
 
 const TEXT_LIMIT = 2 * 1024 * 1024
 export type Viewing = { conn: string; item: FileItem; list: FileItem[] }
@@ -22,13 +23,13 @@ export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutsid
   const onKey = (e: KeyboardEvent) => {
     e.stopPropagation()
     // 재생 위치와 글자 선택에 쓰는 화살표는 건드리지 않는다
-    if ((e.target as HTMLElement).closest('video,audio,pre')) return
+    if ((e.target as HTMLElement).closest('video,audio,pre,.player')) return
     if (e.key === 'ArrowLeft') move(-1)
     if (e.key === 'ArrowRight') move(1)
   }
   const kind = openKind(item.name)
   const url = fileUrl(conn, item.path, item.mtime)
-  const cannot = () => setFailed('이 앱에서 보여 줄 수 없는 형식이거나 NAS에서 읽지 못했습니다')
+  const cannot = useCallback(() => void explain(url).then(setFailed), [url])
   let body: ReactNode
   if (failed) {
     body = (
@@ -40,8 +41,7 @@ export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutsid
       </div>
     )
   } else if (kind === 'image') body = <Picture key={url} url={url} name={item.name} onError={cannot} />
-  else if (kind === 'video') body = <video key={url} src={url} controls autoPlay onError={cannot} />
-  else if (kind === 'audio') body = <div className="empty"><FileIcon name={item.name} isDir={false} size={110} /><audio key={url} src={url} controls autoPlay onError={cannot} /></div>
+  else if (kind === 'video' || kind === 'audio') body = <Player key={url} conn={conn} item={item} url={url} sound={kind === 'audio'} onError={cannot} />
   else if (kind === 'pdf') body = <iframe key={url} src={url} title={item.name} />
   else body = <TextFile key={url} url={url} total={item.size} onError={setFailed} />
   return (
@@ -57,9 +57,33 @@ export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutsid
   )
 }
 
+/** 왜 못 보여 주는지 NAS에 다시 물어보고 파일의 앞부분으로 판단한다 */
+async function explain(url: string): Promise<string> {
+  try {
+    const r = await fetch(url, { headers: { Range: 'bytes=0-63' } })
+    if (!r.ok) return `NAS에서 읽지 못했습니다. ${await r.text()}`
+    const reader = r.body!.getReader()
+    const { value } = await reader.read()
+    void reader.cancel()
+    if (!value?.length) return '내용이 없는 파일입니다'
+    const head = new TextDecoder('latin1').decode(value.subarray(0, 64))
+    if (/^\s*</.test(head)) return '파일 대신 웹 페이지가 들어 있습니다'
+    if (/^....ftyp(hei|hev|mif1)/s.test(head)) return '확장명과 달리 실제로는 HEIC 이미지입니다'
+    return '파일이 손상됐거나 확장명과 다른 형식입니다'
+  } catch {
+    return 'NAS와의 연결이 끊겼습니다'
+  }
+}
+
 function Picture({ url, name, onError }: { url: string; name: string; onError: () => void }) {
   const [full, setFull] = useState(false)
-  return <div className={`picture${full ? ' full' : ''}`} title={full ? '누르면 화면에 맞춥니다' : '누르면 원래 크기로 봅니다'} onClick={() => setFull(!full)}><img src={url} alt={name} onError={onError} /></div>
+  const only = needsPreview(name)
+  const [preview, setPreview] = useState(only)
+  // 원본을 못 읽거나 못 그리면 NAS가 만들어 둔 미리보기로 보여 준다
+  return <>
+    {preview && <p className="cutnote">{only ? '이 형식은 NAS가 만든 미리보기로 보여 줍니다' : '원본을 표시하지 못해 NAS가 만든 미리보기로 보여 줍니다'}</p>}
+    <div className={`picture${full ? ' full' : ''}`} title={full ? '누르면 화면에 맞춥니다' : '누르면 원래 크기로 봅니다'} onClick={() => setFull(!full)}><img key={String(preview)} src={preview ? `${url}&thumb=1` : url} alt={name} onError={() => (preview ? onError() : setPreview(true))} /></div>
+  </>
 }
 
 /** 오래된 한글 텍스트는 UTF-8이 아닌 경우가 많다 */

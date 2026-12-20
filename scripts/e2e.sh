@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OUT="${1:-}"
 ARGS=()
+node scripts/ffmpeg.ts
 if [ -n "$OUT" ]; then mkdir -p "$OUT"; ARGS=(-v "$(realpath "$OUT")":/shots -e SHOTS=/shots); fi
 exec docker run --rm --init --network none --ipc host -v "$PWD":/app:ro "${ARGS[@]}" -w /app \
   mcr.microsoft.com/playwright:v1.64.0-noble xvfb-run -a -s '-screen 0 1400x900x24' node tests/e2e/app.ts

@@ -86,7 +86,8 @@ export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Po
   }
 }
 
-export function downloadJob(nas: GetNas, items: FileItem[], folder: string, policy: Policy) {
+/** onSaved: 저장한 첫 항목의 위치 */
+export function downloadJob(nas: GetNas, items: FileItem[], folder: string, policy: Policy, onSaved?: (path: string) => void) {
   const finished = new Set<string>()
   let names: Map<string, string> | undefined
   return async ({ signal, progress }: JobContext): Promise<void> => {
@@ -101,6 +102,7 @@ export function downloadJob(nas: GetNas, items: FileItem[], folder: string, poli
         found.set(i.path, free)
       }
       names = found
+      onSaved?.(join(folder, found.values().next().value!))
     }
     const files: { item: FileItem; to: string }[] = []
     const walk = async (item: FileItem, to: string): Promise<void> => {
@@ -133,7 +135,8 @@ export function downloadJob(nas: GetNas, items: FileItem[], folder: string, poli
           } })
           await pipeline(d.body, count, createWriteStream(part), { signal })
           if (d.size !== undefined && got !== d.size) throw new Error('파일을 끝까지 받지 못했습니다')
-          if (item.mtime) await utimes(part, item.mtime / 1000, item.mtime / 1000)
+          // 날짜를 적지 못하는 디스크도 있다. 파일은 다 받았으므로 실패로 보지 않는다
+          if (item.mtime) await utimes(part, item.mtime / 1000, item.mtime / 1000).catch(() => {})
           if (policy !== 'overwrite' && (await exists())) throw Object.assign(new Error(), { code: 'EEXIST' })
           await rename(part, to)
         } catch (e) {

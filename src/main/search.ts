@@ -1,0 +1,219 @@
+// NAS마다 파일 이름을 모아 둔 색인. 검색할 때 NAS에 묻지 않아 바로 나온다.
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import type { FileItem, NasProvider } from '../nas/types.ts'
+import type { Found, IndexView } from '../shared/api.ts'
+import { listAll } from './connections.ts'
+import { message } from './errors.ts'
+
+const DAY = 24 * 3600_000
+/** NAS가 다른 일을 하는 데 방해되지 않도록 동시에 조금만 읽는다 */
+const AT_ONCE = 2
+export const LIMIT = 500
+/** 휴지통과 NAS가 내부용으로 쓰는 폴더 */
+const SKIP = new Set(['#recycle', '#snapshot', '@eaDir', '@tmp'])
+const key = (s: string) => s.normalize('NFC').toLowerCase()
+
+class Index {
+  #db: DatabaseSync
+  #insert: StatementSync
+  #children: StatementSync
+  #clear: StatementSync
+  #below: StatementSync
+  constructor(file: string) {
+    this.#db = new DatabaseSync(file)
+    this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+      CREATE TABLE IF NOT EXISTS items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
+      CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT)`)
+    this.#insert = this.#db.prepare('INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?,?,?)')
+    this.#children = this.#db.prepare('SELECT path FROM items WHERE dir=? AND isdir=1')
+    this.#clear = this.#db.prepare('DELETE FROM items WHERE dir=?')
+    this.#below = this.#db.prepare("DELETE FROM items WHERE path>=?||'/' AND path<?||'0'") // '0'은 '/' 바로 다음 글자
+  }
+  get(k: string): number {
+    return Number(this.#db.prepare('SELECT v FROM meta WHERE k=?').get(k)?.v ?? 0)
+  }
+  set(k: string, v: number): void {
+    this.#db.prepare('INSERT OR REPLACE INTO meta VALUES(?,?)').run(k, v)
+  }
+  get count(): number {
+    return Number(this.#db.prepare('SELECT count(*) n FROM items').get()!.n)
+  }
+  /** 폴더 하나의 내용을 통째로 바꾼다. 없어진 하위 폴더는 그 아래까지 지운다 */
+  put(dir: string, items: FileItem[], gen: number): void {
+    const now = new Set(items.filter((i) => i.isDir).map((i) => i.path))
+    this.#db.exec('BEGIN')
+    try {
+      for (const { path } of this.#children.all(dir) as { path: string }[]) if (!now.has(path)) this.#below.run(path, path)
+      this.#clear.run(dir)
+      for (const i of items) if (!SKIP.has(i.name)) this.#insert.run(i.path, dir, i.name, key(i.name), Number(i.isDir), i.size, i.mtime, gen)
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+  }
+  prune(gen: number): void {
+    this.#db.prepare('DELETE FROM items WHERE gen<?').run(gen)
+  }
+  find(words: string[], hidden: boolean): FileItem[] {
+    const where = words.map(() => 'instr(key,?)>0').join(' AND ')
+    const rows = this.#db.prepare(`SELECT path,name,isdir,size,mtime FROM items WHERE ${where}${hidden ? '' : " AND substr(name,1,1)<>'.'"} LIMIT ${LIMIT * 4}`).all(...words)
+    return rows.map((r) => ({ path: String(r.path), name: String(r.name), isDir: !!r.isdir, size: Number(r.size), mtime: Number(r.mtime) }))
+  }
+  close(): void {
+    this.#db.close()
+  }
+}
+
+type Entry = { index: Index; view: IndexView; stop?: AbortController }
+
+export class Search {
+  #folder: string
+  #provider: (id: string) => NasProvider
+  #changed: () => void
+  #entries = new Map<string, Promise<Entry>>()
+  #views = new Map<string, IndexView>()
+  constructor(folder: string, provider: (id: string) => NasProvider, changed: () => void) {
+    this.#folder = folder
+    this.#provider = provider
+    this.#changed = changed
+  }
+
+  view(id: string): IndexView {
+    return this.#views.get(id) ?? { state: 'none', count: 0, at: 0 }
+  }
+  #set(id: string, e: Entry, v: Partial<IndexView>): void {
+    e.view = { ...e.view, ...v }
+    this.#views.set(id, e.view)
+    this.#changed()
+  }
+  #files = (id: string) => ['', '-wal', '-shm'].map((x) => join(this.#folder, `${id}.db${x}`))
+  open(id: string): Promise<Entry> {
+    let p = this.#entries.get(id)
+    if (!p) {
+      p = (async () => {
+        await mkdir(this.#folder, { recursive: true })
+        const load = () => { const x = new Index(this.#files(id)[0]!); return { index: x, at: x.get('at'), count: x.count } }
+        let l: ReturnType<typeof load>
+        try {
+          l = load()
+        } catch {
+          // 깨진 색인은 버리고 다시 만든다
+          await Promise.all(this.#files(id).map((f) => rm(f, { force: true })))
+          l = load()
+        }
+        const e: Entry = { index: l.index, view: { state: l.at ? 'ready' : 'none', count: l.count, at: l.at } }
+        this.#views.set(id, e.view)
+        this.#changed()
+        return e
+      })()
+      this.#entries.set(id, p)
+      p.catch(() => this.#entries.delete(id))
+    }
+    return p
+  }
+
+  /** 하루가 지났거나 만든 적이 없으면 다시 읽는다 */
+  async auto(id: string): Promise<void> {
+    const e = await this.open(id)
+    if (Date.now() - e.view.at > DAY) await this.build(id)
+  }
+
+  async build(id: string): Promise<void> {
+    const e = await this.open(id)
+    if (e.stop) return
+    const stop = (e.stop = new AbortController())
+    const gen = e.index.get('gen') + 1
+    e.index.set('gen', gen)
+    this.#set(id, e, { state: 'building', error: undefined, folders: 0 })
+    let folders = 0
+    let shown = 0
+    try {
+      const queue = ['/']
+      const visit = async (dir: string) => {
+        let items: FileItem[]
+        try {
+          items = await listAll(this.#provider(id), dir, stop.signal)
+        } catch (err) {
+          // 권한이 없는 폴더는 건너뛴다. 연결 문제면 멈춘다
+          if (dir === '/' || (err as Error).name !== 'SynologyError' || (err as { api?: string }).api === 'SYNO.API.Auth') throw err
+          return
+        }
+        stop.signal.throwIfAborted()
+        e.index.put(dir, items, gen)
+        folders++
+        for (const i of items) if (i.isDir && !SKIP.has(i.name)) queue.push(i.path)
+        if (Date.now() - shown > 1000) {
+          shown = Date.now()
+          this.#set(id, e, { count: e.index.count, folders })
+        }
+      }
+      const active = new Set<Promise<void>>()
+      while (queue.length || active.size) {
+        while (queue.length && active.size < AT_ONCE) {
+          const p: Promise<void> = visit(queue.pop()!).finally(() => active.delete(p))
+          active.add(p)
+        }
+        try {
+          await Promise.race(active)
+        } catch (err) {
+          stop.abort()
+          await Promise.allSettled(active)
+          throw err
+        }
+      }
+      // 이번에 보지 못한 것은 지워졌거나 옮겨진 것이다
+      e.index.prune(gen)
+      const at = Date.now()
+      e.index.set('at', at)
+      this.#set(id, e, { state: 'ready', at, count: e.index.count, folders })
+    } catch (err) {
+      if (this.#entries.has(id)) this.#set(id, e, { state: e.view.at ? 'ready' : 'none', count: e.index.count, error: (err as Error).name === 'AbortError' ? '멈췄습니다' : message(err) })
+    } finally {
+      e.stop = undefined
+    }
+  }
+  async stop(id: string): Promise<void> {
+    (await this.#entries.get(id))?.stop?.abort()
+  }
+  /** 방금 본 폴더로 색인을 새롭게 한다 */
+  async seen(id: string, dir: string, items: FileItem[]): Promise<void> {
+    const e = await this.#entries.get(id)
+    if (!e || (!e.view.at && !e.stop)) return
+    e.index.put(dir, items, e.index.get('gen'))
+  }
+
+  async find(q: string, ids: string[], hidden: boolean): Promise<{ items: Found[]; more: boolean }> {
+    const words = key(q).split(/\s+/).filter(Boolean).slice(0, 8)
+    if (!words.length) return { items: [], more: false }
+    const all: Found[] = []
+    for (const id of ids) for (const i of (await this.open(id)).index.find(words, hidden)) all.push({ ...i, conn: id })
+    const rank = (i: Found) => { const n = key(i.name); return (n === words[0] ? 0 : n.startsWith(words[0]!) ? 1 : 2) * 2 + Number(!i.isDir) }
+    const by = new Intl.Collator('ko', { numeric: true })
+    const ranked = all.map((i) => [rank(i), i] as const).sort((a, b) => a[0] - b[0] || by.compare(a[1].name, b[1].name) || by.compare(a[1].path, b[1].path))
+    return { items: ranked.slice(0, LIMIT).map((x) => x[1]), more: ranked.length > LIMIT }
+  }
+
+  async forget(id: string): Promise<void> {
+    const p = this.#entries.get(id)
+    this.#entries.delete(id)
+    this.#views.delete(id)
+    const e = await p?.catch(() => undefined)
+    e?.stop?.abort()
+    e?.index.close()
+    await Promise.all(this.#files(id).map((f) => rm(f, { force: true })))
+    this.#changed()
+  }
+  async close(): Promise<void> {
+    const all = [...this.#entries.values()]
+    this.#entries.clear()
+    for (const p of all) {
+      const e = await p.catch(() => undefined)
+      e?.stop?.abort()
+      e?.index.close()
+    }
+  }
+}
