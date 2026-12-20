@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>NAS Drive 탐색기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 100%; height: 100vh; min-height: 720px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: {{t.bg}}; color: {{t.text}}; font-family: {{t.font}}; font-size: 13px; line-height: 1.4; color-scheme: {{t.scheme}}">
+
+<div style="display: flex; align-items: stretch; height: 42px; flex: none; background: {{t.bar}}">
+<sc-if value="{{ isMac }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="display: flex; align-items: center; gap: 8px; padding: 0 16px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #ff5f57"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #febc2e"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #28c840"></span>
+</div>
+</sc-if>
+<sc-if value="{{ isWin }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 8px; padding: 0 16px; font-size: 12px">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{t.link}}" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>
+<span>NAS Drive</span>
+</div>
+</sc-if>
+<div style="display: flex; align-items: flex-end; gap: 4px; flex: 1; min-width: 0; padding-top: 6px">
+<sc-for list="{{ tabs }}" as="tab" hint-placeholder-count="2">
+<button type="button" onClick="{{ tab.pick }}" aria-pressed="{{ tab.on }}" style="display: flex; align-items: center; gap: 8px; min-width: 168px; height: 36px; padding: 0 14px; border: 0; border-radius: {{t.tabRadius}}; background: {{tab.bg}}; color: {{tab.fg}}; font: inherit; text-align: left; cursor: pointer">
+<span style="font-weight: 600">{{ tab.folder }}</span><span style="font-size: 12px">{{ tab.nas }}</span>
+</button>
+</sc-for>
+</div>
+<sc-if value="{{ isWin }}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" style="display: flex; align-items: center">
+<svg width="138" height="42" viewBox="0 0 138 42" fill="none" stroke="{{t.text}}" stroke-width="1"><path d="M18 21.5h10M64.500 16.500h9v9h-9zM110 16l10 10M120 16l-10 10"></path></svg>
+</div>
+</sc-if>
+</div>
+
+<div style="display: flex; align-items: center; gap: 6px; padding: 8px 12px; flex: none; background: {{t.surface}}; border-bottom: 1px solid {{t.line}}">
+<sc-for list="{{ nav }}" as="n" hint-placeholder-count="4">
+<button type="button" aria-label="{{ n.label }}" title="{{ n.label }}" style="display: grid; place-items: center; width: 36px; height: 34px; border: 0; border-radius: {{t.r}}; background: transparent; color: {{t.text}}; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{t.stroke}}" stroke-linecap="round" stroke-linejoin="round"><path d="{{ n.d }}"></path></svg></button>
+</sc-for>
+<nav aria-label="현재 위치" style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{t.line}}; border-radius: {{t.r}}; background: {{t.field}}; white-space: nowrap; overflow: hidden">
+<span style="color: {{t.sub}}">{{ cur.name }}</span><span aria-hidden="true" style="color: {{t.sub}}">›</span><span style="color: {{t.sub}}">{{ cur.share }}</span><span aria-hidden="true" style="color: {{t.sub}}">›</span><span style="font-weight: 600">{{ cur.folder }}</span>
+</nav>
+<input type="search" aria-label="현재 폴더에서 검색" placeholder="{{ cur.searchHint }}" style="width: 220px; height: 34px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{t.line}}; border-radius: {{t.r}}; background: {{t.field}}; color: {{t.text}}; font: inherit">
+<button type="button" onClick="{{ openSettings }}" aria-label="설정" title="설정" style="display: grid; place-items: center; width: 36px; height: 34px; border: 0; border-radius: {{t.r}}; background: transparent; color: {{t.text}}; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{t.stroke}}" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="3"></circle><circle cx="8" cy="17" r="3"></circle></svg></button>
+</div>
+
+<div style="display: flex; flex: 1; min-height: 0">
+<aside aria-label="NAS 목록" style="display: flex; flex-direction: column; gap: 14px; width: 232px; flex: none; box-sizing: border-box; padding: 14px 10px; background: {{t.side}}; border-right: 1px solid {{t.line}}; overflow-y: auto">
+<sc-for list="{{ conns }}" as="c" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<button type="button" onClick="{{ c.pick }}" style="display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 8px; border: 0; border-radius: {{t.r}}; background: transparent; color: {{t.text}}; font: inherit; text-align: left; cursor: pointer">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="{{ c.icon }}" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>
+<span style="flex: 1; font-weight: 600">{{ c.name }}</span><span style="font-size: 11px; color: {{t.sub}}">{{ c.status }}</span>
+</button>
+<sc-for list="{{ c.shares }}" as="s" hint-placeholder-count="4">
+<button type="button" aria-pressed="{{ s.on }}" style="display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px 0 28px; border: 0; border-radius: {{t.r}}; background: {{ s.bg }}; color: {{t.text}}; font: inherit; font-weight: {{ s.weight }}; text-align: left; cursor: pointer">
+<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="{{t.folder}}"><path d="M3 6a2 2 0 0 1 2-2h4.200l2 2.500H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>{{ s.name }}</button>
+</sc-for>
+</div>
+</sc-for>
+<button type="button" onClick="{{ openConnect }}" style="display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; margin-top: auto; border: 1px solid {{t.line}}; border-radius: {{t.r}}; background: {{t.field}}; color: {{t.text}}; font: inherit; cursor: pointer"><span aria-hidden="true" style="font-size: 17px; line-height: 1">+</span>NAS 추가</button>
+</aside>
+
+<main style="position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; background: {{t.surface}}">
+<div style="display: flex; align-items: center; gap: 2px; padding: 6px 10px; flex: none">
+<sc-for list="{{ cmds }}" as="m" hint-placeholder-count="6">
+<button type="button" style="display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border: 0; border-radius: {{t.r}}; background: transparent; color: {{t.text}}; font: inherit; white-space: nowrap; cursor: pointer"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="{{t.link}}" stroke-width="{{t.stroke}}" stroke-linecap="round" stroke-linejoin="round"><path d="{{ m.d }}"></path></svg>{{ m.label }}</button>
+</sc-for>
+<div role="group" aria-label="보기 방식" style="display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: {{t.r}}; background: {{t.seg}}">
+<sc-for list="{{ views }}" as="v" hint-placeholder-count="2">
+<button type="button" onClick="{{ v.pick }}" aria-pressed="{{ v.on }}" style="height: 28px; padding: 0 11px; border: 0; border-radius: {{t.r}}; background: {{ v.bg }}; color: {{t.text}}; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer">{{ v.label }}</button>
+</sc-for>
+</div>
+</div>
+
+<sc-if value="{{ offline }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1">
+<h2 style="margin: 0; font-size: 18px">{{ cur.name }}에 연결할 수 없습니다</h2>
+<p style="margin: 0; color: {{t.sub}}">NAS 전원과 네트워크를 확인하세요. 다른 NAS의 작업은 계속됩니다.</p>
+<button type="button" style="height: 34px; margin-top: 8px; padding: 0 16px; border: 0; border-radius: {{t.r}}; background: {{t.accent}}; color: {{t.onAccent}}; font: inherit; font-weight: 600; cursor: pointer">다시 연결</button>
+</div>
+</sc-if>
+
+<sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; min-height: 0; overflow: auto; padding: 0 10px">
+<table style="width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; font-size: 13px">
+<thead><tr>
+<th scope="col" style="width: 50%; padding: 7px 10px; text-align: left; font-size: 12px; font-weight: 500; border-bottom: 1px solid rgba(128,128,128,.28)">이름</th>
+<th scope="col" style="width: 22%; padding: 7px 10px; text-align: left; font-size: 12px; font-weight: 500; border-bottom: 1px solid rgba(128,128,128,.28)">수정한 날짜</th>
+<th scope="col" style="width: 15%; padding: 7px 10px; text-align: left; font-size: 12px; font-weight: 500; border-bottom: 1px solid rgba(128,128,128,.28)">종류</th>
+<th scope="col" style="width: 13%; padding: 7px 10px; text-align: right; font-size: 12px; font-weight: 500; border-bottom: 1px solid rgba(128,128,128,.28)">크기</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ files }}" as="f" hint-placeholder-count="9">
+<tr>
+<th scope="row" style="padding: 0; background: {{ f.bg }}; color: {{ f.fg }}; border-radius: {{t.rowL}}; font-weight: 400; text-align: left"><button type="button" onClick="{{ f.pick }}" aria-pressed="{{ f.on }}" style="display: flex; align-items: center; gap: 10px; width: 100%; min-height: {{t.rowH}}; padding: 0 10px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; white-space: nowrap; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="{{ f.color }}"><path d="{{ f.d }}"></path></svg>{{ f.name }}</button></th>
+<td style="padding: 0 10px; background: {{ f.bg }}; color: {{ f.sub }}; white-space: nowrap">{{ f.date }}</td>
+<td style="padding: 0 10px; background: {{ f.bg }}; color: {{ f.sub }}; white-space: nowrap">{{ f.kind }}</td>
+<td style="padding: 0 10px; background: {{ f.bg }}; color: {{ f.sub }}; border-radius: {{t.rowR}}; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums">{{ f.size }}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</sc-if>
+
+<sc-if value="{{ showTiles }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-content: start; flex: 1; min-height: 0; overflow: auto; padding: 10px 16px">
+<sc-for list="{{ files }}" as="f" hint-placeholder-count="9">
+<button type="button" onClick="{{ f.pick }}" aria-pressed="{{ f.on }}" style="display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 68px; padding: 8px 12px; border: 0; border-radius: {{t.r}}; background: {{ f.bg }}; color: {{ f.fg }}; font: inherit; text-align: left; cursor: pointer">
+<svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="{{ f.color }}" style="flex: none"><path d="{{ f.d }}"></path></svg>
+<span style="display: flex; flex-direction: column; min-width: 0"><span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ f.name }}</span><span style="font-size: 12px; color: {{ f.sub }}">{{ f.meta }}</span></span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+
+<sc-if value="{{ showMenu }}" hint-placeholder-val="{{ false }}">
+<div aria-label="파일 메뉴" style="position: absolute; left: 270px; top: 178px; display: flex; flex-direction: column; width: 226px; padding: 5px; border: 1px solid {{t.line}}; border-radius: {{t.rl}}; background: {{t.pop}}; box-shadow: 0 10px 28px rgba(0,0,0,.28)">
+<sc-for list="{{ menu }}" as="m" hint-placeholder-count="7">
+<button type="button" onClick="{{ closeMenu }}" style="display: flex; justify-content: space-between; align-items: center; min-height: {{t.menuH}}; padding: 0 10px; border: 0; border-radius: {{t.r}}; background: {{ m.bg }}; color: {{ m.fg }}; font: inherit; text-align: left; cursor: pointer"><span>{{ m.label }}</span><span style="font-size: 12px; color: {{ m.keyColor }}">{{ m.key }}</span></button>
+</sc-for>
+</div>
+</sc-if>
+</main>
+
+<aside aria-label="선택한 항목 정보" style="display: flex; flex-direction: column; gap: 14px; width: 232px; flex: none; box-sizing: border-box; padding: 24px 18px; background: {{t.side}}; border-left: 1px solid {{t.line}}">
+<svg aria-hidden="true" width="84" height="84" viewBox="0 0 24 24" fill="{{ sel.color }}" style="align-self: center"><path d="{{ sel.d }}"></path></svg>
+<h2 style="margin: 0; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere">{{ sel.name }}</h2>
+<dl style="display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 8px 10px; margin: 0; font-size: 12px">
+<dt style="color: {{t.sub}}">종류</dt><dd style="margin: 0">{{ sel.kind }}</dd>
+<dt style="color: {{t.sub}}">크기</dt><dd style="margin: 0">{{ sel.size }}</dd>
+<dt style="color: {{t.sub}}">수정</dt><dd style="margin: 0">{{ sel.date }}</dd>
+<dt style="color: {{t.sub}}">위치</dt><dd style="margin: 0; overflow-wrap: anywhere">{{ cur.path }}</dd>
+</dl>
+<button type="button" onClick="{{ toggleMenu }}" style="height: 34px; border: 1px solid {{t.line}}; border-radius: {{t.r}}; background: {{t.field}}; color: {{t.text}}; font: inherit; cursor: pointer">작업 메뉴</button>
+</aside>
+</div>
+
+<footer style="display: flex; align-items: center; gap: 24px; flex: none; min-height: 54px; box-sizing: border-box; padding: 8px 18px; background: {{t.bar}}; border-top: 1px solid {{t.line}}; font-size: 12px">
+<span style="color: {{t.sub}}; white-space: nowrap">{{ countText }}</span>
+<sc-for list="{{ jobs }}" as="j" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0">
+<div style="display: flex; justify-content: space-between; gap: 12px; white-space: nowrap"><span style="overflow: hidden; text-overflow: ellipsis">{{ j.name }}</span><span style="color: {{t.sub}}">{{ j.info }}</span></div>
+<div style="height: 4px; border-radius: 2px; background: {{t.track}}"><div style="width: {{ j.pct }}; height: 4px; border-radius: 2px; background: {{t.link}}"></div></div>
+</div>
+</sc-for>
+<button type="button" style="height: 32px; padding: 0 12px; border: 1px solid {{t.line}}; border-radius: {{t.r}}; background: {{t.field}}; color: {{t.text}}; font: inherit; white-space: nowrap; cursor: pointer">전송 목록</button>
+</footer>
+
+<sc-if value="{{ showSettings }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.38)">
+<section aria-label="화면 설정" style="display: flex; flex-direction: column; gap: 20px; width: 560px; box-sizing: border-box; padding: 26px 28px; border: 1px solid {{t.line}}; border-radius: {{t.rl}}; background: {{t.pop}}; box-shadow: 0 18px 50px rgba(0,0,0,.35)">
+<h2 style="margin: 0; font-size: 20px">화면 설정</h2>
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+<fieldset style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; border: 0">
+<legend style="margin-bottom: 10px; padding: 0; font-weight: 600">{{ g.title }}</legend>
+<sc-for list="{{ g.items }}" as="o" hint-placeholder-count="3">
+<label style="display: flex; flex-direction: column; gap: 9px; padding: 9px; border: 2px solid {{ o.ring }}; border-radius: {{t.rl}}; cursor: pointer">
+<span aria-hidden="true" style="display: flex; height: 62px; overflow: hidden; border: 1px solid {{t.line}}; border-radius: {{ o.pr }}; background: {{ o.a }}"><span style="width: 32%; background: {{ o.b }}"></span><span style="display: flex; flex-direction: column; gap: 6px; flex: 1; padding: 10px 8px"><span style="height: 6px; border-radius: {{ o.lr }}; background: {{ o.c }}"></span><span style="width: 70%; height: 6px; border-radius: 3px; background: {{ o.l }}"></span><span style="width: 85%; height: 6px; border-radius: 3px; background: {{ o.l }}"></span></span></span>
+<span style="display: flex; align-items: center; gap: 7px"><input type="radio" name="{{ g.key }}" checked="{{ o.on }}" onChange="{{ o.pick }}" style="margin: 0; accent-color: {{t.accent}}">{{ o.label }}</span>
+</label>
+</sc-for>
+</fieldset>
+</sc-for>
+<p style="margin: 0; font-size: 12px; color: {{t.sub}}">바로 적용됩니다. 창 단추는 사용 중인 운영체제의 모양을 따릅니다.</p>
+<button type="button" onClick="{{ closeDialog }}" style="align-self: flex-end; height: 34px; padding: 0 22px; border: 0; border-radius: {{t.r}}; background: {{t.accent}}; color: {{t.onAccent}}; font: inherit; font-weight: 600; cursor: pointer">완료</button>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{ showConnect }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.38)">
+<section aria-label="NAS 추가" style="display: flex; flex-direction: column; gap: 16px; width: 460px; box-sizing: border-box; padding: 26px 28px; border: 1px solid {{t.line}}; border-radius: {{t.rl}}; background: {{t.pop}}; box-shadow: 0 18px 50px rgba(0,0,0,.35)">
+<div><h2 style="margin: 0 0 4px; font-size: 20px">NAS 추가</h2><p style="margin: 0; color: {{t.sub}}">Synology DSM 7 이상에 HTTPS로 연결합니다.</p></div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{ fields }}" as="i" hint-placeholder-count="6">
+<label style="grid-column: {{ i.span }}; display: flex; flex-direction: column; gap: 5px; font-size: 12px">{{ i.label }}<input type="{{ i.type }}" placeholder="{{ i.hint }}" autocomplete="off" style="width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 1px solid {{t.edge}}; border-radius: {{t.r}}; background: {{t.field}}; color: {{t.text}}; font: inherit; font-size: 13px"></label>
+</sc-for>
+</div>
+<label style="display: flex; align-items: center; gap: 8px"><input type="checkbox" style="margin: 0; accent-color: {{t.accent}}">로그인 정보 저장</label>
+<label style="display: flex; align-items: center; gap: 8px"><input type="checkbox" style="margin: 0; accent-color: {{t.accent}}">이 기기에서 OTP 다시 묻지 않기</label>
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button type="button" onClick="{{ closeDialog }}" style="height: 36px; padding: 0 18px; border: 1px solid {{t.line}}; border-radius: {{t.r}}; background: {{t.field}}; color: {{t.text}}; font: inherit; cursor: pointer">취소</button>
+<button type="button" onClick="{{ closeDialog }}" style="height: 36px; padding: 0 22px; border: 0; border-radius: {{t.r}}; background: {{t.accent}}; color: {{t.onAccent}}; font: inherit; font-weight: 600; cursor: pointer">연결</button>
+</div>
+</section>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"skin":{"editor":"enum","options":["win","mac"],"default":"win"},"mode":{"editor":"enum","options":["light","dark"],"default":"light"},"view":{"editor":"enum","options":["list","tile"],"default":"list"},"dialog":{"editor":"enum","options":["none","settings","connect"],"default":"none"},"menu":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":800}}'>
+const WIN = { font: '"Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", sans-serif', r: '4px', rl: '8px', tabRadius: '8px 8px 0 0', stroke: '1.5', rowH: '34px', menuH: '34px', rowL: '4px 0 0 4px', rowR: '0 4px 4px 0' };
+const MAC = { font: '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', r: '7px', rl: '12px', tabRadius: '8px 8px 0 0', stroke: '1.8', rowH: '30px', menuH: '28px', rowL: '7px 0 0 7px', rowR: '0 7px 7px 0' };
+const THEMES = {
+  'win-light': { ...WIN, scheme: 'light', bg: '#f3f3f3', bar: '#e9eef4', side: '#f7f7f7', surface: '#ffffff', field: '#ffffff', pop: '#fbfbfb', text: '#1b1b1b', sub: '#5c5c5c', line: '#dedede', edge: '#8a8a8a', seg: '#ededed', segOn: '#ffffff', track: '#cfd4da', accent: '#005fb8', onAccent: '#ffffff', link: '#005fb8', soft: '#e3e8ee', sel: '#d6e8f8', onSel: '#1b1b1b', selSub: '#4a4a4a', folder: '#e9a820', danger: '#b3261e' },
+  'win-dark': { ...WIN, scheme: 'dark', bg: '#202020', bar: '#1a1f25', side: '#202020', surface: '#272727', field: '#313131', pop: '#2c2c2c', text: '#ffffff', sub: '#c2c2c2', line: '#414141', edge: '#8f8f8f', seg: '#1d1d1d', segOn: '#434343', track: '#4b4b4b', accent: '#60cdff', onAccent: '#00263a', link: '#60cdff', soft: '#363b40', sel: '#1f4a61', onSel: '#ffffff', selSub: '#dbe7ee', folder: '#f5c04a', danger: '#ff9d96' },
+  'mac-light': { ...MAC, scheme: 'light', bg: '#ececef', bar: '#e4e4e8', side: '#ededf1', surface: '#ffffff', field: '#ffffff', pop: '#f6f6f8', text: '#1d1d1f', sub: '#5f5f64', line: '#d5d5da', edge: '#8c8c92', seg: '#e8e8ec', segOn: '#ffffff', track: '#c9c9cf', accent: '#0a66d6', onAccent: '#ffffff', link: '#0a66d6', soft: '#d9dae0', sel: '#0a66d6', onSel: '#ffffff', selSub: '#ffffff', folder: '#4aa8e8', danger: '#b3201a' },
+  'mac-dark': { ...MAC, scheme: 'dark', bg: '#28282b', bar: '#353538', side: '#29292c', surface: '#1e1e20', field: '#38383c', pop: '#303034', text: '#f5f5f7', sub: '#b4b4ba', line: '#46464b', edge: '#8e8e94', seg: '#313135', segOn: '#5a5a60', track: '#55555b', accent: '#0a66d6', onAccent: '#ffffff', link: '#6cb3ff', soft: '#424248', sel: '#0a5fc8', onSel: '#ffffff', selSub: '#ffffff', folder: '#5fb8f2', danger: '#ff9c94' },
+};
+const FOLDER = 'M3 6a2 2 0 0 1 2-2h4.200l2 2.500H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z';
+const DOC = 'M6 2.500h8l5 5V20a1.500 1.500 0 0 1-1.500 1.500h-11.500A1.500 1.500 0 0 1 4.500 20V4A1.500 1.500 0 0 1 6 2.500zM8 11v1.500h8V11zM8 15v1.500h6V15z';
+const PIC = 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5.500 17.500h13l-4.200-6-3.300 4.300-2-2.300zM8 7.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z';
+const CONNS = [
+  { name: '집 NAS', status: '연결됨', share: '가족', folder: '2026 제주 여행', shares: ['가족', '영상', 'docker', 'web'], files: [
+    ['dir', '1일차 성산', '2026-10-03 21:14'], ['dir', '2일차 협재', '2026-10-04 22:02'], ['dir', '동영상 원본', '2026-10-05 19:40'],
+    ['pic', '성산일출봉_01.jpg', '2026-10-03 06:21', '8.4 MB'], ['pic', '성산일출봉_02.jpg', '2026-10-03 06:24', '7.9 MB'], ['pic', '협재해변_노을.jpg', '2026-10-04 18:11', '9.1 MB'],
+    ['doc', '여행 경비.xlsx', '2026-10-06 10:32', '42 KB', 'Excel 문서'], ['doc', '일정표.docx', '2026-09-28 15:07', '86 KB', 'Word 문서'], ['doc', '메모.txt', '2026-10-04 23:18', '3 KB', '텍스트'] ] },
+  { name: '사무실 NAS', status: '연결됨', share: '업무', folder: '견적서', shares: ['업무', '공용', 'backup'], files: [
+    ['dir', '2025', '2026-01-04 09:12'], ['dir', '2026', '2026-12-18 17:45'], ['dir', '양식', '2026-03-11 11:20'],
+    ['doc', '12월 견적서.xlsx', '2026-12-18 17:45', '118 KB', 'Excel 문서'], ['doc', '거래처 목록.xlsx', '2026-12-15 14:02', '264 KB', 'Excel 문서'], ['doc', '납품 확인서.pdf', '2026-12-11 10:38', '1.2 MB', 'PDF'] ] },
+  { name: '백업 NAS', status: '연결 끊김', share: '보관', folder: '전체', shares: ['보관'], offline: true, files: [] },
+];
+class Component extends DCLogic {
+  state = {};
+  renderVals() {
+    const p = this.props, s = this.state, set = (o) => () => this.setState(o);
+    const has = (q) => typeof matchMedia === 'function' && matchMedia(q).matches;
+    const skinSet = s.skin ?? p.skin ?? 'win', modeSet = s.mode ?? p.mode ?? 'light';
+    const skin = skinSet === 'auto' ? (/Mac/.test(navigator.platform || '') ? 'mac' : 'win') : skinSet;
+    const mode = modeSet === 'auto' ? (has('(prefers-color-scheme: dark)') ? 'dark' : 'light') : modeSet;
+    const t = THEMES[skin + '-' + mode], ci = s.conn ?? 0, c = CONNS[ci];
+    const dialog = s.dialog ?? p.dialog ?? 'none', view = s.view ?? p.view ?? 'list', menuOn = s.menu ?? p.menu ?? false;
+    const si = s.sel ?? (ci === 0 ? 3 : 0), mod = skin === 'mac' ? '⌘' : 'Ctrl+';
+    const item = (f, i) => {
+      const on = i === si, dir = f[0] === 'dir', solid = on && skin === 'mac';
+      const kind = dir ? '폴더' : f[4] || 'JPEG 이미지', size = f[3] || '';
+      return { name: f[1], date: f[2], kind, size, meta: dir ? '폴더' : kind + ', ' + size, on, pick: set({ sel: i, menu: false }),
+        bg: on ? t.sel : 'transparent', fg: on ? t.onSel : t.text, sub: on ? t.selSub : t.sub,
+        raw: dir ? t.folder : t.link, color: solid ? '#ffffff' : dir ? t.folder : t.link, d: dir ? FOLDER : f[0] === 'pic' ? PIC : DOC };
+    };
+    const files = c.files.map(item), x = files[si];
+    const opt = (key, cur) => ([v, label, a, b, l, acc, pr]) => ({ label, a, b, l, c: acc, pr, lr: pr === '10px' ? '3px' : '1px', on: cur === v, ring: cur === v ? t.link : 'transparent', pick: set({ [key]: v }) });
+    return {
+      t, isMac: skin === 'mac', isWin: skin === 'win', files, offline: !!c.offline,
+      showList: !c.offline && view === 'list', showTiles: !c.offline && view === 'tile',
+      showMenu: menuOn && !c.offline, showSettings: dialog === 'settings', showConnect: dialog === 'connect',
+      cur: { name: c.name, share: c.share, folder: c.folder, path: '/' + c.share + '/' + c.folder, searchHint: c.folder + ' 검색' },
+      sel: x ? { ...x, color: x.raw, size: x.size || '폴더' } : { name: c.name, kind: 'NAS', size: '확인 불가', date: '확인 불가', color: t.sub, d: FOLDER },
+      tabs: [0, 1].map((i) => ({ folder: CONNS[i].folder, nas: CONNS[i].name, on: i === ci, bg: i === ci ? t.surface : 'transparent', fg: i === ci ? t.text : t.sub, pick: set({ conn: i, sel: undefined, menu: false }) })),
+      conns: CONNS.map((k, i) => ({ name: k.name, status: k.status, icon: k.offline ? t.sub : t.link, pick: set({ conn: i, sel: undefined, menu: false }),
+        shares: i === ci ? k.shares.map((n) => ({ name: n, on: n === k.share, bg: n === k.share ? t.soft : 'transparent', weight: n === k.share ? '600' : '400' })) : [] })),
+      nav: [['뒤로', 'M19 12H5M11 6l-6 6 6 6'], ['앞으로', 'M5 12h14M13 6l6 6-6 6'], ['위로', 'M12 19V5M6 11l6-6 6 6'], ['새로 고침', 'M20 12a8 8 0 1 1-2.500-5.800M20 3.500V8h-4.500']].map(([label, d]) => ({ label, d })),
+      cmds: [['새 폴더', 'M3 18V6a1 1 0 0 1 1-1h5l2 2.500h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 10.500v5M9.500 13h5'], ['업로드', 'M12 15V4M7.500 8.500L12 4l4.500 4.500M4 15v4h16v-4'], ['다운로드', 'M12 4v11M7.500 10.500L12 15l4.500-4.500M4 15v4h16v-4'], ['복사', 'M9 9h11v11H9zM15 9V4H4v11h5'], ['이름 변경', 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4'], ['삭제', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']].map(([label, d]) => ({ label, d })),
+      views: [['list', '자세히'], ['tile', '타일']].map(([v, label]) => ({ label, on: v === view, bg: v === view ? t.segOn : 'transparent', pick: set({ view: v, menu: false }) })),
+      menu: [['열기', skin === 'mac' ? '⌘O' : 'Enter'], ['다운로드', mod + 'D'], ['복사', mod + 'C'], ['잘라내기', mod + 'X'], ['다른 NAS로 복사', ''], ['이름 변경', skin === 'mac' ? 'Return' : 'F2'], ['삭제', skin === 'mac' ? '⌘⌫' : 'Delete']].map(([label, key], i) => ({ label, key, bg: i ? 'transparent' : skin === 'mac' ? t.sel : t.soft, fg: i === 6 ? t.danger : i ? t.text : skin === 'mac' ? t.onSel : t.text, keyColor: !i && skin === 'mac' ? t.onSel : t.sub })),
+      countText: c.offline ? '연결 끊김' : files.length + '개 항목, 1개 선택',
+      jobs: [{ name: '동영상 원본.zip', info: '집 NAS에서 다운로드 64%', pct: '64%' }, { name: '12월 견적서.xlsx', info: '사무실 NAS로 업로드 28%', pct: '28%' }],
+      groups: [
+        { key: 'skin', title: '스타일', items: [['auto', '자동', '#ffffff', '#e4e7ec', '#c4c8cf', '#4c6a8c', '6px'], ['win', 'Windows 11', '#ffffff', '#eef1f5', '#c9ccd1', '#9cc6ea', '3px'], ['mac', 'Mac', '#ffffff', '#e3e3e8', '#c9c9cf', '#0a66d6', '10px']].map(opt('skin', skinSet)) },
+        { key: 'mode', title: '밝기', items: [['auto', '시스템 설정', '#ffffff', '#2a2a2c', '#b4b8be', '#4c86c6', '6px'], ['light', '라이트', '#ffffff', '#ececef', '#c9ccd1', '#4c86c6', '6px'], ['dark', '다크', '#242426', '#343438', '#5c5c62', '#6cb3ff', '6px']].map(opt('mode', modeSet)) } ],
+      fields: [['표시 이름', 'text', '집 NAS', 'span 6'], ['주소', 'text', 'nas.example.com', 'span 4'], ['포트', 'text', '5001', 'span 2'], ['계정', 'text', 'DSM 계정', 'span 3'], ['비밀번호', 'password', '', 'span 3'], ['OTP (사용하는 경우)', 'text', '6자리 숫자', 'span 6']].map(([label, type, hint, span]) => ({ label, type, hint, span })),
+      openSettings: set({ dialog: 'settings', menu: false }), openConnect: set({ dialog: 'connect', menu: false }), closeDialog: set({ dialog: 'none' }),
+      toggleMenu: set({ menu: !menuOn }), closeMenu: set({ menu: false }),
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -160,6 +160,7 @@ interface NasProvider {
 | 밝기 | 시스템 설정, 라이트, 다크 | 시스템 설정 |
 
 - 화면 구성은 하나로 두고 색, 모서리, 간격, 글꼴, 아이콘을 CSS 변수로 바꾼다. 테마마다 화면을 따로 만들지 않는다.
+- 디자인: [NAS Drive 테마 디자인](https://claude.ai/artifact/QrM9zt2hwbTvnYUaPRzC95). 색상 값은 `design/explorer.dc.html`의 `THEMES`에 있다.
 - 창 단추(닫기, 최소화)는 테마와 관계없이 실행 중인 OS의 것을 쓴다.
 - 글꼴은 OS에 설치된 것을 쓴다. Apple 글꼴과 아이콘은 Windows용에 넣어 배포하지 않는다.
 
