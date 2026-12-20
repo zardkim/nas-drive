@@ -8,7 +8,19 @@ export function size(n: number): string {
   return `${n >= 100 ? Math.round(n) : Math.round(n * 10) / 10} ${units[i]}`
 }
 const D = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short' })
-export const date = (ms: number): string => (ms ? D.format(ms) : '')
+export function date(ms: number, relative = false, now = Date.now()): string {
+  if (!ms) return ''
+  const full = D.format(ms)
+  if (!relative) return full
+  const yesterday = new Date(now)
+  yesterday.setDate(yesterday.getDate() - 1)
+  const [day, time] = full.split(' ')
+  return day === D.format(now).split(' ')[0] ? `오늘 ${time}` : day === D.format(yesterday).split(' ')[0] ? `어제 ${time}` : full
+}
+export const isHidden = (name: string): boolean => /^(\..*|@eaDir|#snapshot)$/.test(name)
+export function shownName(i: FileItem, showExt: boolean): string {
+  return showExt || i.isDir ? i.name : i.name.replace(/(?<=[^.])\.[^. ]{1,10}$/, '')
+}
 
 const KINDS: [RegExp, string][] = [
   [/^(jpe?g|png|gif|webp|heic|bmp|tiff?|svg)$/, '이미지'], [/^(mp4|mkv|mov|avi|wmv|webm|ts)$/, '동영상'], [/^(mp3|flac|wav|m4a|ogg|aac)$/, '음악'],
@@ -23,10 +35,10 @@ export function kind(i: FileItem): string {
 
 export type SortKey = 'name' | 'mtime' | 'kind' | 'size'
 const C = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' })
-export function sorted(items: FileItem[], key: SortKey, desc: boolean): FileItem[] {
+export function sorted(items: FileItem[], key: SortKey, desc: boolean, foldersFirst = true): FileItem[] {
   const by = (a: FileItem, b: FileItem) =>
     (key === 'mtime' ? a.mtime - b.mtime : key === 'size' ? a.size - b.size : key === 'kind' ? C.compare(kind(a), kind(b)) : 0) || C.compare(a.name, b.name)
-  return [...items].sort((a, b) => Number(b.isDir) - Number(a.isDir) || (desc ? -by(a, b) : by(a, b)))
+  return [...items].sort((a, b) => (foldersFirst ? Number(b.isDir) - Number(a.isDir) : 0) || (desc ? -by(a, b) : by(a, b)))
 }
 export const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/')) || '/'
 export const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)

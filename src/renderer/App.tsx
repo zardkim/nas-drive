@@ -3,10 +3,11 @@ import type { ConnectionView, FileItem, JobView, Policy, Settings, Staged, State
 import { addressText } from '../shared/address.ts'
 import { canOpenOutside, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
-import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, SettingsDialog, UpdateButton } from './dialogs.tsx'
+import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, UpdateButton } from './dialogs.tsx'
 import { Files } from './Files.tsx'
-import { date, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
+import { date, isHidden, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
 import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
+import { SettingsPage } from './Settings.tsx'
 import { nasColor, Sidebar } from './Sidebar.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
 
@@ -36,14 +37,26 @@ export function App({ first }: { first: State }) {
   const dark = settings.mode === 'system' ? systemDark : settings.mode === 'dark'
   const key = themeKey(settings.skin, dark, nas.platform)
   const theme = THEMES[key]
+  const rowHeight = parseInt(theme.rowH) - (settings.compact ? 8 : 0)
   useEffect(() => {
     const s = document.documentElement.style
     for (const [k, v] of Object.entries(theme)) s.setProperty(`--${k}`, v)
+    s.setProperty('--rowH', `${rowHeight}px`)
     s.colorScheme = key.endsWith('dark') ? 'dark' : 'light'
-  }, [theme, key])
+  }, [theme, key, rowHeight])
 
   // ---- 탭과 위치 ----
-  const [tabs, setTabs] = useState<Tab[]>(() => [{ key: nextTab++, at: { conn: first.connections[0]?.id ?? '', path: '/' }, back: [], next: [] }])
+  const [tabs, setTabs] = useState<Tab[]>(() => {
+    const last = first.settings.startTabs === 'last' ? first.settings.lastTabs.filter((t) => first.connections.some((c) => c.id === t.conn)) : []
+    return (last.length ? last : [{ conn: first.connections[0]?.id ?? '', path: '/' }]).map((at) => ({ key: nextTab++, at, back: [], next: [] }))
+  })
+  // 지난번 탭 복원에 쓴다. 폴더를 옮길 때마다 쓰지 않고 잠시 모은다
+  const lastTabs = JSON.stringify(tabs.filter((t) => t.at.conn).map((t) => t.at))
+  useEffect(() => {
+    if (settings.startTabs !== 'last') return
+    const t = setTimeout(() => void nas.setSettings({ lastTabs: JSON.parse(lastTabs) as Place[] }).catch(() => {}), 500)
+    return () => clearTimeout(t)
+  }, [lastTabs, settings.startTabs])
   const [active, setActive] = useState(tabs[0]!.key)
   const tab = tabs.find((t) => t.key === active) ?? tabs[0]!
   const { conn, path } = tab.at
@@ -92,7 +105,6 @@ export function App({ first }: { first: State }) {
     nas.list(conn, path).then((items) => on && setLoaded({ at: `${conn}:${path}`, items }), (e: Error) => on && setLoaded({ at: `${conn}:${path}`, items: [], error: e.message }))
     return () => void (on = false)
   }, [conn, path, online, version])
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
   const [filter, setFilter] = useState('')
   const [selected, setSelected] = useState(new Set<string>())
   const [cursor, setCursor] = useState(-1)
@@ -108,8 +120,9 @@ export function App({ first }: { first: State }) {
   const items = useMemo(() => {
     if (!ready) return []
     const f = filter.trim().normalize('NFC').toLowerCase()
-    return sorted(f ? loaded!.items.filter((i) => i.name.normalize('NFC').toLowerCase().includes(f)) : loaded!.items, sort.key, sort.desc)
-  }, [ready, loaded, filter, sort])
+    const shown = loaded!.items.filter((i) => (settings.showHidden || !isHidden(i.name)) && (!f || i.name.normalize('NFC').toLowerCase().includes(f)))
+    return sorted(shown, settings.sortKey, settings.sortDesc, settings.foldersFirst)
+  }, [ready, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
   // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
   const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
 
@@ -175,17 +188,19 @@ export function App({ first }: { first: State }) {
     }),
     rename: () => {
       const i = picked[0]
-      if (i) setDialog(<NameDialog title="이름 변경" initial={i.name} action="변경" isDir={i.isDir} onClose={close} onSubmit={async (n) => { await nas.rename(conn, i.path, n); refresh() }} />)
+      if (i) setDialog(<NameDialog title="이름 변경" warnExt={settings.warnExt} initial={i.name} action="변경" isDir={i.isDir} onClose={close} onSubmit={async (n) => { await nas.rename(conn, i.path, n); refresh() }} />)
     },
     remove: () => {
       const list = picked.map((i) => i.path)
+      const run = () => attempt(() => nas.remove(conn, list))
+      if (!settings.confirmDelete) return run()
       const what = picked.length === 1 ? `'${picked[0]!.name}'을(를)` : `${picked.length}개 항목을`
-      confirm('삭제할까요?', `${what} ${connection!.name}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.`, '삭제', () => attempt(() => nas.remove(conn, list)))
+      confirm('삭제할까요?', `${what} ${connection!.name}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.`, '삭제', run)
     },
-    open: (i: FileItem) => {
-      if (i.isDir) return go({ conn, path: i.path })
+    open: (i: FileItem, newTab = false) => {
+      if (i.isDir) return newTab ? addTab({ conn, path: i.path }) : go({ conn, path: i.path })
       const k = openKind(i.name)
-      if (k === 'app') return act.outside(i)
+      if (k === 'app' || (settings.openIn === 'outside' && canOpenOutside(i.name))) return act.outside(i)
       if (!k) return act.download()
       setViewing({ conn, item: i, list: items.filter((x) => !x.isDir && openKind(x.name) === k) })
     },
@@ -220,7 +235,7 @@ export function App({ first }: { first: State }) {
     setCursor(index)
   }
   const onKey = (e: globalThis.KeyboardEvent) => {
-    if (dialog || settingsOpen || menu || viewing || (e.target as HTMLElement).closest('input')) return
+    if (dialog || settingsOpen || menu || viewing || (e.target as HTMLElement).closest('input:not([type=checkbox])')) return
     const mod = mac ? e.metaKey : e.ctrlKey
     const k = e.key.toLowerCase()
     const done = (run: () => void) => { e.preventDefault(); run() }
@@ -262,6 +277,7 @@ export function App({ first }: { first: State }) {
     // 선택이 바뀐 뒤의 동작을 쓰도록 실행은 다음 렌더의 act로 한다
     setMenu({ x: e.clientX, y: e.clientY, items: [
       ...(!many && (i.isDir || openKind(i.name)) ? [{ label: '열기', keys: 'Enter', run: () => latest.current.act.open(i) }] : []),
+      ...(!many && i.isDir ? [{ label: '새 탭에서 열기', run: () => latest.current.act.open(i, true) }] : []),
       ...(!many && !i.isDir && openKind(i.name) !== 'app' && canOpenOutside(i.name) ? [{ label: '기본 앱으로 열기', run: () => latest.current.act.outside(i) }] : []),
       { label: '다운로드', off: path === '/', run: () => latest.current.act.download() }, null,
       { label: '복사', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: '잘라내기', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) }, null,
@@ -278,11 +294,12 @@ export function App({ first }: { first: State }) {
       { label: '붙여넣기', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: '새로 고침', keys: 'F5', run: refresh },
     ] })
   }
+  const removeNas = (c: ConnectionView) => confirm('목록에서 제거할까요?', `${c.name}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.`, '제거', () => attempt(() => nas.removeConnection(c.id)))
   const nasMenu = (e: MouseEvent, c: ConnectionView) => {
     e.preventDefault()
     setMenu({ x: e.clientX, y: e.clientY, items: [
       { label: '다시 연결', off: c.status !== 'offline', run: () => attempt(() => nas.reconnect(c.id)) }, { label: '연결 정보 수정', run: () => openConnect(c) }, null,
-      { label: '목록에서 제거', run: () => confirm('목록에서 제거할까요?', `${c.name}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.`, '제거', () => attempt(() => nas.removeConnection(c.id))) },
+      { label: '목록에서 제거', run: () => removeNas(c) },
     ] })
   }
 
@@ -318,11 +335,12 @@ export function App({ first }: { first: State }) {
     )
   } else if (!ready) content = <Empty title="" text="불러오는 중입니다" />
   else if (loaded!.error) content = <Empty title="폴더를 열 수 없습니다" text={loaded!.error}><button type="button" onClick={refresh}>다시 시도</button></Empty>
+  else if (!items.length && loaded!.items.length && !filter) content = <Empty title="" text={`숨김 항목 ${loaded!.items.length}개만 있습니다. 설정의 보기에서 표시할 수 있습니다`} />
   else if (!items.length) content = filter ? <Empty title="" text={`'${filter}'이(가) 들어간 이름이 없습니다`} /> : <Empty title="" text="빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다." />
   else {
     content = (
-      <Files items={items} view={settings.view} rowHeight={parseInt(theme.rowH)} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])} sort={sort.key} desc={sort.desc}
-        onSort={(k) => setSort((s) => ({ key: k, desc: s.key === k ? !s.desc : false }))} onPick={pick} onOpen={act.open} onMenu={fileMenu} onColumns={onColumns} />
+      <Files items={items} view={settings.view} rowHeight={rowHeight} settings={settings} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])}
+        onSort={(k: SortKey) => setSettings({ sortKey: k, sortDesc: settings.sortKey === k ? !settings.sortDesc : false })} onPick={pick} onOpen={act.open} onMenu={fileMenu} onColumns={onColumns} />
     )
   }
 
@@ -355,7 +373,7 @@ export function App({ first }: { first: State }) {
         <button type="button" className="plain square" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>
       <div className="body">
-        <Sidebar connections={connections} place={tab.at} version={version} dark={dark} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
+        <Sidebar connections={connections} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
         <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); main.current!.focus() } }}
           onDragOver={onDrag} onDragLeave={(e) => { if (!main.current!.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
           <div className="commands">
@@ -367,16 +385,16 @@ export function App({ first }: { first: State }) {
           {content}
           {dragging && <div className="drop">{crumbs.at(-1)}에 업로드</div>}
         </main>
-        <aside className="info" aria-label="선택한 항목 정보">
+        {settings.infoPane && <aside className="info" aria-label="선택한 항목 정보">
           {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <Icon name="nas" size={72} color={nasColor(connection, dark)} />}
           <h2>{sel ? sel.name : picked.length ? `${picked.length}개 선택` : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
           <dl>
-            {sel ? <><dt>종류</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>크기</dt><dd>{size(sel.size)}</dd></>}<dt>수정</dt><dd>{date(sel.mtime)}</dd></>
+            {sel ? <><dt>종류</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>크기</dt><dd>{size(sel.size)}</dd></>}<dt>수정</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
               : picked.length ? <><dt>파일 합계</dt><dd>{size(total)}</dd></>
               : path === '/' && connection ? <><dt>주소</dt><dd>{connection.protocol}://{addressText(connection)}{connection.protocol === 'http' ? `:${connection.port}` : ''}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
             {path !== '/' && <><dt>위치</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
           </dl>
-        </aside>
+        </aside>}
       </div>
       <footer>
         <span className="count" role="status">{ready ? `${items.length.toLocaleString('ko-KR')}개 항목${picked.length ? `, ${picked.length.toLocaleString('ko-KR')}개 선택` : ''}` : ''}</span>
@@ -398,13 +416,20 @@ export function App({ first }: { first: State }) {
           </ul>
         </section>
       )}
-      {notice && <div className="notice" role="alert"><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></div>}
       {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
       {viewing && <Viewer {...viewing} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i]) }} onOutside={(i) => { setViewing(undefined); act.outside(i) }} />}
-      {settingsOpen && <SettingsDialog settings={settings} update={update} dark={dark} set={setSettings} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsPage state={state} dark={dark} set={setSettings} attempt={attempt} notify={setNotice} onAdd={() => openConnect()} onEdit={openConnect} onRemove={removeNas} onClose={() => setSettingsOpen(false)} />}
       {dialog}
+      {notice && <Notice key={notice}><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></Notice>}
     </div>
   )
+}
+
+/** 열려 있는 대화상자보다 위에 보이도록 popover로 띄운다 */
+function Notice({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => ref.current!.showPopover(), [])
+  return <div ref={ref} popover="manual" className="notice" role="alert">{children}</div>
 }
 
 function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {

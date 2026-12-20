@@ -8,6 +8,25 @@ export type Settings = {
   mode: 'system' | 'light' | 'dark'
   view: 'list' | 'tile'
   closeToTray: boolean
+  startTabs: 'first' | 'last'
+  openWith: 'double' | 'single'
+  treeFollow: boolean
+  showExt: boolean
+  showHidden: boolean
+  foldersFirst: boolean
+  checkboxes: boolean
+  compact: boolean
+  relativeDate: boolean
+  infoPane: boolean
+  openIn: 'app' | 'outside'
+  /** 비어 있으면 받을 때마다 묻는다. 이 값만 예외로 컴퓨터의 경로를 화면에 보인다 */
+  downloadFolder: string
+  confirmDelete: boolean
+  warnExt: boolean
+  autoUpdate: boolean
+  sortKey: 'name' | 'mtime' | 'kind' | 'size'
+  sortDesc: boolean
+  lastTabs: { conn: string; path: string }[]
 }
 export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {
@@ -43,7 +62,7 @@ export type UpdateView = {
   /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
   manual: boolean
 }
-export type State = { settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView }
+export type State = { settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView; /** 지원하지 않는 OS면 없다 */ autoStart?: boolean }
 
 export type Api = {
   state(): Promise<State>
@@ -67,6 +86,12 @@ export type Api = {
   retryJob(id: number): Promise<void>
   clearJobs(): Promise<void>
   checkUpdate(): Promise<void>
+  setAutoStart(on: boolean): Promise<void>
+  pickDownloadFolder(): Promise<void>
+  /** 암호를 주면 비밀번호까지 넣어 잠근다. 취소하면 false */
+  exportNas(passphrase?: string): Promise<boolean>
+  pickImport(): Promise<{ token: string; name: string; locked: boolean } | null>
+  importNas(token: string, passphrase?: string): Promise<{ added: number; skipped: number }>
   runUpdate(): Promise<void>
 }
 /** preload가 화면에 내주는 것 */

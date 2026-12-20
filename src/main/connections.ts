@@ -5,6 +5,7 @@ import type { FileItem, NasProvider } from '../nas/types.ts'
 import type { ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
 import { freeColor } from '../shared/themes.ts'
 import { message } from './errors.ts'
+import type { Portable } from './portable.ts'
 import type { Saved, Store } from './store.ts'
 
 export type Crypto = { encrypt(text: string): Promise<string>; decrypt(data: string): Promise<string> }
@@ -48,7 +49,7 @@ export class Connections {
     const secret = await this.#secret(saved)
     if (!secret) return this.#set(id, { status: 'login', error: '비밀번호를 입력하세요' })
     // 매번 묻기로 했으면 OTP 없이 로그인을 시도하지 않는다. 실패가 쌓이면 NAS가 접속을 막을 수 있다
-    if (saved.useOtp && !saved.remember) return this.#set(id, { status: 'login', error: 'OTP를 입력하세요', secret })
+    if (saved.useOtp && !(saved.remember && secret.deviceId)) return this.#set(id, { status: 'login', error: 'OTP를 입력하세요', secret })
     await this.#open(saved, secret)
   }
 
@@ -108,6 +109,33 @@ export class Connections {
     await this.#store.save()
     void before?.close()
     return { ok: true, id: saved.id }
+  }
+
+  async exportList(withPassword: boolean): Promise<Portable[]> {
+    return Promise.all(this.#store.data.connections.map(async ({ id, secret: _s, ...c }) => {
+      // 저장하지 않기로 한 비밀번호는 내보내지 않는다
+      const password = withPassword && c.save ? (await this.#secret(this.#saved(id)))?.password : undefined
+      return { ...c, ...(password ? { password } : {}) }
+    }))
+  }
+
+  async importList(list: Portable[]): Promise<{ added: number; skipped: number }> {
+    const all = this.#store.data.connections
+    const same = (a: Portable | Saved) => JSON.stringify([a.protocol ?? 'https', a.host, a.port, a.account])
+    const have = new Set(all.map(same))
+    const fresh: Saved[] = []
+    for (const { password, ...c } of list) {
+      if (have.has(same(c))) continue
+      have.add(same(c))
+      const s: Saved = { ...c, id: randomUUID(), color: c.color ?? freeColor([...all, ...fresh].map((x) => x.color)) }
+      if (password) s.secret = await this.#crypto.encrypt(JSON.stringify({ password } satisfies Secret))
+      fresh.push(s)
+    }
+    all.push(...fresh)
+    await this.#store.save()
+    for (const s of fresh) void this.reconnect(s.id)
+    this.#changed()
+    return { added: fresh.length, skipped: list.length - fresh.length }
   }
 
   async remove(id: string): Promise<void> {

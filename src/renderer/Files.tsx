@@ -1,15 +1,15 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
-import type { FileItem } from '../shared/api.ts'
-import { date, kind, size, type SortKey } from './format.ts'
+import type { FileItem, Settings } from '../shared/api.ts'
+import { date, kind, shownName, size, type SortKey } from './format.ts'
 import { FileIcon } from './icons.tsx'
 
 export type FilesProps = {
   items: FileItem[]; view: 'list' | 'tile'; rowHeight: number; selected: Set<string>; cursor: number; cut: Set<string>
-  sort: SortKey; desc: boolean
+  settings: Settings
   onSort: (k: SortKey) => void
   onPick: (index: number, e: { ctrl: boolean; shift: boolean }) => void
-  onOpen: (i: FileItem) => void
+  onOpen: (i: FileItem, newTab: boolean) => void
   onMenu: (e: MouseEvent, index: number) => void
   onColumns: (n: number) => void
 }
@@ -36,10 +36,17 @@ export function Files(p: FilesProps) {
     if (p.cursor >= 0) v.scrollToIndex(Math.floor(p.cursor / columns), { align: 'auto' })
   }, [v, p.cursor, columns])
 
+  const { openWith, checkboxes, showExt, relativeDate, sortKey, sortDesc } = p.settings
+  const single = openWith === 'single'
+  const check = (i: FileItem, index: number) => checkboxes && (
+    <input type="checkbox" tabIndex={-1} aria-label={`${i.name} 선택`} checked={p.selected.has(i.path)} readOnly
+      onMouseDown={(e) => { e.stopPropagation(); if (e.button === 0) p.onPick(index, { ctrl: true, shift: e.shiftKey }) }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} />
+  )
   const cell = (i: FileItem, index: number) => ({
     role: 'row', 'aria-selected': p.selected.has(i.path), 'aria-rowindex': index + 1, title: i.name,
     onMouseDown: (e: MouseEvent) => { if (e.button === 0) p.onPick(index, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }) },
-    onDoubleClick: () => p.onOpen(i),
+    onClick: (e: MouseEvent) => { if (single && !e.shiftKey && !e.ctrlKey && !e.metaKey) p.onOpen(i, false) },
+    onDoubleClick: (e: MouseEvent) => { if (!single || e.ctrlKey || e.metaKey) p.onOpen(i, e.ctrlKey || e.metaKey) },
     onContextMenu: (e: MouseEvent) => p.onMenu(e, index),
   })
   const cls = (i: FileItem, index: number) => `${p.selected.has(i.path) ? ' sel' : ''}${index === p.cursor ? ' cursor' : ''}${p.cut.has(i.path) ? ' cut' : ''}`
@@ -47,7 +54,7 @@ export function Files(p: FilesProps) {
     <>
       {!tile && (
         <div className="cols head">
-          {COLS.map(([k, label]) => <div key={k}><button type="button" onClick={() => p.onSort(k)} aria-label={`${label}순으로 정렬`}>{label}{p.sort === k ? (p.desc ? ' ↓' : ' ↑') : ''}</button></div>)}
+          {COLS.map(([k, label]) => <div key={k}><button type="button" onClick={() => p.onSort(k)} aria-label={`${label}순으로 정렬`}>{label}{sortKey === k ? (sortDesc ? ' ↓' : ' ↑') : ''}</button></div>)}
         </div>
       )}
       <div ref={box} className="scroll" role="grid" aria-label="파일 목록" aria-multiselectable="true" aria-rowcount={p.items.length}>
@@ -58,16 +65,16 @@ export function Files(p: FilesProps) {
               if (!tile) {
                 return (
                   <div key={i.path} {...cell(i, index)} className={`cols row${cls(i, index)}`} style={{ top: line.start }}>
-                    <div className="name" role="gridcell"><FileIcon name={i.name} isDir={i.isDir} /><span className="clip">{i.name}</span></div>
-                    <div className="clip" role="gridcell">{date(i.mtime)}</div><div className="clip" role="gridcell">{kind(i)}</div><div role="gridcell">{i.isDir ? '' : size(i.size)}</div>
+                    <div className="name" role="gridcell">{check(i, index)}<FileIcon name={i.name} isDir={i.isDir} /><span className="clip">{shownName(i, showExt)}</span></div>
+                    <div className="clip" role="gridcell">{date(i.mtime, relativeDate)}</div><div className="clip" role="gridcell">{kind(i)}</div><div role="gridcell">{i.isDir ? '' : size(i.size)}</div>
                   </div>
                 )
               }
               const w = 100 / columns
               return (
                 <div key={i.path} {...cell(i, index)} className={`tile${cls(i, index)}`} style={{ top: line.start, left: `calc(${c * w}% + ${(c * GAP) / columns}px)`, width: `calc(${w}% - ${(GAP * (columns - 1)) / columns}px)` }}>
-                  <FileIcon name={i.name} isDir={i.isDir} size={44} />
-                  <div role="gridcell"><div className="clip">{i.name}</div><small className="clip">{i.isDir ? '폴더' : `${kind(i)}, ${size(i.size)}`}</small></div>
+                  {check(i, index)}<FileIcon name={i.name} isDir={i.isDir} size={44} />
+                  <div role="gridcell"><div className="clip">{shownName(i, showExt)}</div><small className="clip">{i.isDir ? '폴더' : `${kind(i)}, ${size(i.size)}`}</small></div>
                 </div>
               )
             }),

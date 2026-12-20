@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { chmod, mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -13,6 +13,7 @@ import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { Connections } from './connections.ts'
 import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
+import { pack, read } from './portable.ts'
 import { Store } from './store.ts'
 import { downloadJob, localName, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
@@ -39,11 +40,11 @@ let store: Store
 let connections: Connections
 let jobs: Jobs
 let updater: Updater
-const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string }>()
+const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string } | { kind: 'import'; file: ReturnType<typeof read> }>()
 
 // ---- 화면에 상태 보내기 ----
 
-const state = (): State => ({ settings: store.data.settings, connections: connections.views(), jobs: jobs.views(), update: updater.view })
+const state = (): State => ({ settings: store.data.settings, connections: connections.views(), jobs: jobs.views(), update: updater.view, autoStart: autoStart() })
 let timer: NodeJS.Timeout | undefined
 /** 전송 중에는 변경이 잦아 0.1초에 한 번만 보낸다 */
 function changed(): void {
@@ -86,13 +87,15 @@ async function start(): Promise<void> {
   setMenu()
   setTray()
   ipcMain.handle('api', call)
-  openWindow()
+  // 자동 시작이면 트레이에서 기다린다
+  if (!process.argv.includes('--hidden') || !tray) openWindow()
   void connections.startAll()
 
   void updater.clean().then(() => {
     if (!app.isPackaged && !test) return
-    void updater.check(true)
-    setInterval(() => void updater.check(true), 6 * 3600_000)
+    const check = () => void (store.data.settings.autoUpdate && updater.check(true))
+    check()
+    setInterval(check, 6 * 3600_000)
   })
 
   app.on('second-instance', openWindow)
@@ -100,6 +103,16 @@ async function start(): Promise<void> {
   powerMonitor.on('resume', () => {
     for (const c of connections.views()) if (c.status === 'offline') void connections.reconnect(c.id)
   })
+}
+
+// ---- 자동 시작 (Windows) ----
+
+const LOGIN = { name: 'NAS Drive', args: ['--hidden'] }
+/** 작업 관리자에서 끌 수도 있으므로 저장하지 않고 Windows에 물어본다 */
+function autoStart(): boolean | undefined {
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  const s = app.getLoginItemSettings({ args: LOGIN.args })
+  return s.openAtLogin && s.executableWillLaunchAtLogin
 }
 
 // ---- 창 ----
@@ -248,6 +261,15 @@ const oneOf = <T extends string>(x: unknown, ...all: T[]): T => {
   if (!all.includes(x as T)) throw new Error('잘못된 요청입니다')
   return x as T
 }
+const bool = (x: unknown): boolean => x === true
+const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
+  skin: (x) => oneOf(x, 'auto', 'win', 'mac'), mode: (x) => oneOf(x, 'system', 'light', 'dark'), view: (x) => oneOf(x, 'list', 'tile'), closeToTray: bool,
+  startTabs: (x) => oneOf(x, 'first', 'last'), openWith: (x) => oneOf(x, 'double', 'single'), treeFollow: bool, showExt: bool, showHidden: bool, foldersFirst: bool, checkboxes: bool, compact: bool,
+  relativeDate: bool, infoPane: bool, openIn: (x) => oneOf(x, 'app', 'outside'), confirmDelete: bool, warnExt: bool, autoUpdate: bool, sortKey: (x) => oneOf(x, 'name', 'mtime', 'kind', 'size'), sortDesc: bool,
+  // 폴더는 고르는 창으로만 정한다. 화면에서는 비우기만 할 수 있다
+  downloadFolder: (x) => { if (x !== '') throw new Error('잘못된 요청입니다'); return '' },
+  lastTabs: (x) => { if (!Array.isArray(x)) throw new Error('잘못된 요청입니다'); return x.slice(0, 50).map((t: { conn: unknown; path: unknown }) => ({ conn: text(t.conn), path: text(t.path) })) },
+}
 const policyOf = (x: unknown): Policy => oneOf(x, 'error', 'overwrite', 'skip', 'keep')
 const title = (names: string[]): string => names.length > 1 ? `${names[0]} 외 ${names.length - 1}개` : (names[0] ?? '')
 const last = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -258,14 +280,20 @@ function stage(paths: string[]) {
   return { token, names: paths.map((p) => basename(p).normalize('NFC')) }
 }
 
+async function pickFolder(title: string, buttonLabel: string): Promise<string | undefined> {
+  const r = await dialog.showOpenDialog(win!, { title, buttonLabel, defaultPath: store.data.settings.downloadFolder || app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
+  return r.canceled ? undefined : r.filePaths[0]
+}
+
 const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: string[] }> } = {
   state: async () => state(),
   async setSettings(p) {
     const s: Settings = store.data.settings
-    if (p.skin !== undefined) s.skin = oneOf(p.skin, 'auto', 'win', 'mac')
-    if (p.mode !== undefined) s.mode = oneOf(p.mode, 'system', 'light', 'dark')
-    if (p.view !== undefined) s.view = oneOf(p.view, 'list', 'tile')
-    if (p.closeToTray !== undefined) s.closeToTray = p.closeToTray === true
+    for (const k of Object.keys(p)) {
+      if (!Object.hasOwn(SETTING, k)) throw new Error('잘못된 요청입니다')
+      const key = k as keyof typeof SETTING
+      Object.assign(s, { [key]: SETTING[key](p[key]) })
+    }
     nativeTheme.themeSource = s.mode
     paintWindow()
     changed()
@@ -298,9 +326,10 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   },
   async pickDownload(id, items) {
     const list = items.map((i): FileItem => ({ path: text(i.path), name: text(i.name), isDir: i.isDir === true, size: Number(i.size) || 0, mtime: Number(i.mtime) || 0 }))
-    const r = await dialog.showOpenDialog(win!, { title: '저장할 폴더', buttonLabel: '여기에 저장', defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
-    const folder = r.filePaths[0]
-    if (r.canceled || !folder || !list.length) return null
+    const set = store.data.settings.downloadFolder
+    // 정해 둔 폴더가 없어졌으면(빼 놓은 디스크 등) 다시 묻는다
+    const folder = set && (await stat(set).catch(() => undefined))?.isDirectory() ? set : await pickFolder('저장할 폴더', '여기에 저장')
+    if (!folder || !list.length) return null
     const token = randomUUID()
     staged.set(token, { kind: 'download', id: text(id), items: list, folder })
     const there = new Set((await readdir(folder)).map((n) => n.normalize('NFC').toLowerCase()))
@@ -356,6 +385,44 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   retryJob: async (id) => jobs.retry(id),
   clearJobs: async () => jobs.clear(),
   checkUpdate: () => updater.check(false),
+  async setAutoStart(on) {
+    if (autoStart() === undefined) throw new Error('이 컴퓨터에서는 쓸 수 없습니다')
+    app.setLoginItemSettings({ openAtLogin: on === true, enabled: on === true, ...LOGIN })
+    changed()
+    if (autoStart() !== (on === true)) throw new Error('자동 시작을 바꾸지 못했습니다. Windows 설정의 시작 앱에서 확인하세요')
+  },
+  async pickDownloadFolder() {
+    const folder = await pickFolder('다운로드 폴더', '선택')
+    if (!folder) return
+    store.data.settings.downloadFolder = folder
+    changed()
+    await store.save()
+  },
+  async exportNas(passphrase) {
+    if (passphrase !== undefined && text(passphrase).length < 8) throw new Error('파일 암호는 8자 이상으로 정하세요')
+    const day = new Intl.DateTimeFormat('sv-SE').format(Date.now())
+    const r = await dialog.showSaveDialog(win!, { title: 'NAS 설정 내보내기', defaultPath: join(app.getPath('documents'), `nas-drive-${day}.json`), filters: [{ name: 'NAS Drive 설정', extensions: ['json'] }] })
+    if (r.canceled || !r.filePath) return false
+    await writeFile(r.filePath, await pack(await connections.exportList(passphrase !== undefined), passphrase), { mode: 0o600 })
+    return true
+  },
+  async pickImport() {
+    const r = await dialog.showOpenDialog(win!, { title: 'NAS 설정 가져오기', buttonLabel: '가져오기', properties: ['openFile'], filters: [{ name: 'NAS Drive 설정', extensions: ['json'] }] })
+    const path = r.filePaths[0]
+    if (r.canceled || !path) return null
+    if ((await stat(path)).size > 1024 * 1024) throw new Error('NAS Drive에서 내보낸 파일이 아닙니다')
+    const file = read(await readFile(path, 'utf8'))
+    const token = randomUUID()
+    staged.set(token, { kind: 'import', file })
+    return { token, name: basename(path), locked: file.locked }
+  },
+  async importNas(token, passphrase) {
+    const s = staged.get(text(token))
+    if (s?.kind !== 'import') throw new Error('파일을 다시 선택하세요')
+    const r = await connections.importList(await s.file.open(passphrase === undefined ? undefined : text(passphrase)))
+    staged.delete(token) // 암호가 틀리면 다시 입력할 수 있게 남겨 둔다
+    return r
+  },
   runUpdate,
   stagePaths: async (paths) => stage(texts(paths).filter(Boolean)),
 }

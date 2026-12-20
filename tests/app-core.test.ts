@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { Connections, type Crypto } from '../src/main/connections.ts'
 import { Jobs, type JobContext } from '../src/main/jobs.ts'
+import { pack, read } from '../src/main/portable.ts'
 import { Store } from '../src/main/store.ts'
 import { downloadJob, freeName, localName, uploadJob } from '../src/main/transfer.ts'
 import type { ConnectionInput } from '../src/shared/api.ts'
@@ -56,6 +57,25 @@ test('인증서를 승인해야 연결하고, 다시 켜면 OTP 없이 연결된
   const again = await manager(t, path)
   await again.c.startAll()
   assert.equal(again.c.views()[0]!.status, 'connected')
+})
+
+test('내보낸 NAS를 다른 컴퓨터에서 가져오면 바로 연결되고, 두 번 가져와도 늘지 않는다', async (t) => {
+  const [m, o] = [await mockFor(t), await mockFor(t, { otp: '123456' })]
+  const { c } = await manager(t)
+  await add(c, input(m, { useOtp: false }))
+  await add(c, input(o, { otp: '123456' }))
+  assert.ok((await c.exportList(false)).every((x) => !('password' in x) && !('secret' in x) && !('id' in x)))
+  const list = await read(await pack(await c.exportList(true), '12345678')).open('12345678')
+
+  const { c: other, path } = await manager(t)
+  const logins = o.seen.logins
+  assert.deepEqual(await other.importList(list), { added: 2, skipped: 0 })
+  for (let i = 0; i < 200 && other.views()[0]!.status !== 'connected'; i++) await new Promise((ok) => setTimeout(ok, 20))
+  // 기기를 기억한 값은 옮기지 않으므로 OTP를 쓰는 NAS는 한 번 물어본다
+  assert.deepEqual(other.views().map((v) => v.status), ['connected', 'login'])
+  assert.equal(o.seen.logins, logins)
+  assert.ok(!(await readFile(path, 'utf8')).includes(m.password))
+  assert.deepEqual(await other.importList(list), { added: 0, skipped: 2 })
 })
 
 test('http로 바꾸면 저장된 비밀번호를 암호화하지 않은 채로 보내지 않는다', async (t) => {

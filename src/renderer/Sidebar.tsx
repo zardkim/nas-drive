@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { ConnectionView, FileItem } from '../shared/api.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
-import { sorted } from './format.ts'
+import { isHidden, sorted } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
 
 export const STATUS = { connecting: '연결 중', connected: '연결됨', offline: '연결 끊김', login: '로그인 필요' }
 type Place = { conn: string; path: string }
-type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
+type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
 
 export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']
 
@@ -53,14 +53,14 @@ function Branch(p: Props & { conn: string; path: string; depth: number }) {
     window.nas.list(conn, path).then((l) => on && setDirs(sorted(l.filter((i) => i.isDir), 'name', false)), () => {})
     return () => void (on = false)
   }, [conn, path, version])
-  return dirs.map((d) => <Folder key={d.path} {...p} item={d} />)
+  return dirs.filter((d) => p.showHidden || !isHidden(d.name)).map((d) => <Folder key={d.path} {...p} item={d} />)
 }
 
 function Folder(p: Props & { conn: string; item: FileItem; depth: number }) {
   const here = p.place.conn === p.conn && p.place.path === p.item.path
   const inside = p.place.conn === p.conn && p.place.path.startsWith(`${p.item.path}/`)
-  const [open, setOpen] = useState(inside)
-  useEffect(() => { if (inside) setOpen(true) }, [inside])
+  const [open, setOpen] = useState(inside && p.follow)
+  useEffect(() => { if (inside && p.follow) setOpen(true) }, [inside, p.follow])
   return (
     <>
       <div className={`node${here ? ' on' : ''}`} style={{ paddingLeft: 8 + Math.min(p.depth, 8) * 14 }}>

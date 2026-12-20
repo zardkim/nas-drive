@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { Certificate, ConnectionView, Policy, Settings, UpdateView } from '../shared/api.ts'
+import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/api.ts'
 import { addressText, type Protocol } from '../shared/address.ts'
-import { freeColor, NAS_COLORS, THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
+import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 
 export function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -30,10 +30,11 @@ export function ConfirmDialog({ title, text, action, danger, onYes, onClose }: {
   )
 }
 
-export function NameDialog({ title, initial, action, isDir, onSubmit, onClose }: { title: string; initial: string; action: string; isDir: boolean; onSubmit: (name: string) => Promise<void>; onClose: () => void }) {
+export function NameDialog({ title, initial, action, isDir, warnExt, onSubmit, onClose }: { warnExt?: boolean; title: string; initial: string; action: string; isDir: boolean; onSubmit: (name: string) => Promise<void>; onClose: () => void }) {
   const [name, setName] = useState(initial)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const warned = useRef('')
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const dot = isDir ? -1 : initial.lastIndexOf('.')
@@ -45,6 +46,11 @@ export function NameDialog({ title, initial, action, isDir, onSubmit, onClose }:
     const n = name.trim()
     if (!n) return setError('이름을 입력하세요')
     if (n === initial && action !== '만들기') return onClose()
+    const ext = (x: string) => /[^.]\.([^.]*)$/.exec(x)?.[1]?.toLowerCase() ?? ''
+    if (warnExt && !isDir && ext(n) !== ext(initial) && warned.current !== n) {
+      warned.current = n
+      return setError(`확장명이 바뀌면 파일을 열지 못할 수 있습니다. 그래도 바꾸려면 '${action}'을 한 번 더 누르세요`)
+    }
     setBusy(true)
     try {
       await onSubmit(n)
@@ -173,40 +179,9 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
   )
 }
 
-function Preview({ k, split }: { k: ThemeKey; split?: ThemeKey }) {
-  const one = (t: (typeof THEMES)[ThemeKey]) => (
-    <span className="pv" style={{ background: t.surface }}><span style={{ background: t.side }} /><span><i style={{ background: t.sel, borderRadius: t.r }} /><i style={{ background: t.track }} /><i style={{ background: t.track }} /></span></span>
-  )
-  return <span className="preview" aria-hidden="true" style={{ borderRadius: THEMES[k].rl }}>{one(THEMES[k])}{split && one(THEMES[split])}</span>
-}
 /** 눌러서 받고 다시 시작하는 버튼. 새 버전이 없으면 보이지 않는다 */
 export function UpdateButton({ update: u }: { update: UpdateView }) {
   if (!['available', 'downloading', 'ready', 'installing'].includes(u.phase)) return null
   const label = u.phase === 'downloading' ? `업데이트 받는 중 ${u.progress ?? 0}%` : u.phase === 'installing' ? '다시 시작하는 중' : u.phase === 'ready' ? '다시 시작해 업데이트' : `${u.next} 버전으로 업데이트`
   return <button type="button" className="primary" disabled={u.phase === 'downloading' || u.phase === 'installing'} onClick={() => void window.nas.runUpdate()}>{label}</button>
-}
-
-export function SettingsDialog({ settings, update, dark, set, onClose }: { settings: Settings; update: UpdateView; dark: boolean; set: (p: Partial<Settings>) => void; onClose: () => void }) {
-  const platform = window.nas.platform
-  const now = themeKey(settings.skin, dark, platform)
-  const flip = (k: ThemeKey, to: 'light' | 'dark') => k.replace(/light|dark/, to) as ThemeKey
-  const skins: [Settings['skin'], string][] = [['auto', '자동'], ['win', 'Windows 11'], ['mac', 'Mac']]
-  const modes: [Settings['mode'], string][] = [['system', '시스템 설정'], ['light', '라이트'], ['dark', '다크']]
-  return (
-    <Modal title="설정" onClose={onClose} width={560}>
-      <fieldset><legend>스타일</legend>
-        {skins.map(([v, label]) => <label key={v} className="option"><Preview k={themeKey(v, dark, platform)} /><span><input type="radio" name="skin" checked={settings.skin === v} onChange={() => set({ skin: v })} />{label}</span></label>)}
-      </fieldset>
-      <fieldset><legend>밝기</legend>
-        {modes.map(([v, label]) => <label key={v} className="option">{v === 'system' ? <Preview k={flip(now, 'light')} split={flip(now, 'dark')} /> : <Preview k={flip(now, v)} />}<span><input type="radio" name="mode" checked={settings.mode === v} onChange={() => set({ mode: v })} />{label}</span></label>)}
-      </fieldset>
-      {platform !== 'darwin' && <label className="check"><input type="checkbox" checked={settings.closeToTray} onChange={(e) => set({ closeToTray: e.target.checked })} />창을 닫으면 종료하지 않고 트레이로 보내기</label>}
-      <div className="version">
-        <span>버전 {update.current}</span>
-        <span className={update.error ? 'error' : 'sub'} role="status">{update.error ?? (update.phase === 'latest' ? '최신 버전입니다' : update.phase === 'checking' ? '확인하는 중' : update.manual && update.phase === 'available' ? '내려받는 페이지를 엽니다' : '')}</span>
-        {['idle', 'latest', 'checking'].includes(update.phase) ? <button type="button" disabled={update.phase === 'checking'} onClick={() => void window.nas.checkUpdate()}>업데이트 확인</button> : <UpdateButton update={update} />}
-      </div>
-      <div className="actions"><button type="button" className="primary" onClick={onClose}>완료</button></div>
-    </Modal>
-  )
 }
