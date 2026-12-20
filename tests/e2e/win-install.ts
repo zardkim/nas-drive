@@ -10,7 +10,7 @@ import { _electron } from 'playwright-core'
 assert.ok(process.platform === 'win32' && process.env.GITHUB_ACTIONS)
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 const setup = `release/nas-drive-${version}-x64.exe`
-const dir = join(process.env.LOCALAPPDATA!, 'Programs', 'nas-drive')
+const dir = join(process.env.LOCALAPPDATA!, 'Programs', 'NAS Drive')
 const exe = join(dir, 'NAS Drive.exe')
 const until = async (what: string, f: () => boolean) => {
   for (const end = Date.now() + 90_000; !f(); await new Promise((ok) => setTimeout(ok, 500))) if (Date.now() > end) throw new Error(`되지 않음: ${what}`)
