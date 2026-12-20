@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, readlink, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
@@ -141,6 +141,8 @@ test('색인: 깨진 파일은 버리고 다시 만들고, 목록에 없는 NAS�
   await s.build('n')
   assert.deepEqual((await s.find('찾을', ['n'], false)).items.map((i) => i.name), ['찾을 것.txt'])
   await s.close()
+  // 깨진 파일을 닫지 않으면 Windows에서 지울 수 없다
+  if (process.platform === 'linux') assert.ok(!(await Promise.all((await readdir('/proc/self/fd')).map((n) => readlink(`/proc/self/fd/${n}`).catch(() => '')))).some((x) => x.startsWith(dir)))
   // 열리기는 하지만 안쪽이 깨진 경우
   const f = await open(join(dir, 'n.db'), 'r+')
   await f.write(Buffer.alloc((await f.stat()).size - 4096, 0xff), 0, undefined, 4096)

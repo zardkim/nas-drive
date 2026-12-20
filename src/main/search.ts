@@ -25,19 +25,27 @@ class Index {
   #children: StatementSync
   #clear: StatementSync
   #below: StatementSync
+  /** 열었을 때의 값. 여기까지 읽혀야 쓸 수 있는 색인이다 */
+  readonly start: { at: number; count: number }
   constructor(file: string) {
     this.#db = new DatabaseSync(file)
-    this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
-      CREATE TABLE IF NOT EXISTS items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID;
-      CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
-      CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT)`)
-    const format = Number(this.#db.prepare('PRAGMA user_version').get()!.user_version)
-    if (format > FORMAT) { this.#db.close(); throw new Error() }
-    this.#db.exec(`PRAGMA user_version=${FORMAT}`)
-    this.#insert = this.#db.prepare('INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?,?,?)')
-    this.#children = this.#db.prepare('SELECT path FROM items WHERE dir=? AND isdir=1')
-    this.#clear = this.#db.prepare('DELETE FROM items WHERE dir=?')
-    this.#below = this.#db.prepare("DELETE FROM items WHERE path>=?||'/' AND path<?||'0'") // '0'은 '/' 바로 다음 글자
+    try {
+      this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+        CREATE TABLE IF NOT EXISTS items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID;
+        CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
+        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT)`)
+      const format = Number(this.#db.prepare('PRAGMA user_version').get()!.user_version)
+      if (format > FORMAT) throw new Error()
+      this.#db.exec(`PRAGMA user_version=${FORMAT}`)
+      this.#insert = this.#db.prepare('INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?,?,?)')
+      this.#children = this.#db.prepare('SELECT path FROM items WHERE dir=? AND isdir=1')
+      this.#clear = this.#db.prepare('DELETE FROM items WHERE dir=?')
+      this.#below = this.#db.prepare("DELETE FROM items WHERE path>=?||'/' AND path<?||'0'") // '0'은 '/' 바로 다음 글자
+      this.start = { at: this.get('at'), count: this.count }
+    } catch (e) {
+      this.#db.close() // Windows는 열려 있는 파일을 지우지 못한다
+      throw e
+    }
   }
   get(k: string): number {
     return Number(this.#db.prepare('SELECT v FROM meta WHERE k=?').get(k)?.v ?? 0)
@@ -103,16 +111,17 @@ export class Search {
     if (!p) {
       p = (async () => {
         await mkdir(this.#folder, { recursive: true, mode: 0o700 })
-        const load = () => { const x = new Index(this.#files(id)[0]!); return { index: x, at: x.get('at'), count: x.count } }
-        let l: ReturnType<typeof load>
+        const load = () => new Index(this.#files(id)[0]!)
+        let index: Index
         try {
-          l = load()
+          index = load()
         } catch {
           // 깨진 색인은 버리고 다시 만든다
           await Promise.all(this.#files(id).map((f) => rm(f, { force: true })))
-          l = load()
+          index = load()
         }
-        const e: Entry = { index: l.index, view: { state: l.at ? 'ready' : 'none', count: l.count, at: l.at } }
+        const { at, count } = index.start
+        const e: Entry = { index, view: { state: at ? 'ready' : 'none', count, at } }
         this.#views.set(id, e.view)
         this.#changed()
         return e
