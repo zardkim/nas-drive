@@ -36,7 +36,7 @@ await Promise.all((list.length ? list : [`${process.platform}-${process.arch}`])
   const work = await mkdtemp(join(tmpdir(), 'ffmpeg-'))
   try {
     await writeFile(join(work, 'a.tar.gz'), b)
-    execFileSync('tar', ['-xzf', join(work, 'a.tar.gz'), '-C', work])
+    execFileSync('tar', ['-xzf', 'a.tar.gz'], { cwd: work }) // Git Bash의 GNU tar는 C:\ 경로를 원격 주소로 읽는다
     // 라이선스와 출처가 없으면 넣지 않는다
     for (const f of [name, 'LICENSE.txt', 'README.txt']) if (!existsSync(join(work, f))) throw new Error(`ffmpeg-${p}.tar.gz에 ${f}이(가) 없습니다`)
     await rm(dir, { recursive: true, force: true })
