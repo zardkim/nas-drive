@@ -1,0 +1,43 @@
+# Mac dmg(Intel, Apple Silicon). GitHub에 릴리스를 만들면 그 릴리스에 붙는다.
+name: Mac dmg
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "릴리스 태그 (예: v0.1.0)"
+        required: true
+
+permissions:
+  contents: write # to add the dmg files to the release
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false" # no certificate: ad-hoc only
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder --mac dmg --x64 --arm64 --publish never
+      - name: Check the images
+        run: |
+          for f in release/*.dmg; do
+            hdiutil verify "$f"
+            mnt=$(hdiutil attach -nobrowse -readonly "$f" | tail -1 | cut -f3-)
+            codesign --verify --deep "$mnt/NAS Drive.app" && echo "signed (ad-hoc): $f"
+            test -L "$mnt/Applications"
+            hdiutil detach "$mnt"
+          done
+      - run: gh release upload "$TAG" release/*.dmg --clobber --repo "$GITHUB_REPOSITORY"

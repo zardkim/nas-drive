@@ -1,0 +1,30 @@
+# Windows: 설치 파일(관리자 권한 불필요)과 zip. Mac: zip은 이 서버, dmg는 GitHub에서 만든다.
+appId: kr.nurilab.nasdrive
+productName: NAS Drive
+copyright: nuricom
+directories: { output: release, buildResources: build }
+files: [dist/**/*, package.json]
+asar: true
+publish: null
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }, { target: zip, arch: [x64] }]
+  artifactName: nas-drive-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: NAS Drive
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  language: "1042"
+  deleteAppDataOnUninstall: false
+mac:
+  icon: build/icon.png
+  category: public.app-category.utilities
+  target: [{ target: zip }]
+  identity: "-" # 임시(ad-hoc) 서명. 개인용
+  hardenedRuntime: false
+  artifactName: nas-drive-${version}-mac-${arch}.${ext}

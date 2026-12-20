@@ -165,8 +165,7 @@ function Preview({ k, split }: { k: ThemeKey; split?: ThemeKey }) {
   )
   return <span className="preview" aria-hidden="true" style={{ borderRadius: THEMES[k].rl }}>{one(THEMES[k])}{split && one(THEMES[split])}</span>
 }
-export function SettingsDialog({ settings, dark, onClose }: { settings: Settings; dark: boolean; onClose: () => void }) {
-  const set = (p: Partial<Settings>) => void window.nas.setSettings(p)
+export function SettingsDialog({ settings, dark, set, onClose }: { settings: Settings; dark: boolean; set: (p: Partial<Settings>) => void; onClose: () => void }) {
   const platform = window.nas.platform
   const now = themeKey(settings.skin, dark, platform)
   const flip = (k: ThemeKey, to: 'light' | 'dark') => k.replace(/light|dark/, to) as ThemeKey

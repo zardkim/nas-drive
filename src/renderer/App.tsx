@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import type { ConnectionView, FileItem, JobView, Policy, Staged, State } from '../shared/api.ts'
+import type { ConnectionView, FileItem, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, SettingsDialog } from './dialogs.tsx'
 import { Files } from './Files.tsx'
@@ -23,13 +23,14 @@ export function App({ first }: { first: State }) {
   const { settings, connections, jobs } = state
 
   // ---- 테마 ----
-  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const [systemDark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
     const m = matchMedia('(prefers-color-scheme: dark)')
     const on = () => setDark(m.matches)
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
   }, [])
+  const dark = settings.mode === 'system' ? systemDark : settings.mode === 'dark'
   const key = themeKey(settings.skin, dark, nas.platform)
   const theme = THEMES[key]
   useEffect(() => {
@@ -111,6 +112,11 @@ export function App({ first }: { first: State }) {
     return () => clearTimeout(t)
   }, [notice])
   const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => setNotice(e.message))
+  /** 누른 즉시 바뀌어 보이도록 화면을 먼저 바꾸고 저장한다 */
+  const setSettings = (p: Partial<Settings>) => {
+    setState((s) => ({ ...s, settings: { ...s.settings, ...p } }))
+    attempt(() => nas.setSettings(p))
+  }
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const close = () => setDialog(null)
@@ -328,7 +334,7 @@ export function App({ first }: { first: State }) {
           <div className="commands">
             {commands.map(([label, icon, on, run]) => <button key={label} type="button" className="plain" disabled={!on} onClick={run}><Icon name={icon} size={17} />{label}</button>)}
             <div className="seg" role="group" aria-label="보기 방식">
-              {([['list', '자세히'], ['tile', '타일']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.view === v} onClick={() => attempt(() => nas.setSettings({ view: v }))}>{label}</button>)}
+              {([['list', '자세히'], ['tile', '타일']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.view === v} onClick={() => setSettings({ view: v })}>{label}</button>)}
             </div>
           </div>
           {content}
@@ -367,7 +373,7 @@ export function App({ first }: { first: State }) {
       )}
       {notice && <div className="notice" role="alert"><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></div>}
       {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
-      {settingsOpen && <SettingsDialog settings={settings} dark={dark} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog settings={settings} dark={dark} set={setSettings} onClose={() => setSettingsOpen(false)} />}
       {dialog}
     </div>
   )

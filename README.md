@@ -1,6 +1,6 @@
 # NAS Drive
 
-여러 Synology NAS를 탐색기처럼 쓰는 Windows·Mac 앱. 개발 중이며 아직 설치 파일은 없다.
+여러 Synology NAS를 탐색기처럼 쓰는 Windows·Mac 앱. 개발 중이다.
 계획과 결정 사항은 [PLAN.md](PLAN.md)에 있다.
 
 ## 개발
@@ -12,6 +12,19 @@ npm ci
 npm run typecheck
 npm test          # 가짜 DSM으로 시험 (openssl 필요)
 npm run probe     # 실제 NAS 확인
+npm start         # 앱 실행 (화면이 있는 컴퓨터에서)
+
+npm run build && scripts/e2e.sh   # 앱을 가상 화면에서 조작해 시험 (Docker 필요)
+scripts/dist.sh                   # release/ 에 설치 파일 만들기 (Docker 필요)
+```
+
+## 설치
+
+- **Windows:** `release/nas-drive-<버전>-x64.exe`를 실행한다. 서명이 없어 경고가 나오면 "추가 정보 > 실행"을 누른다.
+- **Mac:** zip을 풀어 응용 프로그램 폴더에 넣고, 터미널에서 한 번 실행한다. 이 서버에서는 서명할 수 없어 필요하다.
+
+```bash
+xattr -cr "/Applications/NAS Drive.app" && codesign --force --deep -s - "/Applications/NAS Drive.app"
 ```
 
 ## 실제 NAS 확인 (`npm run probe`)
@@ -29,8 +42,12 @@ DSM 7 이상에서 로그인, OTP 생략, 파일 작업, 이어받기, 대용량
 
 | 경로 | 내용 |
 |---|---|
-| `src/nas/` | NAS 연결 코드. 앱에서 그대로 쓴다 |
+| `src/nas/` | NAS 연결 코드 |
+| `src/main/` | 앱 본체: 창, 연결 관리, 전송 목록, 저장 |
+| `src/preload/` | 화면과 본체 사이의 통로 |
+| `src/renderer/` | 화면 |
+| `src/shared/` | 양쪽이 같이 쓰는 타입과 테마 값 |
+| `tests/e2e/` | 실제 앱을 조작하는 시험 |
 | `tests/mock-dsm.ts` | 공식 명세로 만든 가짜 DSM |
 | `tools/probe.ts` | 실제 NAS 확인 도구 |
-| `docker/builder/` | 설치 파일을 만드는 이미지 (Harbor `nasdrive/builder`) |
 | `design/` | 화면 디자인 원본 |
