@@ -35,6 +35,7 @@ export type Settings = {
   searchIn: 'folder' | 'nas' | 'all'
   autoIndex: boolean
   lastTabs: { conn: string; path: string }[]
+  favorites: { conn: string; path: string }[]
 }
 export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {
@@ -78,6 +79,11 @@ export type UpdateView = {
 }
 export type State = { lang: Lang; settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView; /** 지원하지 않는 OS면 없다 */ autoStart?: boolean }
 
+/** 설정 > 정보 */
+export type License = { name: string; version: string; license: string; text: string }
+export type About = { os: string; electron: string; chromium: string; licenses: License[] }
+export type Link = 'source' | 'wiki' | 'issues' | 'changes' | 'chromium'
+
 export type Api = {
   state(): Promise<State>
   setSettings(patch: Partial<Settings>): Promise<void>
@@ -115,6 +121,9 @@ export type Api = {
   /** 영상이나 음악을 어떻게 재생할지. hevc: 이 컴퓨터가 HEVC를 풀 수 있는지 */
   media(id: string, path: string, hevc: boolean): Promise<MediaPlan>
   diagnose(id: string): Promise<string>
+  about(): Promise<About>
+  /** 정해 둔 페이지만 연다 */
+  openLink(to: Link): Promise<void>
   checkUpdate(): Promise<void>
   setAutoStart(on: boolean): Promise<void>
   pickDownloadFolder(): Promise<void>

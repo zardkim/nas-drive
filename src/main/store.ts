@@ -10,7 +10,7 @@ export const DEFAULTS: Settings = {
   language: 'auto', infoWidth: 232,
   skin: 'auto', mode: 'system', view: 'list', closeToTray: true,
   startTabs: 'first', openWith: 'double', treeFollow: true, showExt: true, showHidden: false, foldersFirst: true, checkboxes: false, compact: false, relativeDate: false, infoPane: true,
-  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [],
+  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [], favorites: [],
 }
 
 export class Store {

@@ -24,7 +24,7 @@ nsis:
   language: "1042"
   deleteAppDataOnUninstall: false
 mac:
-  extraResources: [{ from: 'vendor/ffmpeg/darwin-${arch}', to: ffmpeg }]
+  extraResources: [{ from: 'vendor/ffmpeg/darwin-${arch}', to: ffmpeg }, { from: node_modules/electron/dist/LICENSES.chromium.html, to: LICENSES.chromium.html }]
   icon: build/icon.png
   category: public.app-category.utilities
   target: [{ target: dmg }, { target: zip }]

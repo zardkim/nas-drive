@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { hostname, userInfo } from 'node:os'
-import { basename, join } from 'node:path'
+import { arch, hostname, release, userInfo } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import { LOCAL } from '../shared/api.ts'
-import type { Api, FileItem, Policy, Settings, State } from '../shared/api.ts'
+import type { Api, FileItem, License, Policy, Settings, State } from '../shared/api.ts'
 import { parseAddress, portIn } from '../shared/address.ts'
 import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
@@ -47,6 +47,7 @@ let connections: Connections
 let jobs: Jobs
 let updater: Updater
 let media: Media
+let ffmpeg: string
 let search: Search
 const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string } | { kind: 'import'; file: ReturnType<typeof read> }>()
 
@@ -81,7 +82,8 @@ async function start(): Promise<void> {
   const places = !app.isPackaged && process.env.NAS_DRIVE_TEST_FOLDER ? [process.env.NAS_DRIVE_TEST_FOLDER] : (['home', 'desktop', 'documents', 'downloads'] as const).flatMap((n) => { try { return [app.getPath(n)] } catch { return [] } })
   local = connections.local = new LocalProvider(() => systemRoots(places, process.platform, userInfo().username), (path) => shell.trashItem(path))
   search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed)
-  media = new Media(join(app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`), process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), (id, run) => connections.use(id, run))
+  ffmpeg = app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`)
+  media = new Media(join(ffmpeg, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), (id, run) => connections.use(id, run))
   jobs = new Jobs(changed)
   // 개발 중에만 시험용 주소로 바꿀 수 있다. 설치본은 항상 GitHub를 본다
   const test = app.isPackaged ? undefined : process.env.NAS_DRIVE_TEST_UPDATE
@@ -293,6 +295,10 @@ const oneOf = <T extends string>(x: unknown, ...all: T[]): T => {
   return x as T
 }
 const bool = (x: unknown): boolean => x === true
+const spots = (x: unknown, max: number) => {
+  if (!Array.isArray(x)) throw new Error('잘못된 요청입니다')
+  return x.slice(0, max).map((t: { conn: unknown; path: unknown }) => ({ conn: text(t.conn), path: text(t.path) }))
+}
 const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   language: (x) => oneOf(x, 'auto', 'ko', 'en'), infoWidth: (x) => Math.round(Math.max(180, Math.min(900, Number(x) || 232))),
   skin: (x) => oneOf(x, 'auto', 'win', 'mac'), mode: (x) => oneOf(x, 'system', 'light', 'dark'), view: (x) => oneOf(x, 'list', 'tile'), closeToTray: bool,
@@ -300,7 +306,7 @@ const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   relativeDate: bool, infoPane: bool, openIn: (x) => oneOf(x, 'app', 'outside'), confirmDelete: bool, warnExt: bool, autoUpdate: bool, sortKey: (x) => oneOf(x, 'name', 'mtime', 'kind', 'size'), sortDesc: bool, searchIn: (x) => oneOf(x, 'folder', 'nas', 'all'), autoIndex: bool,
   // 폴더는 고르는 창으로만 정한다. 화면에서는 비우기만 할 수 있다
   downloadFolder: (x) => { if (x !== '') throw new Error('잘못된 요청입니다'); return '' },
-  lastTabs: (x) => { if (!Array.isArray(x)) throw new Error('잘못된 요청입니다'); return x.slice(0, 50).map((t: { conn: unknown; path: unknown }) => ({ conn: text(t.conn), path: text(t.path) })) },
+  lastTabs: (x) => spots(x, 50), favorites: (x) => spots(x, 200),
 }
 const policyOf = (x: unknown): Policy => oneOf(x, 'error', 'overwrite', 'skip', 'keep')
 const title = (names: string[]): string => names.length > 1 ? t('{0} 외 {1}개', names[0], names.length - 1) : (names[0] ?? '')
@@ -350,6 +356,10 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   async removeConnection(id) {
     jobs.cancelAll(text(id))
     await connections.remove(id)
+    const s = store.data.settings
+    s.favorites = s.favorites.filter((f) => f.conn !== id)
+    changed()
+    await store.save()
     await search.forget(id)
   },
   async list(id, path) {
@@ -358,7 +368,17 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     return items
   },
   mkdir: (id, parent, name) => connections.use(text(id), (n) => n.mkdir(text(parent), text(name))),
-  rename: (id, path, name) => connections.use(text(id), (n) => n.rename(text(path), text(name))),
+  async rename(id, path, name) {
+    await connections.use(text(id), (n) => n.rename(text(path), text(name)))
+    // 이름을 바꾼 폴더와 그 안의 즐겨찾기가 따라가게 한다
+    const s = store.data.settings
+    const to = path.slice(0, path.lastIndexOf('/') + 1) + name
+    const inside = (p: string) => p === path || p.startsWith(`${path}/`)
+    if (!s.favorites.some((f) => f.conn === id && inside(f.path))) return
+    s.favorites = s.favorites.map((f) => (f.conn === id && inside(f.path) ? { conn: id, path: to + f.path.slice(path.length) } : f))
+    changed()
+    await store.save()
+  },
   async existing(id, dest, names) {
     const there = new Set((await connections.listAll(text(id), text(dest))).map((i) => i.name.toLowerCase()))
     return texts(names).filter((n) => there.has((id === LOCAL ? localName(n) : n).normalize('NFC').toLowerCase()))
@@ -481,6 +501,21 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const c = connections.views().find((x) => x.id === text(id))
     const lines = await connections.use(id, (n) => n.diagnose())
     return [t('NAS Drive {0}, {1}, {2} 연결', app.getVersion(), process.platform, c?.protocol), ...lines.map(tr)].join('\n')
+  },
+  async about() {
+    const licenses = JSON.parse(await readFile(join(root, 'licenses.json'), 'utf8')) as License[]
+    const text = await readFile(join(ffmpeg, 'LICENSE.txt'), 'utf8').catch(() => '')
+    const os = isMac ? `macOS ${process.getSystemVersion()}` : process.platform === 'win32' ? `Windows ${Number(release().split('.')[2]) >= 22000 ? 11 : 10} (${release()})` : `Linux ${release()}`
+    return { os: `${os}, ${arch()}`, electron: process.versions.electron!, chromium: process.versions.chrome!, licenses: [...licenses, { name: 'FFmpeg', version: '6.1.1', license: 'GPL', text }] }
+  },
+  async openLink(to) {
+    const site = 'https://github.com/zardkim/nas-drive'
+    const links = { source: site, wiki: `${site}/wiki`, issues: `${site}/issues`, changes: `${site}/releases/tag/v${app.getVersion()}` }
+    const link = oneOf(to, 'source', 'wiki', 'issues', 'changes', 'chromium')
+    if (link !== 'chromium') return shell.openExternal(links[link])
+    // Windows는 실행 파일 옆에, Mac은 앱 안의 Resources에 있다
+    const file = [process.resourcesPath, dirname(app.getPath('exe'))].map((d) => join(d, 'LICENSES.chromium.html')).find(existsSync)
+    if (!file || (await shell.openPath(file))) throw new Error('라이선스 파일을 열지 못했습니다')
   },
   checkUpdate: () => updater.check(false),
   async setAutoStart(on) {

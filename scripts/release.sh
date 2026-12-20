@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# package.json의 버전으로 GitHub와 Gitea에 릴리스한다. 중간에 멈추면 다시 실행하면 이어서 한다.
-#   scripts/release.sh <바뀐 점을 적은 파일>
-# 순서: Windows 빌드와 Mac 시험 → GitHub 릴리스 → GitHub가 Mac 파일을 만들어 첨부 → 같은 파일을 Gitea 릴리스에 첨부
+# package.json의 버전을 릴리스한다. 중간에 멈추면 다시 실행하면 이어서 한다.
+#   1. package.json의 버전을 올리고 CHANGELOG.md에 바뀐 점을 적어 커밋한다
+#   2. scripts/release.sh
+# 시험, 빌드, 릴리스는 모두 GitHub Actions(.github/workflows/release.yml)가 한다.
+# 이 컴퓨터는 공개된 파일을 내려받아 해시를 확인하고 Gitea 릴리스에 그대로 올리기만 한다.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-NOTES="$(realpath "${1:?바뀐 점을 적은 파일을 지정하세요}")"
 REPO=zardkim/nas-drive
 API=http://localhost:8419/api/v1/repos/nuricom/nas-drive # 큰 파일은 프록시를 거치지 않고 바로 올린다
 VERSION="$(node -p 'require("./package.json").version')"
@@ -13,52 +14,35 @@ NAMES=()
 for n in x64.exe x64.zip mac-arm64.dmg mac-x64.dmg mac-arm64.zip mac-x64.zip; do NAMES+=("nas-drive-$VERSION-$n"); done
 # 토큰이 프로세스 목록에 보이지 않도록 파일로 넘긴다
 api() { curl -sS --fail-with-body -H @<(echo "Authorization: token $(cat ~/.gitea-token)") "$@"; }
-attached() { gh release view "$TAG" -R "$REPO" --json assets --jq '.assets[].name'; }
 
-# ---- GitHub ----
-STATE="$(gh release view "$TAG" -R "$REPO" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
-if [ "$STATE" != false ]; then
+# ---- GitHub: 시험, 빌드, 릴리스 ----
+if [ "$(gh release view "$TAG" -R "$REPO" --json isDraft --jq .isDraft 2>/dev/null || true)" != false ]; then
   [ -z "$(git status --porcelain)" ] || { echo "커밋하지 않은 변경이 있습니다" >&2; exit 1; }
+  grep -q "^## $VERSION\b" CHANGELOG.md || { echo "CHANGELOG.md에 $VERSION 이 없습니다" >&2; exit 1; }
   HEAD="$(git rev-parse HEAD)"
   git push -q origin main
   git push -q "https://github.com/$REPO.git" main
-  # 공개하기 전에 Mac 시험과 Windows 빌드를 함께 돌리고, 둘 다 통과해야 넘어간다
-  echo "Windows 빌드와 Mac 시험을 하는 중"
-  scripts/dist.sh > release/dist.log 2>&1 &
-  DIST=$!
-  OLD_RUN="$(gh run list -R "$REPO" --workflow mac.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')"
-  gh workflow run mac.yml -R "$REPO" --ref main
-  RUN=
+  last() { gh run list -R "$REPO" --workflow release.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0'; }
+  OLD_RUN="$(last)"
+  gh workflow run release.yml -R "$REPO" --ref main -f publish=true
   for ((i = 0; i < 60; i++)); do
-    RUN="$(gh run list -R "$REPO" --workflow mac.yml --event workflow_dispatch --commit "$HEAD" --json databaseId --jq "[.[]|select(.databaseId > $OLD_RUN)][0].databaseId // empty")"
+    RUN="$(gh run list -R "$REPO" --workflow release.yml --event workflow_dispatch --commit "$HEAD" --json databaseId --jq "[.[]|select(.databaseId > $OLD_RUN)][0].databaseId // empty")"
     [ -z "$RUN" ] || break
     sleep 2
   done
-  [ -n "$RUN" ] || { echo "Mac 시험이 시작되지 않았습니다" >&2; exit 1; }
-  wait "$DIST" || { tail -30 release/dist.log >&2; exit 1; }
-  echo "Windows 빌드 통과"
-  gh run watch "$RUN" -R "$REPO" --exit-status --interval 15 >/dev/null || { gh run view "$RUN" -R "$REPO" --log-failed | tail -50 >&2; exit 1; }
-  echo "Mac 시험 통과"
-  [ "$STATE" = none ] || gh release delete "$TAG" -R "$REPO" --yes # 올리다 만 초안
-  # 파일을 다 올린 뒤에 공개한다. 공개하면 Mac 빌드가 시작된다
-  gh release create "$TAG" "release/${NAMES[0]}" "release/${NAMES[1]}" -R "$REPO" --draft --target "$HEAD" --title "NAS Drive $VERSION" --notes-file "$NOTES"
-  gh release edit "$TAG" -R "$REPO" --draft=false --latest
+  [ -n "$RUN" ] || { echo "GitHub에서 빌드가 시작되지 않았습니다" >&2; exit 1; }
+  echo "GitHub에서 시험하고 만드는 중: https://github.com/$REPO/actions/runs/$RUN"
+  gh run watch "$RUN" -R "$REPO" --exit-status --interval 15 >/dev/null || { gh run view "$RUN" -R "$REPO" --log-failed | tail -60 >&2; exit 1; }
 fi
-echo "Mac 빌드를 기다리는 중"
-for ((i = 0; ; i++)); do
-  MISSING="$(comm -23 <(printf '%s\n' "${NAMES[@]}" | sort) <(attached | sort))"
-  [ -n "$MISSING" ] || break
-  [ "$i" -lt 120 ] || { echo "30분이 지나도 올라오지 않은 파일: $MISSING" >&2; exit 1; }
-  LAST="$(gh run list -R "$REPO" --event release --limit 5 --json headBranch,conclusion --jq "[.[]|select(.headBranch==\"$TAG\")][0].conclusion // empty")"
-  case "$LAST" in failure | cancelled | timed_out) echo "Mac 빌드가 실패했습니다: gh run list -R $REPO" >&2; exit 1 ;; esac
-  sleep 15
-done
 
-# ---- Gitea: GitHub에 올라간 것과 같은 파일을 올린다 ----
+# ---- Gitea: GitHub에 공개된 파일을 그대로 올린다 ----
 DIR="$(mktemp -d)"
 trap 'rm -rf "$DIR"' EXIT
 gh release download "$TAG" -R "$REPO" -D "$DIR"
 gh api "repos/$REPO/releases/tags/$TAG" --jq '.assets[]|(.digest|ltrimstr("sha256:"))+"  "+.name' | (cd "$DIR" && sha256sum -c --quiet)
+for n in "${NAMES[@]}"; do [ -s "$DIR/$n" ] || { echo "GitHub 릴리스에 없는 파일입니다: $n" >&2; exit 1; }; done
+NOTES="$(mktemp -p "$DIR")"
+gh release view "$TAG" -R "$REPO" --json body --jq .body > "$NOTES"
 HEAD="$(gh api "repos/$REPO/commits/$TAG" --jq .sha)"
 git fetch -q origin
 git merge-base --is-ancestor "$HEAD" origin/main || { echo "Gitea에 없는 커밋입니다: $HEAD" >&2; exit 1; }

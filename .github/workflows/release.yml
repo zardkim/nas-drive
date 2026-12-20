@@ -1,0 +1,110 @@
+# Windows와 Mac 앱을 실제 컴퓨터에서 시험하고 만든다. 모두 통과하면 파일 6개를 한 번에 릴리스한다.
+#   릴리스: scripts/release.sh 또는 Actions > 릴리스 > Run workflow 에서 publish를 켠다. 버전은 package.json, 바뀐 점은 CHANGELOG.md
+#   시험 빌드: publish를 끄고 실행하거나 ci/ 로 시작하는 브랜치에 올린다. 결과는 실행 기록에 14일 남는다
+name: 릴리스
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "통과하면 릴리스로 공개"
+        type: boolean
+        default: false
+  push:
+    branches: ["ci/**"]
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, ffmpeg: win32-x64, args: --win --x64 }
+          - { name: mac, os: macos-latest, ffmpeg: darwin-x64 darwin-arm64, args: --mac dmg zip --x64 --arm64 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false" # 인증서가 없어 Mac은 임시(ad-hoc) 서명만 한다
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx install-electron
+      - run: npm run typecheck
+      - run: node scripts/ffmpeg.ts ${{ matrix.ffmpeg }}
+      - run: npm test
+      - run: npm run build
+      - name: 앱 조작 시험
+        run: SHOTS="$RUNNER_TEMP/shots" node tests/e2e/app.ts
+      - run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: 설치, 실행, 업데이트 교체, 제거 확인 (Windows)
+        if: matrix.name == 'windows'
+        run: node tests/e2e/win-install.ts
+      - name: 설치 이미지와 업데이트 교체 확인 (Mac)
+        if: matrix.name == 'mac'
+        run: |
+          for f in release/*.dmg; do
+            hdiutil verify -quiet "$f"
+            mnt=$(hdiutil attach -nobrowse -readonly "$f" | tail -1 | cut -f3-)
+            codesign --verify --deep --strict "$mnt/NAS Drive.app"
+            test -L "$mnt/Applications"
+            test -s "$mnt/NAS Drive.app/Contents/Resources/LICENSES.chromium.html"
+            case "$f" in *arm64*) cpu=arm64 ;; *) cpu=x86_64 ;; esac
+            test "$(lipo -archs "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg")" = "$cpu"
+            if [ "$cpu" = "$(uname -m)" ]; then "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg" -version | head -1; fi
+            hdiutil detach -quiet "$mnt"
+            echo "정상: $f"
+          done
+          node tests/e2e/mac-update.ts
+      - name: 시험 화면 보관
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 시험 화면 ${{ matrix.name }}
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: 설치 파일 보관
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.name }}
+          path: |
+            release/nas-drive-*.exe
+            release/nas-drive-*.zip
+            release/nas-drive-*.dmg
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: files
+          merge-multiple: true
+      - name: 파일 6개를 모두 올린 뒤 공개
+        run: |
+          v=$(node -p 'require("./package.json").version')
+          awk -v v="$v" '/^## /{p=($2==v);next} p' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md || { echo "CHANGELOG.md에 $v 의 내용이 없습니다"; exit 1; }
+          files=(); for n in x64.exe x64.zip mac-arm64.dmg mac-x64.dmg mac-arm64.zip mac-x64.zip; do files+=("files/nas-drive-$v-$n"); done
+          ls -l "${files[@]}"
+          if [ "$(gh release view "v$v" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then gh release delete "v$v" --yes; fi # 올리다 만 초안
+          gh release create "v$v" "${files[@]}" --draft --target "$GITHUB_SHA" --title "NAS Drive $v" --notes-file notes.md
+          gh release edit "v$v" --draft=false --latest

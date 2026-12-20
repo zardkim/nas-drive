@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import type { JobContext } from '../src/main/jobs.ts'
 import { downloadJob, uploadJob } from '../src/main/transfer.ts'
@@ -19,7 +19,7 @@ async function setup(t: TestContext) {
   await mkdir(join(d, 'bin'))
   await writeFile(join(d, 'a', '1.txt'), '하나')
   await writeFile(join(d, 'a', '안쪽', '2.txt'), '둘')
-  const nas = new LocalProvider(async () => [{ name: 'D:', path: d }, { name: 'a', path: join(d, 'a') }], async (p) => { await rename(p, join(d, 'bin', p.split('/').pop()!)) })
+  const nas = new LocalProvider(async () => [{ name: 'D:', path: d }, { name: 'a', path: join(d, 'a') }], async (p) => { await rename(p, join(d, 'bin', basename(p))) })
   return { d, nas }
 }
 

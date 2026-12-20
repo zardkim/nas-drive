@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fullAddress } from '../shared/address.ts'
-import type { ConnectionView, Settings, State } from '../shared/api.ts'
+import type { About, ConnectionView, Link, Settings, State } from '../shared/api.ts'
 import { THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
 import { UpdateButton } from './dialogs.tsx'
 import { date } from './format.ts'
-import { Icon, type IconName } from './icons.tsx'
+import { Icon, Logo, type IconName } from './icons.tsx'
 import { nasColor, STATUS } from './Sidebar.tsx'
 import { t } from '../shared/i18n.ts'
 
 type Section = keyof typeof SECTIONS
-const SECTIONS = { general: '일반', look: '모양', view: '보기', files: '파일 작업', search: '검색', nas: 'NAS', update: '업데이트' }
-const SECTION_ICON: Record<Section, IconName> = { general: 'settings', look: 'palette', view: 'eye', files: 'files', search: 'search', nas: 'nas', update: 'update' }
+const SECTIONS = { general: '일반', look: '모양', view: '보기', files: '파일 작업', search: '검색', nas: 'NAS', update: '업데이트', about: '정보' }
+const SECTION_ICON: Record<Section, IconName> = { general: 'settings', look: 'palette', view: 'eye', files: 'files', search: 'search', nas: 'nas', update: 'update', about: 'info' }
 /** 설정마다 앞에 붙는 그림 */
 const ICONS: Record<Flag | 'startTabs' | 'openWith' | 'openIn' | 'searchIn' | 'language', IconName> = {
   language: 'globe',
@@ -108,6 +108,7 @@ export function SettingsPage(p: Props) {
         {['idle', 'latest', 'checking'].includes(update.phase) ? <button type="button" disabled={update.phase === 'checking'} onClick={() => p.attempt(() => window.nas.checkUpdate())}>{t('업데이트 확인')}</button> : <UpdateButton update={update} />}
       </Row>
     </>,
+    about: <AboutSection version={update.current} attempt={p.attempt} />,
   }
   return (
     <dialog ref={ref} className="settings" aria-label={t('설정')} onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); p.onClose() }}>
@@ -133,6 +134,28 @@ function Toggle({ icon, label, hint, on, onChange }: { icon?: IconName; label: s
   return (
     <label className="setting"><Badge icon={icon} /><div className="say"><div>{label}</div>{hint && <p className="sub">{hint}</p>}</div>
       <input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} /></label>
+  )
+}
+
+function AboutSection({ version, attempt }: { version: string; attempt: Props['attempt'] }) {
+  const [about, setAbout] = useState<About>()
+  useEffect(() => attempt(async () => setAbout(await window.nas.about())), [])
+  const link = (to: Link, label: string) => <button type="button" onClick={() => attempt(() => window.nas.openLink(to))}><Icon name="open" size={14} />{label}</button>
+  return (
+    <>
+      <div className="about"><Logo size={64} /><div>
+        <h3>NAS Drive</h3>
+        <p className="sub">{t('버전 {0}', version)}</p>
+        <p>{t('여러 대의 Synology NAS와 내 컴퓨터를 한 창에서 탐색기나 Finder처럼 쓰는 프로그램입니다. 파일을 옮기고, 이름으로 찾고, 영상과 사진을 바로 볼 수 있습니다.')}</p>
+        <p className="sub">{t('DSM 7 이상에 바로 연결합니다. 비밀번호는 이 컴퓨터에 암호화해 저장하고 다른 곳으로 보내지 않습니다.')}</p>
+        <div className="links">{link('source', 'GitHub')}{link('wiki', t('사용 설명서'))}{link('changes', t('바뀐 점'))}{link('issues', t('문제 알리기'))}</div>
+      </div></div>
+      <dl className="facts"><dt>{t('운영체제')}</dt><dd>{about?.os}</dd><dt>Electron</dt><dd>{about?.electron}</dd><dt>Chromium</dt><dd>{about?.chromium}</dd><dt>{t('저작권')}</dt><dd>© 2026 nuricom</dd></dl>
+      <h3>{t('오픈 소스 라이선스')}</h3>
+      <p className="sub">{t('NAS Drive에 들어 있는 프로그램입니다. 누르면 라이선스 전문이 보입니다.')}</p>
+      {about?.licenses.map((l) => <details key={l.name} className="license"><summary><Icon name="chevron" size={12} /><span>{l.name} {l.version}</span><small>{l.license}</small></summary><pre tabIndex={0}>{l.text}</pre></details>)}
+      <Row label="Chromium" hint={t('Chromium과 그 안에 든 프로그램의 라이선스입니다. 브라우저로 엽니다')}>{link('chromium', t('열기'))}</Row>
+    </>
   )
 }
 

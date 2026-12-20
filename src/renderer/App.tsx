@@ -178,6 +178,8 @@ export function App({ first }: { first: State }) {
   }, [jobs])
   const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => setNotice(e.message))
   /** 누른 즉시 바뀌어 보이도록 화면을 먼저 바꾸고 저장한다 */
+  const favorite = (at: Place) => settings.favorites.findIndex((f) => f.conn === at.conn && f.path === at.path)
+  const star = (at: Place) => setSettings({ favorites: favorite(at) < 0 ? [...settings.favorites, at] : settings.favorites.filter((_, i) => i !== favorite(at)) })
   const setSettings = (p: Partial<Settings>) => {
     setState((s) => ({ ...s, settings: { ...s.settings, ...p } }))
     saving.current.push(p)
@@ -315,6 +317,16 @@ export function App({ first }: { first: State }) {
     return () => removeEventListener('keydown', on)
   }, [])
 
+  const starItem = (at: Place) => favorite(at) < 0 ? { label: t('즐겨찾기에 추가'), icon: 'star' as const, run: () => star(at) } : { label: t('즐겨찾기에서 제거'), icon: 'starred' as const, run: () => star(at) }
+  const favoriteMenu = (e: MouseEvent, i: number) => {
+    e.preventDefault()
+    const at = settings.favorites[i]!
+    const move = (to: number) => { const l = settings.favorites.filter((_, k) => k !== i); l.splice(to, 0, at); setSettings({ favorites: l }) }
+    setMenu({ x: e.clientX, y: e.clientY, items: [
+      { label: t('열기'), icon: 'open', run: () => goNas(at.conn, at.path) }, { label: t('새 탭에서 열기'), icon: 'tabs', run: () => addTab(at) }, null,
+      { label: t('한 칸 위로'), icon: 'up', off: i === 0, run: () => move(i - 1) }, { label: t('한 칸 아래로'), icon: 'down', off: i === settings.favorites.length - 1, run: () => move(i + 1) }, null, starItem(at),
+    ] })
+  }
   const fileMenu = (e: MouseEvent, index: number) => {
     e.preventDefault()
     e.stopPropagation()
@@ -328,7 +340,7 @@ export function App({ first }: { first: State }) {
       ...(!many && !i.isDir && openKind(i.name) !== 'app' && canOpenOutside(i.name) ? [{ label: t('기본 앱으로 열기'), icon: 'computer' as const, run: () => latest.current.act.outside(i) }] : []),
       isLocal ? { label: t('폴더에서 보기'), icon: 'folder', run: () => latest.current.act.download() } : { label: t('다운로드'), icon: 'download', off: path === '/', run: () => latest.current.act.download() }, null,
       { label: t('복사'), icon: 'copy', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: t('잘라내기'), icon: 'cut', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) },
-      ...(many ? [] : [{ label: t('경로 복사'), icon: 'link' as const, run: () => copyPath(i.path) }]), null,
+      ...(many ? [] : [{ label: t('경로 복사'), icon: 'link' as const, run: () => copyPath(i.path) }]), ...(!many && i.isDir ? [starItem({ conn, path: i.path })] : []), null,
       { label: t('이름 변경'), icon: 'rename', keys: 'F2', off: !writable || many, run: () => latest.current.act.rename() }, { label: t('삭제'), icon: 'remove', keys: K('Delete', '⌘⌫'), off: !writable, run: () => latest.current.act.remove() },
     ] })
   }
@@ -339,7 +351,7 @@ export function App({ first }: { first: State }) {
     setSelected(new Set())
     setMenu({ x: e.clientX, y: e.clientY, items: [
       { label: t('새 폴더'), icon: 'newFolder', off: !writable, run: act.newFolder }, { label: t('파일 업로드'), icon: 'upload', off: !uploadable, run: act.upload }, { label: t('폴더 업로드'), icon: 'uploadFolder', off: !uploadable, run: act.uploadFolder }, null,
-      { label: t('붙여넣기'), icon: 'paste', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: t('새로 고침'), icon: 'refresh', keys: 'F5', run: refresh }, { label: t('경로 복사'), icon: 'link', run: () => copyPath() },
+      { label: t('붙여넣기'), icon: 'paste', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: t('새로 고침'), icon: 'refresh', keys: 'F5', run: refresh }, { label: t('경로 복사'), icon: 'link', run: () => copyPath() }, ...(path !== '/' ? [starItem({ conn, path })] : []),
     ] })
   }
   // ---- 검색 결과 ----
@@ -418,16 +430,16 @@ export function App({ first }: { first: State }) {
     <div className={`app ${key}`} onDragOver={(e) => { e.preventDefault(); if (!(e.target as HTMLElement).closest('main')) e.dataTransfer.dropEffect = 'none' }} onDrop={(e) => e.preventDefault()}>
       <header className="titlebar">
         {!mac && <div className="brand"><Logo /><span>NAS Drive</span></div>}
-        <div className="tabs">
+        <TabStrip watch={`${tab.key}${lastTabs}`}>
           {tabs.map((x) => { const c = places.find((y) => y.id === x.at.conn); const top = x.at.path === '/'; return (
-            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}`}>
+            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}`} title={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
               <button type="button" className="go" aria-pressed={x.key === tab.key} onClick={() => setActive(x.key)}>
-                <PlaceIcon of={c} size={15} dark={dark} /><b className="clip">{!top ? nameOf(x.at.path) : c?.id === LOCAL ? c.name : t('공유 폴더')}</b>{!(top && c?.id === LOCAL) && <small>{c?.name}</small>}
+                <PlaceIcon of={c} size={15} dark={dark} /><b>{!top ? nameOf(x.at.path) : c?.id === LOCAL ? c.name : t('공유 폴더')}</b>{!(top && c?.id === LOCAL) && <small>{c?.name}</small>}
               </button>
               {tabs.length > 1 && <button type="button" className="x" aria-label={t('탭 닫기')} onClick={() => closeTab(x.key)}><Icon name="close" size={12} /></button>}
             </div>
           ) })}
-        </div>
+        </TabStrip>
         {connections.length > 0 && <button type="button" className="plain add" aria-label={t('새 탭')} title={t('새 탭')} onClick={() => addTab()}><Icon name="plus" size={14} /></button>}
       </header>
       <div className="address">
@@ -437,6 +449,7 @@ export function App({ first }: { first: State }) {
         <nav className="crumbs" aria-label={t('현재 위치')}>
           {connection && <button type="button" onClick={() => go({ conn, path: '/' })}><PlaceIcon of={connection} size={16} dark={dark} />{connection.name}</button>}
           {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
+        {connection && path !== '/' && <button type="button" className="plain copypath star" aria-pressed={favorite(tab.at) >= 0} aria-label={t('즐겨찾기')} title={favorite(tab.at) < 0 ? t('즐겨찾기에 추가') : t('즐겨찾기에서 제거')} onClick={() => star(tab.at)}><Icon name={favorite(tab.at) < 0 ? 'star' : 'starred'} size={17} /></button>}
         {connection && path !== '/' && <button type="button" className="plain copypath" aria-label={t('경로 복사')} title={t('경로 복사')} onClick={() => copyPath()}><Icon name="link" size={16} /></button>}
         </nav>
         <div className={`search${building.length ? ' busy' : ''}`}><Icon name="search" size={17} /><input type="search" aria-label={t('찾기')} placeholder={searchIn === 'folder' ? t('현재 폴더에서 찾기') : searchIn === 'nas' ? t('{0}에서 찾기', connection?.name ?? 'NAS') : t('모든 NAS에서 찾기')} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
@@ -446,7 +459,7 @@ export function App({ first }: { first: State }) {
         <button type="button" className="plain square" aria-label={t('설정')} title={t('설정')} onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>
       <div className="body" ref={body} style={{ '--info': `${settings.infoWidth}px` } as CSSProperties}>
-        <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
+        <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} favorites={settings.favorites} onFavorite={favoriteMenu} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
         <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); main.current!.focus() } }}
           onDragOver={onDrag} onDragLeave={(e) => { if (!main.current!.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
           <div className="commands">
@@ -483,6 +496,26 @@ export function App({ first }: { first: State }) {
       {notice && <Notice key={notice}><span>{notice}</span><button type="button" className="plain square" aria-label={t('알림 닫기')} onClick={() => setNotice('')}><Icon name="close" size={14} /></button></Notice>}
     </div>
   )
+}
+
+/** 탭의 글자를 줄이지 않는다. 다 들어가지 않으면 옆으로 넘긴다 */
+function TabStrip({ watch, children }: { watch: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState('')
+  const look = () => {
+    const e = ref.current!
+    setMore(`${e.scrollLeft > 1 ? 'l' : ''}${e.scrollLeft + e.clientWidth < e.scrollWidth - 1 ? 'r' : ''}`)
+  }
+  useEffect(() => {
+    const o = new ResizeObserver(look)
+    o.observe(ref.current!)
+    return () => o.disconnect()
+  }, [])
+  // 화살표가 나타나 자리가 줄어든 뒤에도 지금 탭이 다 보이게 한다
+  useEffect(() => { ref.current!.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); look() }, [watch, !!more])
+  const turn = (d: number) => ref.current!.scrollBy({ left: d * ref.current!.clientWidth * 0.7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  const arrow = (d: -1 | 1) => more && <button type="button" className={`plain turn${d < 0 ? ' before' : ''}`} disabled={!more.includes(d < 0 ? 'l' : 'r')} aria-label={d < 0 ? t('앞쪽 탭 보기') : t('뒤쪽 탭 보기')} title={d < 0 ? t('앞쪽 탭 보기') : t('뒤쪽 탭 보기')} onClick={() => turn(d)}><Icon name="chevron" size={13} /></button>
+  return <>{arrow(-1)}<div className="tabs" ref={ref} onScroll={look} onWheel={(e) => { if (!e.deltaX) ref.current!.scrollLeft += e.deltaY }}>{children}</div>{arrow(1)}</>
 }
 
 /** 열려 있는 대화상자보다 위에 보이도록 popover로 띄운다 */

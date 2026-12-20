@@ -522,6 +522,65 @@ try {
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'detached' })
   })
+  await step('즐겨찾기: 추가, 이동, 순서, 이름 변경, 제거', async () => {
+    const side = page.getByLabel('NAS 목록')
+    const stars = side.getByRole('region', { name: '즐겨찾기' })
+    const names = () => stars.locator('.node:not(.nas) .go > span').allTextContents()
+    assert.equal(await stars.count(), 0)
+    await page.getByLabel('현재 위치').getByRole('button', { name: '즐겨찾기' }).click()
+    await row('보낼 것').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '즐겨찾기에 추가' }).click()
+    await side.getByRole('button', { name: '집 NAS' }).click()
+    await page.locator('.tab.on', { hasText: '집 NAS' }).waitFor()
+    await page.getByLabel('현재 위치').getByRole('button', { name: 'photo' }).click()
+    await row('2026 제주 여행').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '즐겨찾기에 추가' }).click()
+    assert.deepEqual(await names(), ['내 폴더', '보낼 것', '2026 제주 여행'])
+    await stars.getByRole('button', { name: '2026 제주 여행' }).click({ button: 'right' })
+    await shot('즐겨찾기')
+    await page.getByRole('menuitem', { name: '한 칸 위로' }).click()
+    assert.deepEqual(await names(), ['내 폴더', '2026 제주 여행', '보낼 것'])
+    await stars.getByRole('button', { name: '2026 제주 여행' }).click()
+    await row('성산일출봉_01.jpg').waitFor()
+    await stars.getByRole('button', { name: '보낼 것' }).click()
+    await row('편지.txt').waitFor()
+    await button('위로').click()
+    await row('보낼 것').click()
+    await page.keyboard.press('F2')
+    await page.getByLabel('이름', { exact: true }).fill('보낸 것')
+    await page.keyboard.press('Enter')
+    await stars.getByRole('button', { name: '보낸 것' }).waitFor()
+    assert.equal(JSON.parse(await readFile(join(work, 'profile', 'config.json'), 'utf8')).settings.favorites.length, 3)
+    for (const n of ['보낸 것', '2026 제주 여행', '내 폴더']) {
+      await stars.getByRole('button', { name: n }).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: '즐겨찾기에서 제거' }).click()
+    }
+    await stars.waitFor({ state: 'detached' })
+  })
+  await step('탭의 글자를 줄이지 않고 옆으로 넘긴다', async () => {
+    const tabs = page.locator('.tab')
+    const before = await tabs.count()
+    const long = '아주 긴 이름의 폴더는 탭에서도 끝까지 보여야 합니다 2026년 12월 20일 정리본'
+    await mkdir(join(mine, long))
+    await button('새로 고침').click()
+    await row(long).dblclick()
+    await page.getByText('빈 폴더입니다').waitFor()
+    for (let i = 0; i < 3; i++) await button('새 탭').click()
+    const cut = await page.locator('.tab b, .tab small').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible').length)
+    assert.equal(cut, 0)
+    const inside = () => page.locator('.tab.on').evaluate((e) => { const a = e.getBoundingClientRect(); const b = e.parentElement!.getBoundingClientRect(); return a.left >= b.left - 1 && a.right <= b.right + 1 })
+    await until(inside)
+    const add = (await button('새 탭').boundingBox())!
+    assert.ok(add.x + add.width <= (await page.evaluate(() => innerWidth)))
+    await shot('긴 탭')
+    for (let i = 0; i < 8 && (await button('앞쪽 탭 보기').isEnabled()); i++) { await button('앞쪽 탭 보기').click(); await page.waitForTimeout(500) }
+    await tabs.first().locator('.go').click()
+    await until(inside)
+    while ((await tabs.count()) > before) await tabs.last().locator('.x').click()
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '내 컴퓨터' }).click()
+    await button('위로').click()
+    await row('사본.txt').click()
+  })
   await step('정보 창 너비, 색인 표시, 영어, 메뉴의 설정', async () => {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('command', 'settings'))
     await button('보기').click()
@@ -562,9 +621,9 @@ try {
     await button('일반').click()
     await page.getByLabel('언어').selectOption('en')
     await page.getByRole('heading', { name: 'General' }).waitFor()
-    for (const s of ['General', 'Appearance', 'View', 'Files', 'Search', 'NAS', 'Update']) {
+    for (const s of ['General', 'Appearance', 'View', 'Files', 'Search', 'NAS', 'Update', 'About']) {
       await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: s }).click()
-      if (s === 'General' || s === 'Search') await shot(`영어-${s}`)
+      if (s === 'General' || s === 'Search' || s === 'About') await shot(`영어-${s}`)
       const left = await page.locator('dialog').evaluate((d) => (d as HTMLElement).innerText.split('\n').filter((l) => /[가-힣]/.test(l)))
       assert.deepEqual(left.filter((l) => !/한국어|NAS|내 컴퓨터/.test(l)), [], s)
     }
@@ -649,8 +708,8 @@ try {
     await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
     await row('성산일출봉_10.jpg').waitFor() // 복원한 탭은 보던 폴더에서 열린다
   })
-  // Mac의 교체는 mac-update.ts에서 만든 앱으로 확인한다
-  if (process.platform !== 'darwin') await step('업데이트: 감지, 손상된 파일 거부, 눌러서 설치하고 종료', async () => {
+  // 가짜 설치 파일이 셸 스크립트다. Windows와 Mac은 win-install.ts와 mac-update.ts에서 진짜 파일로 확인한다
+  if (process.platform === 'linux') await step('업데이트: 감지, 손상된 파일 거부, 눌러서 설치하고 종료', async () => {
     await button('설정').click()
     await button('업데이트').click()
     await button('업데이트 확인').click()
