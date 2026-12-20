@@ -50,9 +50,9 @@ export function Viewer({ local, conn, item, list, onMove, onClose, onDownload, o
     <dialog ref={ref} className="viewer" aria-label={item.name} onKeyDown={onKey} onCancel={(e) => { e.preventDefault(); onClose() }}>
       <header>
         <FileIcon name={item.name} isDir={false} /><b className="clip">{item.name}</b><span className="sub">{size(item.size)}</span><span className="gap" />
-        {list.length > 1 && <><button type="button" className="plain square" aria-label={t('이전 파일')} title={t('이전 파일')} disabled={at <= 0} onClick={() => move(-1)}><Icon name="back" /></button><span className="sub">{at + 1} / {list.length}</span><button type="button" className="plain square" aria-label={t('다음 파일')} title={t('다음 파일')} disabled={at >= list.length - 1} onClick={() => move(1)}><Icon name="forward" /></button></>}
+        {list.length > 1 && <><button type="button" className="plain square" aria-label={t('이전 파일')} data-tip={t('이전 파일')} disabled={at <= 0} onClick={() => move(-1)}><Icon name="back" /></button><span className="sub">{at + 1} / {list.length}</span><button type="button" className="plain square" aria-label={t('다음 파일')} data-tip={t('다음 파일')} disabled={at >= list.length - 1} onClick={() => move(1)}><Icon name="forward" /></button></>}
         <button type="button" className="plain" onClick={() => onDownload(item)}><Icon name={local ? 'folder' : 'download'} size={17} />{save}</button>
-        <button type="button" className="plain square" aria-label={t('닫기')} title={t('닫기')} onClick={onClose} autoFocus><Icon name="close" /></button>
+        <button type="button" className="plain square" aria-label={t('닫기')} data-tip={t('닫기')} onClick={onClose} autoFocus><Icon name="close" /></button>
       </header>
       <div className="stage">{body}</div>
     </dialog>
@@ -84,7 +84,7 @@ function Picture({ url, name, onError }: { url: string; name: string; onError: (
   // 원본을 못 읽거나 못 그리면 NAS가 만들어 둔 미리보기로 보여 준다
   return <>
     {preview && <p className="cutnote">{only ? t('이 형식은 NAS가 만든 미리보기로 보여 줍니다') : t('원본을 표시하지 못해 NAS가 만든 미리보기로 보여 줍니다')}</p>}
-    <div className={`picture${full ? ' full' : ''}`} title={full ? t('누르면 화면에 맞춥니다') : t('누르면 원래 크기로 봅니다')} onClick={() => setFull(!full)}><img key={String(preview)} src={preview ? `${url}&thumb=1` : url} alt={name} onError={() => (preview ? onError() : setPreview(true))} /></div>
+    <div className={`picture${full ? ' full' : ''}`} data-tip={full ? t('누르면 화면에 맞춥니다') : t('누르면 원래 크기로 봅니다')} onClick={() => setFull(!full)}><img key={String(preview)} src={preview ? `${url}&thumb=1` : url} alt={name} onError={() => (preview ? onError() : setPreview(true))} /></div>
   </>
 }
 

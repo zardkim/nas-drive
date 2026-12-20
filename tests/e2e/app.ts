@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -571,9 +571,14 @@ try {
   })
   await step('즐겨찾기: 추가, 이동, 순서, 이름 변경, 제거', async () => {
     const side = page.getByLabel('NAS 목록')
-    const stars = side.getByRole('region', { name: '즐겨찾기' })
-    const names = () => stars.locator('.node:not(.nas) .go > span').allTextContents()
-    assert.equal(await stars.count(), 0)
+    const menu = page.getByRole('menu', { name: '즐겨찾기 목록' })
+    const item = (name: string) => menu.getByRole('menuitem', { name })
+    const open = async () => { await button('즐겨찾기 목록').click(); await menu.waitFor() }
+    const names = async () => { await open(); const l = await menu.locator('button:has(.i-folder) > span').allTextContents(); await page.keyboard.press('Escape'); return l }
+    await open()
+    await menu.getByText('즐겨찾기가 없습니다').waitFor()
+    await button('즐겨찾기 목록').click() // 한 번 더 누르면 닫힌다
+    await menu.waitFor({ state: 'detached' })
     await page.getByLabel('현재 위치').getByRole('button', { name: '즐겨찾기' }).click()
     await row('보낼 것').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '즐겨찾기에 추가' }).click()
@@ -583,26 +588,83 @@ try {
     await row('2026 제주 여행').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '즐겨찾기에 추가' }).click()
     assert.deepEqual(await names(), ['내 폴더', '보낼 것', '2026 제주 여행'])
-    await stars.getByRole('button', { name: '2026 제주 여행' }).click({ button: 'right' })
+    assert.equal(await side.getByText('즐겨찾기').count(), 0) // 왼쪽 목록에는 없다
+    await open()
     await shot('즐겨찾기')
+    await item('2026 제주 여행').click({ button: 'right' })
     await page.getByRole('menuitem', { name: '한 칸 위로' }).click()
     assert.deepEqual(await names(), ['내 폴더', '2026 제주 여행', '보낼 것'])
-    await stars.getByRole('button', { name: '2026 제주 여행' }).click()
+    await open()
+    await item('2026 제주 여행').click()
     await row('성산일출봉_01.jpg').waitFor()
-    await stars.getByRole('button', { name: '보낼 것' }).click()
+    await open()
+    await item('보낼 것').click()
     await row('편지.txt').waitFor()
     await button('위로').click()
     await row('보낼 것').click()
     await page.keyboard.press('F2')
     await page.getByLabel('이름', { exact: true }).fill('보낸 것')
     await page.keyboard.press('Enter')
-    await stars.getByRole('button', { name: '보낸 것' }).waitFor()
+    await until(async () => (await names()).includes('보낸 것'))
     assert.equal(JSON.parse(await readFile(join(work, 'profile', 'config.json'), 'utf8')).settings.favorites.length, 3)
     for (const n of ['보낸 것', '2026 제주 여행', '내 폴더']) {
-      await stars.getByRole('button', { name: n }).click({ button: 'right' })
+      await open()
+      await item(n).click({ button: 'right' })
       await page.getByRole('menuitem', { name: '즐겨찾기에서 제거' }).click()
     }
-    await stars.waitFor({ state: 'detached' })
+    assert.deepEqual(await names(), [])
+  })
+  await step('새로 고침 확인, 알림 색, 설명 풍선, 미리보기 패널 단추', async () => {
+    const notice = (kind: string) => page.locator(`.notice.${kind}`)
+    await writeFile(join(mine, '새로 생긴 것.txt'), '')
+    await button('새로 고침').click()
+    await page.locator('.reload.busy').waitFor()
+    await page.locator('.reload.done').waitFor()
+    await notice('success').getByText(/새로 고쳤습니다. 항목 \d+개/).waitFor()
+    await row('새로 생긴 것.txt').waitFor()
+    await shot('알림-성공')
+    await rm(join(mine, '새로 생긴 것.txt'))
+    await row('사본.txt').click({ button: 'right' })
+    await shot('우클릭 메뉴')
+    await page.getByRole('menuitem', { name: '새로 고침' }).click()
+    await row('새로 생긴 것.txt').waitFor({ state: 'detached' })
+    for (const kind of ['success', 'info', 'warn', 'error']) {
+      // 배경과 글자의 대비를 밝은 화면과 어두운 화면에서 잰다
+      const ratio = await page.evaluate((k) => ['light', 'dark'].map((mode) => {
+        const e = document.createElement('div')
+        e.className = `notice ${k}`
+        e.style.colorScheme = mode
+        document.body.append(e)
+        const lum = (c: string) => { const [r, g, b] = c.match(/[\d.]+/g)!.map(Number).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! }
+        const [a, b] = [lum(getComputedStyle(e).color), lum(getComputedStyle(e).backgroundColor)].sort((x, y) => y - x)
+        e.remove()
+        return (a! + 0.05) / (b! + 0.05)
+      }), kind)
+      assert.ok(ratio.every((r) => r >= 4.5), `${kind} ${ratio}`)
+    }
+    const tip = page.getByRole('tooltip')
+    await row('사본.txt').click()
+    await button('삭제').hover()
+    await tip.getByText('고른 항목을 삭제합니다').waitFor()
+    await shot('설명 풍선')
+    await page.mouse.move(5, 300)
+    await tip.waitFor({ state: 'hidden' })
+    const off = (await button('업로드').boundingBox())! // 쓸 수 없는 단추는 이유를 알려 준다
+    await page.mouse.move(off.x + 10, off.y + 10)
+    await tip.getByText('NAS의 폴더에서 쓸 수 있습니다').waitFor()
+    await row('사본.txt').hover()
+    await tip.getByText('사본.txt').waitFor()
+    await page.mouse.move(5, 300)
+    // 이름 없는 단추가 없어야 풍선도 빠짐없이 나온다
+    assert.deepEqual(await page.locator('button,select,input').evaluateAll((l) => l.filter((e) => !((e as HTMLElement).dataset.tip || e.getAttribute('aria-label') || (e as HTMLElement).innerText.trim())).map((e) => e.outerHTML.slice(0, 120))), [])
+    const info = page.getByLabel('선택한 항목 정보')
+    const pane = button('미리보기 패널 표시')
+    const was = await info.count()
+    await pane.click()
+    await until(async () => (await info.count()) === 1 - was)
+    await shot('패널 단추')
+    await pane.click()
+    await until(async () => (await info.count()) === was)
   })
   await step('정보 창의 미리보기: 영상, 음악, 이미지, 문서', async () => {
     await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
@@ -718,7 +780,7 @@ try {
     // 앞에서 바꾼 너비가 저장되면 앱이 진짜 상태를 보내 덮어쓴다. 보일 때까지 다시 보낸다
     await until(async () => {
       await building()
-      return page.getByLabel('색인 만드는 중').and(page.getByTitle(/1,234개/)).isVisible()
+      return page.getByLabel('색인 만드는 중').and(page.locator('[data-tip*="1,234개"]')).isVisible()
     })
     await shot('색인 표시와 넓힌 정보 창')
     await button('설정').click()

@@ -69,11 +69,11 @@ for (const lang of ['ko', 'en'] as const) {
     const [a, b] = (await state()).connections
     await page.evaluate((favorites) => window.nas.setSettings({ favorites }), [{ conn: a!.id, path: `/${w.shares[0]}/${w.trip}` }, { conn: b!.id, path: `/${w.project}` }])
     const shot = async (n: string) => { await page.mouse.move(1270, 120); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${n}-${lang}.png`) }) }
-    const side = page.locator('.side')
     const row = (n: string) => page.getByRole('row').filter({ hasText: n })
-    await side.locator('.favorites').getByRole('button', { name: w.project }).click()
+    const favorite = async (n: string) => { await page.locator('.starlist').click(); await page.getByRole('menuitem', { name: n }).click() }
+    await favorite(w.project)
     await row(w.report).waitFor()
-    await side.locator('.favorites').getByRole('button', { name: w.trip }).click()
+    await favorite(w.trip)
     await row(`${w.photo}_01.jpg`).click()
     await page.locator('.thumb img').waitFor()
     await shot('main')

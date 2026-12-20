@@ -13,7 +13,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **Open without downloading:** Videos, music, photos, PDFs and text. Videos that can't play as they are get converted during playback.
 - **Preview:** Select a file to see the photo or a video frame, codecs, music tags, or the beginning of a document on the right.
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
-- **Favorites:** Keep the folders you use most at the top left.
+- **Favorites:** Keep the folders you use most and open them from the star button at the top.
 - **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.
 - **Looks:** Windows 11 and Mac styles, light and dark, Korean and English.
 

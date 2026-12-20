@@ -70,15 +70,15 @@ function Stream({ plan, name, url, sound, onError }: { plan: MediaPlan; name: st
         {waiting && <p className="wait" role="status">{base ? t('이동하는 중입니다') : t('재생을 준비하는 중입니다')}</p>}
       </div>
       <div className="controls">
-        <button type="button" className="plain square" aria-label={playing ? t('일시 정지') : t('재생')} title={playing ? t('일시 정지') : t('재생')} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
+        <button type="button" className="plain square" aria-label={playing ? t('일시 정지') : t('재생')} data-tip={playing ? t('일시 정지') : t('재생')} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
         <span className="time">{clock(at)}{plan.duration ? ` / ${clock(plan.duration)}` : ''}</span>
         {plan.duration > 0 ? (
           <input type="range" aria-label={t('재생 위치')} aria-valuetext={clock(at)} min={0} max={Math.floor(plan.duration)} value={Math.floor(at)} onKeyDown={(e) => { if (/^Arrow/.test(e.key)) e.preventDefault() }}
             onChange={(e) => setDrag(Number(e.target.value))} onKeyUp={() => { if (drag !== undefined) seek(drag) }} onPointerUp={(e) => seek(Number(e.currentTarget.value))} />
         ) : <span className="gap" />}
-        <button type="button" className="plain square" aria-label={muted ? t('소리 켜기') : t('소리 끄기')} title={muted ? t('소리 켜기') : t('소리 끄기')} onClick={() => setMuted(!muted)}><Icon name={muted ? 'mute' : 'volume'} /></button>
+        <button type="button" className="plain square" aria-label={muted ? t('소리 켜기') : t('소리 끄기')} data-tip={muted ? t('소리 켜기') : t('소리 끄기')} onClick={() => setMuted(!muted)}><Icon name={muted ? 'mute' : 'volume'} /></button>
         <input type="range" className="vol" aria-label={t('음량')} min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false) }} />
-        {!sound && <button type="button" className="plain square" aria-label={t('전체 화면')} title={t('전체 화면')} onClick={full}><Icon name="full" /></button>}
+        {!sound && <button type="button" className="plain square" aria-label={t('전체 화면')} data-tip={t('전체 화면')} onClick={full}><Icon name="full" /></button>}
       </div>
     </div>
   )

@@ -25,13 +25,13 @@ export function Transfers({ jobs, connections, attempt, onClose }: { jobs: JobVi
   const count = (f: Filter) => (f === 'all' ? jobs.length : jobs.filter((j) => group(j) === f).length)
   const shown = jobs.filter((j) => filter === 'all' || group(j) === filter).reverse()
   const act = (label: string, icon: IconName, j: JobView, run: (id: number) => Promise<void>) => (
-    <button key={label} type="button" className="plain square" aria-label={`${j.title} ${label}`} title={label} onClick={() => attempt(() => run(j.id))}><Icon name={icon} size={16} /></button>
+    <button key={label} type="button" className="plain square" aria-label={`${j.title} ${label}`} data-tip={label} onClick={() => attempt(() => run(j.id))}><Icon name={icon} size={16} /></button>
   )
   return (
     <section className="transfers" aria-label={t('전송 목록')}>
       <header>
         <h2>{t('전송 목록')}</h2>
-        <button type="button" className="plain square" aria-label={t('전송 목록 닫기')} title={t('닫기')} onClick={onClose}><Icon name="close" size={16} /></button>
+        <button type="button" className="plain square" aria-label={t('전송 목록 닫기')} data-tip={t('닫기')} onClick={onClose}><Icon name="close" size={16} /></button>
       </header>
       <div className="bar">
         <div className="seg" role="group" aria-label={t('보일 항목')}>{(Object.keys(FILTERS) as Filter[]).map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{t(FILTERS[f])}{count(f) ? ` ${count(f)}` : ''}</button>)}</div>
@@ -44,7 +44,7 @@ export function Transfers({ jobs, connections, attempt, onClose }: { jobs: JobVi
             <li key={j.id} className={g}>
               <span className="badge"><Icon name={g === 'done' ? 'check' : j.status === 'error' ? 'warn' : KIND[j.kind][1]} size={17} /></span>
               <div className="what">
-                <div className="clip" title={j.title}>{j.title}</div>
+                <div className="clip" data-tip={j.title}>{j.title}</div>
                 {g === 'active' && <progress aria-label={t('{0} 진행률', j.title)} value={j.status === 'running' && !j.total ? undefined : j.done} max={j.total || 1} />}
                 <small>{detail(j)}<span> · {connections.find((c) => c.id === j.connection)?.name}</span></small>
                 {j.error && <small className="why">{j.error}</small>}

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { fullAddress } from '../shared/address.ts'
 import type { About, ConnectionView, Link, Settings, State } from '../shared/api.ts'
 import { themeKey, type ThemeKey } from '../shared/themes.ts'
+import type { NoticeKind } from './App.tsx'
 import { UpdateButton } from './dialogs.tsx'
 import { date } from './format.ts'
 import { Icon, Logo, type IconName } from './icons.tsx'
@@ -22,7 +23,7 @@ const ICONS: Record<Flag | 'startTabs' | 'openWith' | 'openIn' | 'searchIn' | 'l
 type Flag = Exclude<{ [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings], 'showExt' | 'showHidden'>
 
 type Props = {
-  state: State; dark: boolean; set: (p: Partial<Settings>) => void; attempt: (run: () => Promise<unknown>) => void; notify: (text: string) => void
+  state: State; dark: boolean; set: (p: Partial<Settings>) => void; attempt: (run: () => Promise<unknown>) => void; notify: (kind: NoticeKind, text: string) => void
   onAdd: () => void; onEdit: (c: ConnectionView) => void; onRemove: (c: ConnectionView) => void; onClose: () => void
 }
 export function SettingsPage(p: Props) {
@@ -115,7 +116,7 @@ export function SettingsPage(p: Props) {
         {(Object.keys(SECTIONS) as Section[]).map((k) => <button key={k} type="button" className="plain" aria-current={k === section ? 'page' : undefined} onClick={() => setSection(k)}><Icon name={SECTION_ICON[k]} size={17} />{t(SECTIONS[k])}</button>)}
       </nav>
       <section aria-label={t(SECTIONS[section])}>
-        <header><h2><Icon name={SECTION_ICON[section]} size={21} />{t(SECTIONS[section])}</h2><button type="button" className="plain square" aria-label={t('설정 닫기')} title={t('설정 닫기')} onClick={p.onClose}><Icon name="close" /></button></header>
+        <header><h2><Icon name={SECTION_ICON[section]} size={21} />{t(SECTIONS[section])}</h2><button type="button" className="plain square" aria-label={t('설정 닫기')} data-tip={t('설정 닫기')} onClick={p.onClose}><Icon name="close" /></button></header>
         <div className="rows" key={section}>{content[section]}</div>
       </section>
     </dialog>
@@ -180,14 +181,14 @@ function NasSection(p: Props) {
     const r = await window.nas.importNas(token, passphrase)
     setLocked(undefined)
     setKey('')
-    p.notify(t('NAS {0}대를 가져왔습니다{1}', r.added, r.skipped ? t('. 이미 있는 {0}대는 건너뛰었습니다', r.skipped) : ''))
+    p.notify(r.skipped ? 'info' : 'success', t('NAS {0}대를 가져왔습니다{1}', r.added, r.skipped ? t('. 이미 있는 {0}대는 건너뛰었습니다', r.skipped) : ''))
   }
   const doExport = () => run(async () => {
     if (withPassword && pass[0]!.length < 8) throw new Error(t('파일 암호는 8자 이상으로 정하세요'))
     if (withPassword && pass[0] !== pass[1]) throw new Error(t('두 암호가 다릅니다'))
     if (await window.nas.exportNas(withPassword ? pass[0] : undefined)) {
       setPass(['', ''])
-      p.notify(t('NAS 설정을 내보냈습니다'))
+      p.notify('success', t('NAS 설정을 내보냈습니다'))
     }
   })
   return (
@@ -202,7 +203,7 @@ function NasSection(p: Props) {
         <div className="report" role="status">
           <b>{t('{0} 진단 결과', report.name)}</b><p className="sub">{t('주소, 계정, 파일 이름은 들어 있지 않습니다. 문제가 있으면 복사해서 알려 주세요')}</p>
           <pre tabIndex={0}>{report.text}</pre>
-          <div className="control"><button type="button" onClick={() => void window.nas.copyText(report.text).then(() => p.notify(t('진단 결과를 복사했습니다')), () => setError(t('복사하지 못했습니다. 글자를 직접 선택해 복사하세요')))}><Icon name="copy" size={14} />{t('복사')}</button><button type="button" onClick={() => setReport(undefined)}>{t('닫기')}</button></div>
+          <div className="control"><button type="button" onClick={() => void window.nas.copyText(report.text).then(() => p.notify('success', t('진단 결과를 복사했습니다')), () => setError(t('복사하지 못했습니다. 글자를 직접 선택해 복사하세요')))}><Icon name="copy" size={14} />{t('복사')}</button><button type="button" onClick={() => setReport(undefined)}>{t('닫기')}</button></div>
         </div>
       )}
       <Row icon="plus" label={t('NAS 추가')}><button type="button" onClick={p.onAdd}><Icon name="plus" size={15} />{t('추가')}</button></Row>

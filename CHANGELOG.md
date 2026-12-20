@@ -2,6 +2,28 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.10
+
+**바뀐 점**
+- 새로 고침을 누르면 아이콘이 돌고, 끝나면 체크 표시와 항목 수가 나옵니다. 파일과 NAS의 우클릭 메뉴에도 새로 고침이 있습니다
+- 즐겨찾기를 왼쪽 목록에서 새로 고침 오른쪽의 별 단추로 옮겼습니다. 누르면 목록이 펼쳐집니다
+- 미리보기 패널을 켜고 끄는 단추가 생겼습니다. 좁은 창에서도 켤 수 있습니다
+- 숨김 항목과 파일 확장명 단추를 삭제 단추가 있는 가운데 도구 줄로 옮겼습니다
+- 알림의 색과 아이콘이 성공, 안내, 주의, 오류에 따라 다릅니다
+- 단추와 입력 칸에 마우스를 올리면 설명이 나옵니다. 쓸 수 없는 단추는 이유도 알려 줍니다
+
+**Changed**
+- Refresh now spins, then shows a check mark and the number of items. It is also in the right-click menus of files and NAS
+- Favorites moved from the sidebar to a star button next to Refresh that opens a drop-down list
+- New button to show or hide the preview pane, also in narrow windows
+- The hidden items and file extensions buttons moved to the toolbar above the file list
+- Notifications have colors and icons for success, information, warnings and errors
+- Buttons and fields have tooltips. Unavailable buttons explain why
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.9
 
 **바뀐 점**

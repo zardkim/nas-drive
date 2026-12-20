@@ -29,13 +29,13 @@ If the certificate isn't publicly trusted, the app asks you to check it. Approve
 
 Downloads go to the computer's default download folder. In Settings > Files you can choose another folder or be asked each time.
 
-Use the eye and document buttons in the top toolbar to show or hide hidden items and file extensions.
+Use the eye and document buttons above the file list to show or hide hidden items and file extensions. Point to a button to see what it does.
 
 Open **Transfers** at the bottom right to see progress, cancel or try again.
 
 ## Favorites
 
-Right-click a folder and choose **Add to favorites**, or open it and click the star in the address bar. Right-click a favorite to reorder or remove it.
+Right-click a folder and choose **Add to favorites**, or open it and click the star in the address bar. Click the star button next to Refresh to open the list. Right-click a favorite there to reorder or remove it.
 
 ## Search
 
@@ -63,7 +63,7 @@ Select one file to see a preview in the details pane on the right.
 | docx, pptx, hwp, hwpx, odt, odp, text | The beginning of the text |
 | xlsx, ods | The beginning of the first sheet |
 
-Older Office documents (doc, xls, ppt) and password-protected documents have no preview. Turn the pane on or off in Settings > View. It is hidden when the window is 1080 pixels wide or less.
+Older Office documents (doc, xls, ppt) and password-protected documents have no preview. Turn the pane on or off with the pane button above the file list. It is hidden when the window is 1080 pixels wide or less, until you click the button.
 
 ## Keyboard shortcuts
 

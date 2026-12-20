@@ -2,15 +2,16 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { LOCAL } from '../shared/api.ts'
 import type { ConnectionStatus, ConnectionView, FileItem } from '../shared/api.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
-import { isHidden, nameOf, sorted } from './format.ts'
+import { isHidden, sorted } from './format.ts'
 import { FileIcon, Icon, type IconName } from './icons.tsx'
 import { t } from '../shared/i18n.ts'
 
 export const STATUS = { connecting: '연결 중', connected: '연결됨', offline: '연결 끊김', login: '로그인 필요' }
 const STATUS_ICON: Record<ConnectionStatus, IconName> = { connecting: 'update', connected: 'online', offline: 'offline', login: 'lock' }
-export const Status = ({ status: s }: { status: ConnectionStatus }) => <small className={`status ${s}`}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
+const STATUS_TIP = { connecting: '연결하는 중입니다', connected: '온라인: NAS에 연결돼 있습니다', offline: '오프라인: NAS에 연결할 수 없습니다. 우클릭해 다시 연결하세요', login: '비밀번호나 OTP를 넣어야 합니다. 이름을 누르세요' }
+export const Status = ({ status: s }: { status: ConnectionStatus }) => <small className={`status ${s}`} data-tip={t(STATUS_TIP[s])}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
 type Place = { conn: string; path: string }
-type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; favorites: Place[]; onFavorite: (e: React.MouseEvent, index: number) => void; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
+type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
 
 export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']
 
@@ -33,24 +34,15 @@ export function Sidebar(p: Props) {
     })
     if (other) p.onNas(id)
   }
-  const [folded, setFolded] = useState(false)
   return (
     <aside className="side" aria-label={t('NAS 목록')}>
-      {p.favorites.length > 0 && <section className="favorites" aria-label={t('즐겨찾기')}>
-        <div className="node nas"><button type="button" className={`go${folded ? '' : ' down'}`} aria-expanded={!folded} onClick={() => setFolded(!folded)}><Icon name="chevron" size={12} /><Icon name="starred" size={19} /><span className="clip">{t('즐겨찾기')}</span></button></div>
-        {!folded && p.favorites.map((f, i) => { const c = p.connections.find((x) => x.id === f.conn); return c && (
-          <div key={`${f.conn}:${f.path}`} className="node" onContextMenu={(e) => p.onFavorite(e, i)}>
-            <button type="button" className="go" title={`${c.name}: ${f.path}`} onClick={() => p.go(f)}><FileIcon name="" isDir size={17} /><span className="clip">{nameOf(f.path)}</span><small className="clip">{c.name}</small></button>
-          </div>
-        ) })}
-      </section>}
       {p.connections.map((c) => {
         const on = c.status === 'connected'
         const open = on && !closed.has(c.id)
         return (
           <div key={c.id} className={c.id === LOCAL ? 'local' : undefined}>
             <div className={`node nas${on ? '' : ' off'}${p.place.conn === c.id && (p.place.path === '/' || !open) ? ' on' : ''}`} onContextMenu={(e) => p.onMenu(e, c)}>
-              <button type="button" className={`go${open ? ' down' : ''}`} aria-expanded={on ? open : undefined} onClick={() => click(c.id)}>
+              <button type="button" className={`go${open ? ' down' : ''}`} aria-expanded={on ? open : undefined} data-tip={c.id === LOCAL ? t('이 컴퓨터의 드라이브와 폴더') : `${c.name}\n${c.host}`} onClick={() => click(c.id)}>
                 {on && <Icon name="chevron" size={12} />}<PlaceIcon of={c} size={20} dark={p.dark} /><span className="clip">{c.name}</span>
               </button>
               {c.id !== LOCAL && <Status status={c.status} />}
@@ -59,7 +51,7 @@ export function Sidebar(p: Props) {
           </div>
         )
       })}
-      <button type="button" className="new" onClick={p.onAdd}><Icon name="plus" size={15} />{t('NAS 추가')}</button>
+      <button type="button" className="new" data-tip={t('Synology NAS를 목록에 추가합니다')} onClick={p.onAdd}><Icon name="plus" size={15} />{t('NAS 추가')}</button>
     </aside>
   )
 }
@@ -85,7 +77,7 @@ function Folder(p: Props & { conn: string; item: FileItem; depth: number }) {
     <>
       <div className={`node${here ? ' on' : ''}`} style={{ paddingLeft: 8 + Math.min(p.depth, 8) * 14 }}>
         <button type="button" className={`open${open ? ' down' : ''}`} aria-expanded={open} aria-label={`${p.item.name} ${open ? t('접기') : t('펼치기')}`} onClick={() => setOpen(!open)}><Icon name="chevron" size={12} /></button>
-        <button type="button" className="go" title={p.item.name} onClick={() => p.go({ conn: p.conn, path: p.item.path })}><FileIcon name="" isDir size={17} /><span className="clip">{p.item.name}</span></button>
+        <button type="button" className="go" data-tip={p.item.name} onClick={() => p.go({ conn: p.conn, path: p.item.path })}><FileIcon name="" isDir size={17} /><span className="clip">{p.item.name}</span></button>
       </div>
       {open && <Branch {...p} path={p.item.path} depth={p.depth + 1} />}
     </>

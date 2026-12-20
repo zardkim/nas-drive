@@ -32,7 +32,7 @@ export function Results({ query, scope, single, settings, dark, onFound, onOpen,
           {items.map((i) => {
             const c = scope.find((x) => x.id === i.conn)
             return (
-              <div key={id(i)} role="row" tabIndex={0} aria-selected={picked === id(i)} className={`found${picked === id(i) ? ' sel' : ''}`} title={i.path}
+              <div key={id(i)} role="row" tabIndex={0} aria-selected={picked === id(i)} className={`found${picked === id(i) ? ' sel' : ''}`} data-tip={i.path}
                 onMouseDown={() => setPicked(id(i))} {...{ [open]: () => onOpen(i, items) }} onContextMenu={(e) => { setPicked(id(i)); onMenu(e, i, items) }}
                 onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.stopPropagation(); onOpen(i, items) } }}>
                 <FileIcon name={i.name} isDir={i.isDir} size={26} />

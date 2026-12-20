@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/api.ts'
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
+import { Icon } from './icons.tsx'
 import { OtpInput } from './OtpInput.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 import { t } from '../shared/i18n.ts'
 
-export function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
+export function Modal({ title, onClose, children, warn, width = 460 }: { title: string; /** 되돌릴 수 없는 일을 묻는다 */ warn?: boolean; onClose: () => void; children: ReactNode; width?: number }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
@@ -14,7 +15,7 @@ export function Modal({ title, onClose, children, width = 460 }: { title: string
   }, [])
   return (
     <dialog ref={ref} aria-label={title} style={{ width }} onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); onClose() }}>
-      <h2>{title}</h2>
+      <h2 className={warn ? 'warn' : undefined}>{warn && <Icon name="warn" size={22} />}{title}</h2>
       {children}
     </dialog>
   )
@@ -22,7 +23,7 @@ export function Modal({ title, onClose, children, width = 460 }: { title: string
 
 export function ConfirmDialog({ title, text, action, danger, onYes, onClose }: { title: string; text: string; action: string; danger?: boolean; onYes: () => void; onClose: () => void }) {
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} warn={danger} onClose={onClose}>
       <p>{text}</p>
       <div className="actions">
         <button type="button" onClick={onClose} autoFocus>{t('취소')}</button>
@@ -76,14 +77,14 @@ export function NameDialog({ title, initial, action, isDir, warnExt, onSubmit, o
 export function ConflictDialog({ names, keep, onPick, onClose }: { names: string[]; keep: boolean; onPick: (p: Policy) => void; onClose: () => void }) {
   const pick = (p: Policy) => () => { onClose(); onPick(p) }
   return (
-    <Modal title={t('같은 이름이 이미 있습니다')} onClose={onClose}>
+    <Modal warn title={t('같은 이름이 이미 있습니다')} onClose={onClose}>
       <ul className="names">{names.slice(0, 5).map((n) => <li key={n}>{n}</li>)}{names.length > 5 && <li>{t('외 {0}개', names.length - 5)}</li>}</ul>
       <p className="sub">{t('폴더는 안의 파일끼리 비교해 합칩니다. 덮어쓴 파일은 되돌릴 수 없습니다.')}</p>
       <div className="actions">
         <button type="button" onClick={onClose} autoFocus>{t('취소')}</button>
-        <button type="button" onClick={pick('skip')}>{t('건너뛰기')}</button>
-        {keep && <button type="button" onClick={pick('keep')}>{t('둘 다 유지')}</button>}
-        <button type="button" className="danger" onClick={pick('overwrite')}>{t('덮어쓰기')}</button>
+        <button type="button" data-tip={t('같은 이름은 그대로 두고 나머지만 옮깁니다')} onClick={pick('skip')}>{t('건너뛰기')}</button>
+        {keep && <button type="button" data-tip={t('이름에 번호를 붙여 함께 둡니다')} onClick={pick('keep')}>{t('둘 다 유지')}</button>}
+        <button type="button" className="danger" data-tip={t('원래 파일을 새 파일로 바꿉니다. 되돌릴 수 없습니다')} onClick={pick('overwrite')}>{t('덮어쓰기')}</button>
       </div>
     </Modal>
   )
@@ -180,7 +181,7 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
           </div>
         )}
         <fieldset className="colors"><legend>{t('아이콘 색')}</legend>
-          {NAS_COLORS.map((c, i) => <label key={c.name} title={t(c.name)}><input type="radio" name="color" aria-label={t(c.name)} checked={f.color === i} onChange={() => set({ color: i })} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
+          {NAS_COLORS.map((c, i) => <label key={c.name} data-tip={t(c.name)}><input type="radio" name="color" aria-label={t(c.name)} checked={f.color === i} onChange={() => set({ color: i })} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
         </fieldset>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions"><button type="button" onClick={onClose}>{t('취소')}</button><button className="primary" disabled={busy}>{busy ? t('연결하는 중') : t('연결')}</button></div>

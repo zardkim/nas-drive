@@ -44,7 +44,7 @@ export function Files(p: FilesProps) {
       onMouseDown={(e) => { e.stopPropagation(); if (e.button === 0) p.onPick(index, { ctrl: true, shift: e.shiftKey }) }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} />
   )
   const cell = (i: FileItem, index: number) => ({
-    role: 'row', 'aria-selected': p.selected.has(i.path), 'aria-rowindex': index + 1, title: i.name,
+    role: 'row', 'aria-selected': p.selected.has(i.path), 'aria-rowindex': index + 1, 'data-tip': [i.name, kind(i), ...(i.isDir ? [] : [size(i.size)]), date(i.mtime, relativeDate)].join('\n'),
     onMouseDown: (e: MouseEvent) => { if (e.button === 0) p.onPick(index, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }) },
     onClick: (e: MouseEvent) => { if (single && !e.shiftKey && !e.ctrlKey && !e.metaKey) p.onOpen(i, false) },
     onDoubleClick: (e: MouseEvent) => { if (!single || e.ctrlKey || e.metaKey) p.onOpen(i, e.ctrlKey || e.metaKey) },

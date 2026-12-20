@@ -30,6 +30,7 @@ function Scene({ k, settings: s, connections }: { k: ThemeKey; settings: Setting
       </div>
       <div className="address">
         {(['back', 'forward', 'up', 'refresh'] as const).map((n) => <button key={n} type="button" className="plain square" disabled={n === 'forward'}><Icon name={n} /></button>)}
+        <button type="button" className="plain square starlist"><Icon name="starred" /><Icon name="chevron" size={10} /></button>
         <div className="crumbs"><button type="button"><PlaceIcon of={now} size={16} dark={dark} />{now.name}</button><span className="crumb" style={{ display: 'contents' }}><span className="sub">›</span><button type="button">{t('사진')}</button></span></div>
         <div className="search"><Icon name="search" size={17} /><input type="search" readOnly tabIndex={-1} placeholder={t('{0}에서 찾기', now.name)} /><select tabIndex={-1}><option>{t('이 NAS')}</option></select></div>
         <button type="button" className="plain square"><Icon name="settings" /></button>
@@ -44,8 +45,9 @@ function Scene({ k, settings: s, connections }: { k: ThemeKey; settings: Setting
           ))}
         </aside>
         <main>
-          <div className="commands">{([[t('새 폴더'), 'newFolder'], [t('업로드'), 'upload'], [t('다운로드'), 'download'], [t('삭제'), 'remove']] as const).map(([label, icon]) => <button key={icon} type="button" className="plain"><Icon name={icon} size={17} />{label}</button>)}
-            <div className="seg"><button type="button" aria-pressed={s.view === 'list'}>{t('자세히')}</button><button type="button" aria-pressed={s.view === 'tile'}>{t('타일')}</button></div></div>
+          <div className="commands">{([[t('새 폴더'), 'newFolder'], [t('업로드'), 'upload'], [t('다운로드'), 'download'], [t('삭제'), 'remove']] as const).map(([label, icon]) => <button key={icon} type="button" className="plain"><Icon name={icon} size={17} /><span>{label}</span></button>)}
+            <div className="right">{([[s.showHidden ? 'eye' : 'hidden', s.showHidden], ['ext', s.showExt], ['panel', s.infoPane]] as const).map(([n, on]) => <button key={n} type="button" className="plain square toggle" aria-pressed={on}><Icon name={n} size={17} /></button>)}
+            <div className="seg"><button type="button" aria-pressed={s.view === 'list'}><Icon name="compact" size={16} /></button><button type="button" aria-pressed={s.view === 'tile'}><Icon name="tiles" size={16} /></button></div></div></div>
           {s.view === 'list' && <div className="head cols">{[t('이름'), t('수정한 날짜'), t('종류'), t('크기')].map((x) => <div key={x}><button type="button">{x}</button></div>)}</div>}
           <div className="scroll"><div className="inner">
             {items.map((i, n) => s.view === 'list'
