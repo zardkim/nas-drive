@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # package.json의 버전으로 GitHub와 Gitea에 릴리스한다. 중간에 멈추면 다시 실행하면 이어서 한다.
 #   scripts/release.sh <바뀐 점을 적은 파일>
-# 순서: Windows 빌드 → GitHub 릴리스 → GitHub가 Mac 파일을 만들어 첨부 → 같은 파일을 Gitea 릴리스에 첨부
+# 순서: Windows 빌드와 Mac 시험 → GitHub 릴리스 → GitHub가 Mac 파일을 만들어 첨부 → 같은 파일을 Gitea 릴리스에 첨부
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 NOTES="$(realpath "${1:?바뀐 점을 적은 파일을 지정하세요}")"
@@ -22,7 +22,23 @@ if [ "$STATE" != false ]; then
   HEAD="$(git rev-parse HEAD)"
   git push -q origin main
   git push -q "https://github.com/$REPO.git" main
-  scripts/dist.sh
+  # 공개하기 전에 Mac 시험과 Windows 빌드를 함께 돌리고, 둘 다 통과해야 넘어간다
+  echo "Windows 빌드와 Mac 시험을 하는 중"
+  scripts/dist.sh > release/dist.log 2>&1 &
+  DIST=$!
+  OLD_RUN="$(gh run list -R "$REPO" --workflow mac.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')"
+  gh workflow run mac.yml -R "$REPO" --ref main
+  RUN=
+  for ((i = 0; i < 60; i++)); do
+    RUN="$(gh run list -R "$REPO" --workflow mac.yml --event workflow_dispatch --commit "$HEAD" --json databaseId --jq "[.[]|select(.databaseId > $OLD_RUN)][0].databaseId // empty")"
+    [ -z "$RUN" ] || break
+    sleep 2
+  done
+  [ -n "$RUN" ] || { echo "Mac 시험이 시작되지 않았습니다" >&2; exit 1; }
+  wait "$DIST" || { tail -30 release/dist.log >&2; exit 1; }
+  echo "Windows 빌드 통과"
+  gh run watch "$RUN" -R "$REPO" --exit-status --interval 15 >/dev/null || { gh run view "$RUN" -R "$REPO" --log-failed | tail -50 >&2; exit 1; }
+  echo "Mac 시험 통과"
   [ "$STATE" = none ] || gh release delete "$TAG" -R "$REPO" --yes # 올리다 만 초안
   # 파일을 다 올린 뒤에 공개한다. 공개하면 Mac 빌드가 시작된다
   gh release create "$TAG" "release/${NAMES[0]}" "release/${NAMES[1]}" -R "$REPO" --draft --target "$HEAD" --title "NAS Drive $VERSION" --notes-file "$NOTES"
