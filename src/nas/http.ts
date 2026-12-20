@@ -176,9 +176,15 @@ function frame(head: Buffer, size: number, tail: Buffer, onSent?: (bytes: number
   })
 }
 
+const JSON_MAX = 64 << 20
 export async function readJson(res: IncomingMessage): Promise<unknown> {
   const parts: Buffer[] = []
-  for await (const c of res) parts.push(c as Buffer)
+  let size = 0
+  for await (const c of res) {
+    parts.push(c as Buffer)
+    // 목록 한 번은 커도 몇 MB다. 끝없이 보내는 서버에 메모리를 다 쓰지 않는다
+    if ((size += (c as Buffer).length) > JSON_MAX) throw new Error('NAS의 응답이 너무 깁니다')
+  }
   if (res.statusCode !== 200) throw new HttpError(res.statusCode ?? 0)
   try {
     return JSON.parse(Buffer.concat(parts).toString('utf8'))

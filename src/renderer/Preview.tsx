@@ -5,7 +5,7 @@ import { fileUrl, needsPreview, openKind } from '../shared/open.ts'
 import { date, kind, parentOf, size } from './format.ts'
 import { FileIcon } from './icons.tsx'
 import { clock } from './Player.tsx'
-import { decodeText } from './Viewer.tsx'
+import { readHead } from './text.ts'
 import { t } from '../shared/i18n.ts'
 
 const CODEC: Record<string, string> = {
@@ -29,6 +29,7 @@ function mediaFacts(m: MediaInfo): [string, string][] {
   ] as [string, string | false | undefined][]).filter((x): x is [string, string] => !!x[1])
 }
 
+const PART = 16 * 1024
 /** 다시 고른 파일은 NAS에 또 묻지 않는다 */
 const cache = new Map<string, unknown>()
 function useLoad<T>(key: string | false, load: () => Promise<T>): { value?: T; error?: string } {
@@ -60,7 +61,7 @@ export function FileInfo({ conn, item, path, relative }: { conn: string; item: F
   const av = k === 'video' || k === 'audio'
   const media = useLoad(stay && av && item.size > 0 && `m${url}`, () => window.nas.mediaInfo(conn, item.path))
   const doc = useLoad(stay && k === 'app' && `d${url}`, () => window.nas.docPreview(conn, item.path, item.size))
-  const text = useLoad(stay && k === 'text' && item.size > 0 && `t${url}`, () => firstText(url, item.size))
+  const text = useLoad(stay && k === 'text' && item.size > 0 && `t${url}`, async () => (await readHead(url, item.size, PART)).slice(0, 4000))
 
   const info = media.value
   const pictures: (string | false | undefined)[] = !stay || !item.size ? []
@@ -101,21 +102,4 @@ function Thumb({ list, item }: { list: string[]; item: FileItem }) {
 function Doc({ text, rows }: DocPreview) {
   if (rows?.length) return <div className="sheet" tabIndex={0}><table><tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody></table></div>
   return text ? <pre className="excerpt" tabIndex={0}>{text}</pre> : null
-}
-
-const PART = 16 * 1024
-async function firstText(url: string, total: number): Promise<string> {
-  const r = await fetch(url, { headers: { Range: `bytes=0-${Math.min(total, PART) - 1}` } })
-  if (!r.ok) throw new Error(await r.text())
-  const parts: Uint8Array[] = []
-  let n = 0
-  const reader = r.body!.getReader()
-  while (n < PART) {
-    const { done, value } = await reader.read()
-    if (done) break
-    parts.push(value)
-    n += value.length
-  }
-  void reader.cancel()
-  return decodeText(new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).subarray(0, PART), total > PART).slice(0, 4000)
 }

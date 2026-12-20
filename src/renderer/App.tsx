@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { LOCAL } from '../shared/api.ts'
-import type { ConnectionView, FileItem, Found, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
+import type { ConnectionView, FileItem, Found, JobView, Place, Policy, Settings, Staged, State } from '../shared/api.ts'
 import { fullAddress } from '../shared/address.ts'
 import { canOpenOutside, fileUrl, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
@@ -9,24 +9,21 @@ import { Files } from './Files.tsx'
 import { date, isHidden, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
 import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
 import { FileInfo } from './Preview.tsx'
+import { HelpPage } from './Help.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
 import { localView, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
 import { Tooltips } from './Tooltip.tsx'
-import { percent, Transfers } from './Transfers.tsx'
+import { KIND, percent, Transfers } from './Transfers.tsx'
+import { count, Empty, IconButton, Notice, PopupMenu, Segmented, useMedia, type MenuItem, type NoticeKind } from './ui.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
 import { setLang, t } from '../shared/i18n.ts'
 
 const nas = window.nas
 const mac = nas.platform === 'darwin'
-type Place = { conn: string; path: string }
 type Tab = { key: number; at: Place; back: Place[]; next: Place[] }
 type Clip = { conn: string; paths: string[]; move: boolean }
-type MenuItem = { label: string; icon: IconName; keys?: string; off?: boolean; run: () => void; /** 우클릭했을 때 */ more?: (e: MouseEvent) => void } | null
-const JOB = { upload: '업로드', download: '다운로드', copy: '복사', move: '이동', delete: '삭제' }
 let nextTab = 1
-export type NoticeKind = 'success' | 'info' | 'warn' | 'error'
-const NOTICE_ICON: Record<NoticeKind, IconName> = { success: 'online', info: 'info', warn: 'warn', error: 'offline' }
 
 export function App({ first }: { first: State }) {
   const [state, setState] = useState(first)
@@ -42,21 +39,9 @@ export function App({ first }: { first: State }) {
   const known = (id: string) => id === LOCAL || connections.some((c) => c.id === id)
 
   // ---- 테마 ----
-  const [systemDark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  useEffect(() => {
-    const m = matchMedia('(prefers-color-scheme: dark)')
-    const on = () => setDark(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [])
+  const systemDark = useMedia('(prefers-color-scheme: dark)')
   // 좁은 창에서는 정보 창을 숨겨 두고, 단추를 누르면 그때만 보여 준다. 보이지 않는 미리보기를 읽지 않도록 아예 만들지 않는다
-  const [roomy, setRoomy] = useState(() => matchMedia('(min-width: 1081px)').matches)
-  useEffect(() => {
-    const m = matchMedia('(min-width: 1081px)')
-    const on = () => setRoomy(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [])
+  const roomy = useMedia('(min-width: 1081px)')
   const [forced, setForced] = useState(false)
   useEffect(() => setForced(false), [roomy])
   const pane = roomy ? settings.infoPane : forced
@@ -144,7 +129,7 @@ export function App({ first }: { first: State }) {
         asked.current = ''
         setTurning(next.error ? '' : 'done')
         if (next.error) notify('error', t('새로 고치지 못했습니다. {0}', next.error))
-        else notify('success', t('새로 고쳤습니다. 항목 {0}개', next.items.filter((i) => latest.current.showHidden || !isHidden(i.name)).length.toLocaleString('ko-KR')))
+        else notify('success', t('새로 고쳤습니다. 항목 {0}개', count(next.items.filter((i) => latest.current.showHidden || !isHidden(i.name)).length)))
         timer = window.setTimeout(() => setTurning(''), 1500)
       }, Math.max(0, 600 - (performance.now() - start)))
     }
@@ -214,7 +199,7 @@ export function App({ first }: { first: State }) {
       const was = before.current.get(j.id)
       if (was === j.status) continue
       before.current.set(j.id, j.status)
-      if (j.status === 'error') notify('error', t('{0} {1} 실패: {2}', j.title, t(JOB[j.kind]), j.error))
+      if (j.status === 'error') notify('error', t('{0} {1} 실패: {2}', j.title, t(KIND[j.kind][0]), j.error))
       else if (j.status === 'done' && j.saved) notify('success', t('{0}을(를) 다운로드했습니다', j.title))
     }
   }, [jobs])
@@ -229,10 +214,11 @@ export function App({ first }: { first: State }) {
   }
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const close = () => setDialog(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[]; label?: string }>()
   const [panel, setPanel] = useState(false)
-  useEffect(() => nas.onCommand(() => setSettingsOpen(true)), [])
+  useEffect(() => nas.onCommand((name) => { setSettingsOpen(name === 'settings'); setHelpOpen(name === 'help') }), [])
   const main = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
 
@@ -337,7 +323,7 @@ export function App({ first }: { first: State }) {
     setCursor(index)
   }
   const onKey = (e: globalThis.KeyboardEvent) => {
-    if (dialog || settingsOpen || menu || viewing || (e.target as HTMLElement).closest('input:not([type=checkbox])')) return
+    if (dialog || settingsOpen || helpOpen || menu || viewing || (e.target as HTMLElement).closest('input:not([type=checkbox])')) return
     const mod = mac ? e.metaKey : e.ctrlKey
     const k = e.key.toLowerCase()
     const done = (run: () => void) => { e.preventDefault(); run() }
@@ -347,6 +333,7 @@ export function App({ first }: { first: State }) {
     if (mod && k === 'v' && can.paste) return done(act.paste)
     if (mod && k === 't') return done(() => addTab())
     if (mod && k === 'w' && tabs.length > 1) return done(() => closeTab(tab.key))
+    if (e.key === 'F1') return done(() => setHelpOpen(true))
     if (e.key === 'F5' || (mod && k === 'r')) return done(reload)
     if ((e.altKey && k === 'arrowleft') || (mac && mod && k === '[')) return done(goBack)
     if ((e.altKey && k === 'arrowright') || (mac && mod && k === ']')) return done(goNext)
@@ -484,10 +471,10 @@ export function App({ first }: { first: State }) {
         <div className="actions"><button type="button" onClick={() => openConnect(connection)}>{t('연결 정보 수정')}</button><button type="button" className="primary" onClick={() => attempt(() => nas.reconnect(conn))}>{t('다시 연결')}</button></div>
       </Empty>
     )
-  } else if (!ready) content = <Empty title="" text={t('불러오는 중입니다')} />
+  } else if (!ready) content = <Empty text={t('불러오는 중입니다')} />
   else if (loaded!.error) content = <Empty title={t('폴더를 열 수 없습니다')} text={loaded!.error}><button type="button" onClick={refresh}>{t('다시 시도')}</button></Empty>
-  else if (!items.length && loaded!.items.length && !filter) content = <Empty title="" text={t('숨김 항목 {0}개만 있습니다', loaded!.items.length)}><button type="button" onClick={() => setSettings({ showHidden: true })}>{t('숨김 항목 표시')}</button></Empty>
-  else if (!items.length) content = filter ? <Empty title="" text={t('\'{0}\'이(가) 들어간 이름이 없습니다', filter)} /> : <Empty title="" text={isLocal ? t('빈 폴더입니다') : t('빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.')} />
+  else if (!items.length && loaded!.items.length && !filter) content = <Empty text={t('숨김 항목 {0}개만 있습니다', loaded!.items.length)}><button type="button" onClick={() => setSettings({ showHidden: true })}>{t('숨김 항목 표시')}</button></Empty>
+  else if (!items.length) content = filter ? <Empty text={t('\'{0}\'이(가) 들어간 이름이 없습니다', filter)} /> : <Empty text={isLocal ? t('빈 폴더입니다') : t('빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.')} />
   else {
     content = (
       <Files items={items} view={settings.view} rowHeight={rowHeight} settings={settings} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])}
@@ -513,10 +500,10 @@ export function App({ first }: { first: State }) {
       </header>
       <div className="address">
         {([[t('뒤로'), 'back', tab.back.length > 0, goBack, K('Alt+←', '⌘[')], [t('앞으로'), 'forward', tab.next.length > 0, goNext, K('Alt+→', '⌘]')], [t('위로'), 'up', path !== '/', goUp, K('Alt+↑', '⌘↑')]] as [string, IconName, boolean, () => void, string][]).map(([label, icon, on, run, keys]) => (
-          <button key={label} type="button" className="plain square" aria-label={label} data-tip={`${label} (${keys})`} disabled={!on} onClick={run}><Icon name={icon} /></button>
+          <IconButton key={label} icon={icon} label={label} tip={`${label} (${keys})`} disabled={!on} onClick={run} />
         ))}
-        <button type="button" className={`plain square reload ${turning}`} aria-label={t('새로 고침')} aria-busy={turning === 'busy'} data-tip={turning === 'busy' ? t('새로 고치는 중입니다') : `${t('새로 고침')} (F5)`} disabled={!online} onClick={reload}><Icon name={turning === 'done' ? 'check' : 'refresh'} /></button>
-        <button type="button" className="plain square starlist" aria-label={t('즐겨찾기 목록')} aria-haspopup="menu" aria-expanded={menu?.label === t('즐겨찾기 목록')} data-tip={t('즐겨찾기 목록. 항목을 우클릭하면 순서를 바꾸거나 제거합니다')} onPointerDown={() => { menuWasOpen.current = !!menu }} onClick={openFavorites}><Icon name="starred" /><Icon name="chevron" size={10} /></button>
+        <IconButton className={`reload ${turning}`} icon={turning === 'done' ? 'check' : 'refresh'} label={t('새로 고침')} tip={turning === 'busy' ? t('새로 고치는 중입니다') : `${t('새로 고침')} (F5)`} aria-busy={turning === 'busy'} disabled={!online} onClick={reload} />
+        <IconButton className="starlist" icon="starred" label={t('즐겨찾기 목록')} tip={t('즐겨찾기 목록. 항목을 우클릭하면 순서를 바꾸거나 제거합니다')} aria-haspopup="menu" aria-expanded={menu?.label === t('즐겨찾기 목록')} onPointerDown={() => { menuWasOpen.current = !!menu }} onClick={openFavorites}><Icon name="chevron" size={10} /></IconButton>
         <nav className="crumbs" aria-label={t('현재 위치')}>
           {connection && <button type="button" onClick={() => go({ conn, path: '/' })}><PlaceIcon of={connection} size={16} dark={dark} />{connection.name}</button>}
           {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
@@ -524,10 +511,11 @@ export function App({ first }: { first: State }) {
         {connection && path !== '/' && <button type="button" className="plain copypath" aria-label={t('경로 복사')} data-tip={t('경로 복사')} onClick={() => copyPath()}><Icon name="link" size={16} /></button>}
         </nav>
         <div className={`search${building.length ? ' busy' : ''}`}><Icon name="search" size={17} /><input type="search" aria-label={t('찾기')} placeholder={searchIn === 'folder' ? t('현재 폴더에서 찾기') : searchIn === 'nas' ? t('{0}에서 찾기', connection?.name ?? 'NAS') : t('모든 NAS에서 찾기')} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
-          {building.length > 0 && <span className="indexing" role="status" aria-label={t('색인 만드는 중')} data-tip={building.map((c) => t('{0}의 색인을 만드는 중입니다 ({1}개)', c.name, c.index.count.toLocaleString('ko-KR'))).join('\n')}><Icon name="update" size={16} /></span>}
+          {building.length > 0 && <span className="indexing" role="status" aria-label={t('색인 만드는 중')} data-tip={building.map((c) => t('{0}의 색인을 만드는 중입니다 ({1}개)', c.name, count(c.index.count))).join('\n')}><Icon name="update" size={16} /></span>}
           <select aria-label={t('찾을 범위')} data-tip={t('찾을 범위')} value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">{t('이 폴더')}</option><option value="nas">{t('이 NAS')}</option><option value="all">{t('모든 NAS')}</option></select></div>
         <UpdateButton update={update} />
-        <button type="button" className="plain square" aria-label={t('설정')} data-tip={t('설정')} onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
+        <IconButton icon="help" label={t('도움말')} tip={`${t('도움말')} (F1)`} onClick={() => setHelpOpen(true)} />
+        <IconButton icon="settings" label={t('설정')} onClick={() => setSettingsOpen(true)} />
       </div>
       <div className="body" ref={body} style={{ '--info': `${settings.infoWidth}px` } as CSSProperties}>
         <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
@@ -539,11 +527,11 @@ export function App({ first }: { first: State }) {
               {([[t('숨김 항목 표시'), settings.showHidden ? 'eye' : 'hidden', settings.showHidden, () => setSettings({ showHidden: !settings.showHidden }), t('점(.)으로 시작하는 이름과 @eaDir, #snapshot')],
                 [t('파일 확장명 표시'), 'ext', settings.showExt, () => setSettings({ showExt: !settings.showExt }), ''],
                 [t('미리보기 패널 표시'), 'panel', pane, () => (roomy ? setSettings({ infoPane: !settings.infoPane }) : setForced(!forced)), t('고른 파일의 미리보기와 정보가 오른쪽에 나옵니다')]] as [string, IconName, boolean, () => void, string][]).map(([label, icon, on, run, more]) => (
-                <button key={label} type="button" className="plain square toggle" aria-pressed={on} aria-label={label} data-tip={`${label}: ${on ? t('켜짐') : t('꺼짐')}${more ? `\n${more}` : ''}`} onClick={run}><Icon name={icon} size={17} /></button>
+                <IconButton key={label} className="toggle" icon={icon} size={17} label={label} tip={`${label}: ${on ? t('켜짐') : t('꺼짐')}${more ? `\n${more}` : ''}`} aria-pressed={on} onClick={run} />
               ))}
-              <div className="seg" role="group" aria-label={t('보기 방식')}>
-                {([['list', t('자세히'), 'compact', t('이름, 날짜, 종류, 크기를 목록으로 봅니다')], ['tile', t('타일'), 'tiles', t('큰 아이콘으로 봅니다')]] as const).map(([v, label, icon, tip]) => <button key={v} type="button" aria-pressed={settings.view === v} aria-label={label} data-tip={`${label}\n${tip}`} onClick={() => setSettings({ view: v })}><Icon name={icon} size={16} /></button>)}
-              </div>
+              <Segmented label={t('보기 방식')} value={settings.view} onChange={(view) => setSettings({ view })} options={[
+                { value: 'list', label: t('자세히'), icon: 'compact', tip: `${t('자세히')}\n${t('이름, 날짜, 종류, 크기를 목록으로 봅니다')}` }, { value: 'tile', label: t('타일'), icon: 'tiles', tip: `${t('타일')}\n${t('큰 아이콘으로 봅니다')}` },
+              ]} />
             </div>
           </div>
           {content}
@@ -564,7 +552,7 @@ export function App({ first }: { first: State }) {
         </aside>}
       </div>
       <footer>
-        <span className="count" role="status">{searching ? t('{0}개 찾음', foundCount.toLocaleString('ko-KR')) : ready ? t('{0}개 항목{1}', items.length.toLocaleString('ko-KR'), picked.length ? t(', {0}개 선택', picked.length.toLocaleString('ko-KR')) : '') : ''}</span>
+        <span className="count" role="status">{searching ? t('{0}개 찾음', count(foundCount)) : ready ? t('{0}개 항목{1}', count(items.length), picked.length ? t(', {0}개 선택', count(picked.length)) : '') : ''}</span>
         <div className="jobs">{running.slice(0, 2).map((j) => <JobLine key={j.id} job={j} connections={places} />)}</div>
         <button type="button" aria-expanded={panel} data-tip={t('업로드, 다운로드, 복사의 진행 상황을 봅니다')} onClick={() => setPanel(!panel)}><Icon name="download" size={15} />{t('전송 목록{0}{1}', running.length ? ` ${running.length}` : '', failed ? t(', 실패 {0}', failed) : '')}</button>
       </footer>
@@ -572,9 +560,10 @@ export function App({ first }: { first: State }) {
       {menu && <PopupMenu key={`${menu.x},${menu.y}`} {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
       {viewing && <Viewer {...viewing} local={viewing.conn === LOCAL} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i], viewing.conn) }} onOutside={(i) => { setViewing(undefined); act.outside(i, viewing.conn) }} />}
       {settingsOpen && <SettingsPage state={state} dark={dark} set={setSettings} attempt={attempt} notify={notify} onAdd={() => openConnect()} onEdit={openConnect} onRemove={removeNas} onClose={() => setSettingsOpen(false)} />}
+      {helpOpen && <HelpPage onLink={() => attempt(() => nas.openLink('wiki'))} onClose={() => { setHelpOpen(false); main.current?.focus() }} />}
       {dialog}
       <Tooltips />
-      {notice && <Notice key={notice.id} kind={notice.kind}><span>{notice.text}</span><button type="button" className="plain square" aria-label={t('알림 닫기')} onClick={() => setNotice(undefined)}><Icon name="close" size={14} /></button></Notice>}
+      {notice && <Notice key={notice.id} kind={notice.kind} text={notice.text} closeLabel={t('알림 닫기')} onClose={() => setNotice(undefined)} />}
     </div>
   )
 }
@@ -599,13 +588,6 @@ function TabStrip({ watch, children }: { watch: string; children: ReactNode }) {
   return <>{arrow(-1)}<div className="tabs" ref={ref} onScroll={look} onWheel={(e) => { if (!e.deltaX) ref.current!.scrollLeft += e.deltaY }}>{children}</div>{arrow(1)}</>
 }
 
-/** 열려 있는 대화상자보다 위에 보이도록 popover로 띄운다 */
-function Notice({ kind, children }: { kind: NoticeKind; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => ref.current!.showPopover(), [])
-  return <div ref={ref} popover="manual" className={`notice ${kind}`} role={kind === 'error' || kind === 'warn' ? 'alert' : 'status'}><Icon name={NOTICE_ICON[kind]} size={20} />{children}</div>
-}
-
 /** 정보 창의 왼쪽 가장자리. 끌거나 화살표 키로 너비를 바꾸고, 두 번 누르면 처음 너비로 돌아간다 */
 function Grip({ body, width, onChange }: { body: RefObject<HTMLDivElement | null>; width: number; onChange: (w: number) => void }) {
   const now = useRef(width)
@@ -620,48 +602,13 @@ function Grip({ body, width, onChange }: { body: RefObject<HTMLDivElement | null
   )
 }
 
-function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
-  return <div className="empty">{title && <h2>{title}</h2>}<p>{text}</p>{children}</div>
-}
-
 function JobLine({ job: j, connections }: { job: JobView; connections: ConnectionView[] }) {
   const pct = percent(j)
   const where = connections.find((c) => c.id === j.connection)?.name ?? ''
   return (
     <div className="job">
-      <div><span className="clip" data-tip={j.title}>{j.title}</span><span>{where} {t(JOB[j.kind])} {j.status === 'queued' ? t('대기 중') : `${pct}%`}</span></div>
+      <div><span className="clip" data-tip={j.title}>{j.title}</span><span>{where} {t(KIND[j.kind][0])} {j.status === 'queued' ? t('대기 중') : `${pct}%`}</span></div>
       {j.status === 'running' && <progress aria-label={t('{0} 진행률', j.title)} value={j.total > 0 ? j.done : undefined} max={j.total || 1} />}
-    </div>
-  )
-}
-
-function PopupMenu({ x, y, items, label, onClose }: { x: number; y: number; items: MenuItem[]; label?: string; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState<CSSProperties>({ left: x, top: y, visibility: 'hidden' })
-  useEffect(() => {
-    const r = ref.current!.getBoundingClientRect()
-    setAt({ left: Math.max(4, Math.min(x, innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, innerHeight - r.height - 4)) })
-    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
-    document.addEventListener('mousedown', out, true)
-    addEventListener('blur', onClose)
-    return () => {
-      document.removeEventListener('mousedown', out, true)
-      removeEventListener('blur', onClose)
-    }
-  }, [])
-  useEffect(() => { if (!at.visibility) ref.current!.querySelector<HTMLElement>('button:not(:disabled)')?.focus() }, [at])
-  const onKey = (e: KeyboardEvent) => {
-    e.stopPropagation()
-    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); return onClose() }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled)')]
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
-  }
-  return (
-    <div ref={ref} className="menu" role="menu" aria-label={label} style={at} onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}>
-      {items.map((m, i) => m ? <button key={i} type="button" role="menuitem" disabled={m.off} onContextMenu={m.more} onClick={() => { onClose(); m.run() }}><Icon name={m.icon} size={17} /><span className="clip">{m.label}</span><small className="clip">{m.keys}</small></button> : <hr key={i} />)}
     </div>
   )
 }

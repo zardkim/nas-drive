@@ -135,6 +135,35 @@ try {
     await button('연결').click()
     await row('photo').waitFor()
   })
+  await step('도움말: 모든 장을 열고, 화면에 있는 단추가 빠짐없이 설명돼 있다', async () => {
+    await button('photo').first().click()
+    await row('2026 제주 여행').waitFor()
+    const shown = await page.locator('.titlebar button,.address button:not(.crumbs *),.crumbs .copypath,.commands button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? '').filter(Boolean)) // 탭은 폴더 이름이 곧 글자다
+    assert.ok(shown.length >= 20, shown.join())
+    await page.keyboard.press('F1')
+    const help = page.getByRole('dialog', { name: '도움말' })
+    await help.waitFor()
+    for (const k of ['시작하기', '화면 구성', '도구 모음', '파일 작업', '즐겨찾기와 찾기', '보기와 미리보기', '전송 목록', '설정', '단축키', '문제 해결']) {
+      await help.getByRole('navigation').getByRole('button', { name: k, exact: true }).click()
+      await help.getByRole('heading', { name: k, exact: true }).first().waitFor()
+      const pictures = help.locator('figure img')
+      await until(() => pictures.evaluateAll((l) => (l as HTMLImageElement[]).every((i) => i.complete && i.naturalWidth > 300)))
+      assert.ok(['단축키', '문제 해결'].includes(k) || (await pictures.count()) > 0, `그림이 없는 장: ${k}`)
+      await shot(`도움말-${k}`)
+      if (k !== '도구 모음') continue
+      const told = await help.locator('.tools th').allInnerTexts()
+      assert.deepEqual([...new Set(shown)].filter((x) => !told.includes(x)), [])
+    }
+    await page.keyboard.press('Escape')
+    await help.waitFor({ state: 'detached' })
+    await button('도움말').click()
+    await button('도움말 닫기').click()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.send('command', 'help'))
+    await button('도움말 닫기').click()
+    await button('공유 폴더').first().waitFor({ state: 'detached' }).catch(() => {})
+    await button('위로').click()
+    await row('photo').waitFor()
+  })
   await step('두 번째 NAS 추가', async () => {
     await page.getByLabel('NAS 목록').getByRole('button', { name: 'NAS 추가' }).click()
     await page.getByLabel('표시 이름').fill('사무실 NAS')

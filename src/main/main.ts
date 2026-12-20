@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import { LOCAL } from '../shared/api.ts'
-import type { Api, FileItem, License, Policy, Settings, State } from '../shared/api.ts'
+import type { Api, Command, FileItem, License, Policy, Settings, State } from '../shared/api.ts'
 import { parseAddress, portIn } from '../shared/address.ts'
 import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
@@ -107,7 +107,8 @@ async function start(): Promise<void> {
     return u.searchParams.has('play') ? media.stream(r) : serveFile(r, (id, run) => connections.use(id, run))
   })
   void cleanOpened()
-  session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
+  session.defaultSession.setPermissionRequestHandler((_w, p, done) => done(p === 'fullscreen'))
+  session.defaultSession.setPermissionCheckHandler(() => false)
   nativeTheme.themeSource = store.data.settings.mode
   nativeTheme.on('updated', paintWindow)
   setMenu()
@@ -116,7 +117,7 @@ async function start(): Promise<void> {
   // 자동 시작이면 트레이에서 기다린다
   if (!process.argv.includes('--hidden') || !tray) openWindow()
   void connections.startAll()
-  for (const c of store.data.connections) void search.open(c.id).catch(() => {})
+  void search.tidy(store.data.connections.map((c) => c.id)).catch(() => {}).then(() => { for (const c of store.data.connections) void search.open(c.id).catch(() => {}) })
   setInterval(() => {
     if (store.data.settings.autoIndex) for (const c of connections.views()) if (c.status === 'connected') void search.auto(c.id).catch(() => {})
   }, 3600_000)
@@ -166,12 +167,12 @@ function paintWindow(): void {
   win.setBackgroundColor(t.surface)
   if (!isMac) win.setTitleBarOverlay({ color: t.bar, symbolColor: t.text, height: BAR })
 }
-/** 메뉴 막대와 트레이의 '설정' */
-function openSettings(): void {
+/** 메뉴 막대와 트레이에서 설정이나 도움말을 연다 */
+function openPage(name: Command): void {
   openWindow()
   const w = win!.webContents
-  if (w.isLoading()) w.once('did-finish-load', () => setTimeout(() => w.send('command', 'settings'), 500))
-  else w.send('command', 'settings')
+  if (w.isLoading()) w.once('did-finish-load', () => setTimeout(() => w.send('command', name), 500))
+  else w.send('command', name)
 }
 function openWindow(): void {
   if (win && !win.isDestroyed()) {
@@ -186,7 +187,7 @@ function openWindow(): void {
     icon: isMac ? undefined : join(root, 'icons', 'icon.png'),
     titleBarStyle: 'hidden',
     ...(isMac ? { trafficLightPosition: { x: 16, y: 14 } } : { titleBarOverlay: { color: t.bar, symbolColor: t.text, height: BAR } }),
-    webPreferences: { preload: join(root, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true /* PDF 보기 */, devTools: !app.isPackaged },
+    webPreferences: { preload: join(root, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false /* 켜면 사전을 Google에서 내려받는다 */, plugins: true /* PDF 보기 */, devTools: !app.isPackaged },
   })
   win.once('ready-to-show', () => win?.show())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -282,7 +283,7 @@ function trayMenu(): void {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: t('NAS Drive 열기'), click: openWindow },
     ...(key ? [{ label: t('{0} 버전으로 업데이트', next), click: () => { openWindow(); void runUpdate() } }] : []),
-    { label: t('설정…'), click: openSettings }, { type: 'separator' }, { label: t('종료'), click: () => app.quit() },
+    { label: t('설정…'), click: () => openPage('settings') }, { label: t('도움말'), click: () => openPage('help') }, { type: 'separator' }, { label: t('종료'), click: () => app.quit() },
   ]))
 }
 
@@ -290,9 +291,10 @@ function setMenu(): void {
   if (!isMac) return Menu.setApplicationMenu(null)
   // 맥은 메뉴가 있어야 입력칸에서 ⌘C, ⌘V가 된다
   const template: MenuItemConstructorOptions[] = [
-    { label: 'NAS Drive', submenu: [{ role: 'about', label: t('NAS Drive에 관하여') }, { type: 'separator' }, { id: 'settings', label: t('설정…'), accelerator: 'Cmd+,', click: openSettings }, { type: 'separator' }, { role: 'hide', label: t('가리기') }, { role: 'quit', label: t('종료') }] },
+    { label: 'NAS Drive', submenu: [{ role: 'about', label: t('NAS Drive에 관하여') }, { type: 'separator' }, { id: 'settings', label: t('설정…'), accelerator: 'Cmd+,', click: () => openPage('settings') }, { type: 'separator' }, { role: 'hide', label: t('가리기') }, { role: 'quit', label: t('종료') }] },
     { label: t('편집'), submenu: [{ role: 'undo', label: t('실행 취소') }, { role: 'redo', label: t('다시 실행') }, { type: 'separator' }, { role: 'cut', label: t('잘라내기') }, { role: 'copy', label: t('복사') }, { role: 'paste', label: t('붙여넣기') }, { role: 'selectAll', label: t('모두 선택') }] },
     { label: t('윈도우'), submenu: [{ role: 'minimize', label: t('최소화') }, { role: 'zoom', label: t('확대/축소') }, { role: 'close', label: t('닫기') }] },
+    { role: 'help', label: t('도움말'), submenu: [{ label: t('NAS Drive 도움말'), accelerator: 'F1', click: () => openPage('help') }] },
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -366,11 +368,19 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const protocol = oneOf(i.protocol, 'http', 'https', 'quickconnect')
     const { host, port } = parseAddress(protocol, text(i.host), i.port)
     if (!text(i.account).trim()) throw new Error('계정을 입력하세요')
+    const old = connections.views().find((c) => c.id === i.id)
     const r = await connections.connect({
       ...(i.id ? { id: text(i.id) } : {}), name: text(i.name), protocol, host, port, ...(protocol === 'https' && portIn(i.host) === undefined ? { ports: [443, 5001] } : {}), account: i.account.trim(), password: i.password ? text(i.password) : undefined,
       otp: i.otp ? text(i.otp).replace(/\s/g, '') : undefined, save: i.save === true, useOtp: i.useOtp === true, color: NAS_COLORS[Number(i.color)] ? Number(i.color) : undefined, remember: i.remember === true, approve: i.approve ? text(i.approve) : undefined,
     })
-    return r.ok ? r : { ...r, message: tr(r.message) }
+    if (!r.ok) return { ...r, message: tr(r.message) }
+    // 다른 NAS나 계정으로 바꿨으면 전에 모은 파일 이름을 보여 주지 않는다
+    const now = connections.views().find((c) => c.id === r.id)
+    if (old && now && (old.host !== now.host || old.port !== now.port || old.account !== now.account)) {
+      await search.forget(r.id)
+      if (store.data.settings.autoIndex) void search.auto(r.id).catch(() => {})
+    }
+    return r
   },
   reconnect: (id) => connections.reconnect(text(id)),
   async removeConnection(id) {
@@ -378,6 +388,7 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     await connections.remove(id)
     const s = store.data.settings
     s.favorites = s.favorites.filter((f) => f.conn !== id)
+    s.lastTabs = s.lastTabs.filter((f) => f.conn !== id)
     changed()
     await store.save()
     await search.forget(id)
@@ -486,6 +497,8 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
       await mkdir(folder, { recursive: true, mode: 0o700 })
       await downloadJob(() => connections.provider(id), [item], folder, 'overwrite')(c)
       const file = join(folder, localName(item.name))
+      // 인터넷에서 받은 파일로 표시한다. Office가 매크로를 막고 제한된 보기로 연다
+      if (process.platform === 'win32') await writeFile(`${file}:Zone.Identifier`, '[ZoneTransfer]\r\nZoneId=3\r\n').catch(() => {})
       await chmod(file, 0o444) // 고쳐도 NAS에 저장되지 않으므로 읽기 전용으로 연다
       if (await shell.openPath(file)) throw new Error('이 파일을 열 수 있는 앱이 없습니다')
     })

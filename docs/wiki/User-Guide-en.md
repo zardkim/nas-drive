@@ -4,6 +4,8 @@
 
 ## Add a NAS
 
+![The Add NAS window](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/connect-en.png)
+
 Click **Add NAS** at the bottom left and choose how to connect.
 
 | Connect using | Example | When to use it |
@@ -17,6 +19,72 @@ You can also paste the DSM address you use in your browser.
 If the certificate isn't publicly trusted, the app asks you to check it. Approve it only if it is your NAS. The app asks again if the certificate changes.
 
 **OTP:** If the account uses 2-factor authentication, turn on **Use OTP** and enter the 6-digit code. With **Don't ask again on this device** on, you won't be asked next time.
+
+## Window and toolbars
+
+Press F1 in the app to see the same help.
+
+![The whole window with numbers](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/screen-en.png)
+
+1. **Tabs:** Each NAS and folder opens in its own tab. The background is the color you chose for that NAS.
+2. **Address bar:** Navigation, refresh, favorites, current location and search.
+3. **NAS list:** Browse the folders of each NAS and of this computer. Right-click a name to reconnect or edit the connection.
+4. **Toolbar:** File actions such as new folder, upload and download, plus the view modes.
+5. **Files:** Click a heading to change the sort order. Drop files from your computer here to upload them.
+6. **Info pane:** Shows a preview and details of the selected file. Drag its left edge to change the width.
+7. **Status bar:** Shows the number of items and transfers in progress.
+8. **Transfers button:** Opens the progress of uploads and downloads.
+
+### Address bar
+
+![The left part of the address bar with numbers](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/address-en.png)
+
+| No. | Button | What it does | Shortcut |
+|---|---|---|---|
+| 1 | **Back** | Goes to the folder you were in before. | Alt+← / ⌘[ |
+| 2 | **Forward** | Goes to the folder you were in before going back. | Alt+→ / ⌘] |
+| 3 | **Up** | Goes to the folder one level up. | Alt+↑ / ⌘↑ |
+| 4 | **Refresh** | Reads the folder again. The icon turns into a check mark when done. | F5 |
+| 5 | **Favorites list** | Opens your saved folders. Right-click one to reorder or remove it. |  |
+| 6 | **Current location** | The path of the folder. Click a name in the middle to go to that folder. |  |
+| 7 | **Favorites** | Adds or removes the current folder as a favorite. |  |
+| 8 | **Copy path** | Copies the path of the folder. |  |
+
+![The right part of the address bar with numbers](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/address2-en.png)
+
+| No. | Button | What it does | Shortcut |
+|---|---|---|---|
+| 1 | **Search** | Finds items by the letters in their names. |  |
+| 2 | **Search scope** | Choose this folder, this NAS or all NAS. |  |
+| 3 | **Help** | Opens the help page in the app. | F1 |
+| 4 | **Settings** | Changes the look, file actions, index, NAS and updates. |  |
+
+### Toolbar
+
+![The toolbar with numbers](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/commands-en.png)
+
+| No. | Button | What it does | Shortcut |
+|---|---|---|---|
+| 1 | **New folder** | Creates one inside the current folder. |  |
+| 2 | **Upload** | Choose files on your computer to upload. For a folder, right-click an empty area and choose Upload folder. |  |
+| 3 | **Download** | Saves the selected files and folders to your computer. |  |
+| 4 | **Copy** | Copies the selected items. Cut is in the right-click menu. | Ctrl+C / ⌘C |
+| 5 | **Paste** | Puts copied or cut items into this folder. | Ctrl+V / ⌘V |
+| 6 | **Rename** | Renames the one selected item. | F2 |
+| 7 | **Delete** | Deletes the selected items. If the NAS recycle bin is off, this can't be undone. | Delete / ⌘⌫ |
+| 8 | **Show hidden items** | Shows or hides names starting with a dot (.) and the internal folders of the NAS. |  |
+| 9 | **Show file extensions** | Shows or hides endings such as .jpg in names. |  |
+| 10 | **미리보기 패널 표시** | Turns the info pane on the right on or off. |  |
+| 11 | **Details** | Shows names, dates, types and sizes as a list. |  |
+| 12 | **Tiles** | Shows large icons. |  |
+
+### Tab bar
+
+| Button | What it does | Shortcut |
+|---|---|---|
+| **New tab** | Opens the current folder in one more tab. | Ctrl+T / ⌘T |
+| **Close tab** | Shown when there are two or more tabs. | Ctrl+W / ⌘W |
+| **Scroll tabs** | Shown on both sides when there are too many tabs to fit. |  |
 
 ## Work with files
 
@@ -33,11 +101,17 @@ Use the eye and document buttons above the file list to show or hide hidden item
 
 Open **Transfers** at the bottom right to see progress, cancel or try again.
 
+![The open transfer list](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/transfers-en.png)
+
 ## Favorites
+
+![The open favorites list](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/favorites-en.png)
 
 Right-click a folder and choose **Add to favorites**, or open it and click the star in the address bar. Click the star button next to Refresh to open the list. Right-click a favorite there to reorder or remove it.
 
 ## Search
+
+![Results from all NAS](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/search-en.png)
 
 Choose the scope next to the search box.
 
@@ -47,6 +121,8 @@ Choose the scope next to the search box.
 When a NAS first connects, the app builds an index of file names. A spinning icon in the search box shows that this is in progress. The index is stored only on this computer, and file contents are not searched.
 
 ## Open files
+
+![A photo opened in the viewer](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/viewer-en.png)
 
 Double-click a video, song, photo, PDF or text file to open it in the app. Word, Excel and similar documents open as read-only copies in your default app. Changes aren't saved to the NAS, so save your copy and upload it again.
 
@@ -78,6 +154,7 @@ Older Office documents (doc, xls, ppt) and password-protected documents have no 
 | New tab, close tab | Ctrl+T, Ctrl+W | ⌘T, ⌘W |
 | Refresh | F5, Ctrl+R | F5, ⌘R |
 | Settings | | ⌘, |
+| Help | F1 | F1 |
 
 ## Troubleshooting
 

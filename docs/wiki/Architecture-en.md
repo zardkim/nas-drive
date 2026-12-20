@@ -41,10 +41,30 @@ Different NAS setups and proxies block different kinds of request. The app tries
 
 Video is played as it is when possible. Otherwise FFmpeg converts only the sound, or converts to H.264, while streaming. Conversion happens on this computer.
 
+## Stored data
+
+Everything is in the app's user data folder. There is no server or account.
+
+| File | Contents | Protection |
+|---|---|---|
+| `config.json`, `config.json.bak` | Settings, NAS list, favorites | Only passwords and device tokens are encrypted. Both files have the same contents, and one restores the other if it is damaged |
+| `index/<NAS>.db` | Search index (SQLite): paths, sizes, dates | Not encrypted. File contents aren't stored. Deleted when you remove the NAS or switch it to another account |
+
+The index can always be rebuilt, so it is discarded and recreated if it is damaged or its format changes.
+
+## Shared interface components
+
+They are in `src/renderer/ui.tsx`, and new screens should use them: `IconButton`, `Segmented`, `Check`, `Dialog`, `Modal`, `PagesDialog` (settings and help), `Row`, `Toggle`, `Empty`, `Notice`, `PopupMenu`, `useMedia`. Use `readHead` in `text.ts` to read the beginning of a text file.
+
+Help is in `src/renderer/Help.tsx`. If you add a toolbar button, describe it there too, or the app test fails. Retake the pictures with `npm run screenshots`.
+
 ## Security
 
 - The interface runs in a sandbox without access to Node. The main process checks that each request came from our own page and validates every value.
 - Passwords and device tokens are encrypted with a key from the operating system's secure storage. They are never sent to the interface.
 - If a certificate isn't publicly trusted, the app connects only when its fingerprint matches the one the user approved.
 - Passwords in exported settings are locked with scrypt and AES-256-GCM.
+- FFmpeg gets a one-time address that opens only the file being played. It reads real video, music and image formats, not playlist formats.
+- The installed app can't be used as a Node runtime or debugger, and won't start if `app.asar` was changed (`electronFuses` in `electron-builder.yml`).
+- On Windows, copies opened in a default app are marked as coming from the internet, so Office blocks their macros.
 - An update is installed only if its size and SHA-256 match the release.

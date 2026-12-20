@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { LOCAL } from '../shared/api.ts'
-import type { ConnectionStatus, ConnectionView, FileItem } from '../shared/api.ts'
+import type { ConnectionStatus, ConnectionView, FileItem, Place } from '../shared/api.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
 import { isHidden, sorted } from './format.ts'
 import { FileIcon, Icon, type IconName } from './icons.tsx'
@@ -10,7 +10,6 @@ export const STATUS = { connecting: '연결 중', connected: '연결됨', offlin
 const STATUS_ICON: Record<ConnectionStatus, IconName> = { connecting: 'update', connected: 'online', offline: 'offline', login: 'lock' }
 const STATUS_TIP = { connecting: '연결하는 중입니다', connected: '온라인: NAS에 연결돼 있습니다', offline: '오프라인: NAS에 연결할 수 없습니다. 우클릭해 다시 연결하세요', login: '비밀번호나 OTP를 넣어야 합니다. 이름을 누르세요' }
 export const Status = ({ status: s }: { status: ConnectionStatus }) => <small className={`status ${s}`} data-tip={t(STATUS_TIP[s])}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
-type Place = { conn: string; path: string }
 type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
 
 export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']

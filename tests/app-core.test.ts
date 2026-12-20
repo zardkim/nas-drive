@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
@@ -240,4 +240,25 @@ test('깨진 설정 파일은 지우지 않고 옆에 남긴다', async (t) => {
   await writeFile(join(d, 'config.json'), '{깨짐')
   await manager(t, join(d, 'config.json'))
   assert.ok((await readdir(d)).some((n) => n.includes('broken')))
+})
+
+test('설정 파일이 깨지면 사본에서 되살리고, 지운 NAS는 사본에도 남지 않는다', async (t) => {
+  const d = await dir(t)
+  const file = join(d, 'config.json')
+  const a = new Store(file)
+  a.data.settings.compact = true
+  a.data.connections = [{ id: 'a', name: '집', host: 'h', port: 1, account: 'x', save: true, remember: false, secret: '지울비밀' }, { id: 'b', name: '회사', host: 'h', port: 1, account: 'x', save: true, remember: false }]
+  await a.save()
+  a.data.connections.shift()
+  await a.save()
+  for (const n of await readdir(d)) assert.ok(!(await readFile(join(d, n), 'utf8')).includes('지울비밀'), n)
+  await writeFile(file, '') // 전원이 나가 빈 파일이 된 경우
+  const b = new Store(file)
+  await b.load()
+  assert.deepEqual([b.data.settings.compact, b.data.connections.map((c) => c.id)], [true, ['b']])
+  // 종류가 다른 값과 이상한 항목은 버린다
+  await writeFile(file, JSON.stringify({ settings: { favorites: null, compact: 'yes', view: 'tile', 없는것: 1 }, connections: [null, { id: '../x', host: 'h', account: 'x' }] }))
+  const c = new Store(file)
+  await c.load()
+  assert.deepEqual([c.data.settings.favorites, c.data.settings.compact, c.data.settings.view, '없는것' in c.data.settings, c.data.connections], [[], false, 'tile', false, []])
 })

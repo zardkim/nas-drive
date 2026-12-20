@@ -1,25 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/api.ts'
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
-import { Icon } from './icons.tsx'
 import { OtpInput } from './OtpInput.tsx'
+import { Check, Modal } from './ui.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 import { t } from '../shared/i18n.ts'
-
-export function Modal({ title, onClose, children, warn, width = 460 }: { title: string; /** 되돌릴 수 없는 일을 묻는다 */ warn?: boolean; onClose: () => void; children: ReactNode; width?: number }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const d = ref.current!
-    d.showModal()
-    return () => d.close()
-  }, [])
-  return (
-    <dialog ref={ref} aria-label={title} style={{ width }} onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); onClose() }}>
-      <h2 className={warn ? 'warn' : undefined}>{warn && <Icon name="warn" size={22} />}{title}</h2>
-      {children}
-    </dialog>
-  )
-}
 
 export function ConfirmDialog({ title, text, action, danger, onYes, onClose }: { title: string; text: string; action: string; danger?: boolean; onYes: () => void; onClose: () => void }) {
   return (
@@ -171,12 +156,12 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
           {field(t('계정'), 'account', 3, t('DSM 계정'), { required: true })}
           {field(t('비밀번호'), 'password', 3, edit?.save ? t('바꿀 때만 입력') : '', { type: 'password', autoFocus: !!edit })}
         </div>
-        <label className="check"><input type="checkbox" checked={f.save} onChange={(e) => set({ save: e.target.checked })} />{t('로그인 정보 저장')}</label>
-        <label className="check"><input type="checkbox" checked={f.useOtp} onChange={(e) => set({ useOtp: e.target.checked, otp: '' })} />{t('OTP 사용')}</label>
+        <Check on={f.save} onChange={(save) => set({ save })}>{t('로그인 정보 저장')}</Check>
+        <Check on={f.useOtp} onChange={(useOtp) => set({ useOtp, otp: '' })}>{t('OTP 사용')}</Check>
         {f.useOtp && (
           <div className="otp">
             <OtpInput value={f.otp} onChange={(otp) => set({ otp })} required={!(edit?.useOtp && edit.remember)} hint={edit?.useOtp && edit.remember && edit.status !== 'login' ? t('다시 인증할 때만 입력하세요') : t('인증 앱에 나온 6자리 숫자를 입력하세요')} />
-            <label className="check"><input type="checkbox" checked={f.save && f.remember} disabled={!f.save} onChange={(e) => set({ remember: e.target.checked })} />{t('이 기기에서 다시 묻지 않기')}</label>
+            <Check on={f.save && f.remember} disabled={!f.save} onChange={(remember) => set({ remember })}>{t('이 기기에서 다시 묻지 않기')}</Check>
             <p className="sub hint">{!f.save ? t('로그인 정보를 저장해야 고를 수 있습니다.') : f.remember ? t('다음부터 OTP 없이 연결합니다.') : t('앱을 켤 때마다 OTP를 묻습니다.')}</p>
           </div>
         )}

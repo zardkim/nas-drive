@@ -1,5 +1,5 @@
 // NAS마다 파일 이름을 모아 둔 색인. 검색할 때 NAS에 묻지 않아 바로 나온다.
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import type { FileItem, NasProvider } from '../nas/types.ts'
@@ -13,6 +13,10 @@ const AT_ONCE = 2
 export const LIMIT = 500
 /** 휴지통과 NAS가 내부용으로 쓰는 폴더 */
 const SKIP = new Set(['#recycle', '#snapshot', '@eaDir', '@tmp'])
+/** 저장 방식이 바뀌면 올린다. 색인은 다시 만들 수 있으므로 옮기지 않고 버린다 */
+const FORMAT = 1
+/** SQLITE_CORRUPT, SQLITE_NOTADB */
+const damaged = (e: unknown) => [11, 26].includes(Number((e as { errcode?: number }).errcode) & 0xff)
 const key = (s: string) => s.normalize('NFC').toLowerCase()
 
 class Index {
@@ -27,6 +31,9 @@ class Index {
       CREATE TABLE IF NOT EXISTS items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT)`)
+    const format = Number(this.#db.prepare('PRAGMA user_version').get()!.user_version)
+    if (format > FORMAT) { this.#db.close(); throw new Error() }
+    this.#db.exec(`PRAGMA user_version=${FORMAT}`)
     this.#insert = this.#db.prepare('INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?,?,?)')
     this.#children = this.#db.prepare('SELECT path FROM items WHERE dir=? AND isdir=1')
     this.#clear = this.#db.prepare('DELETE FROM items WHERE dir=?')
@@ -95,7 +102,7 @@ export class Search {
     let p = this.#entries.get(id)
     if (!p) {
       p = (async () => {
-        await mkdir(this.#folder, { recursive: true })
+        await mkdir(this.#folder, { recursive: true, mode: 0o700 })
         const load = () => { const x = new Index(this.#files(id)[0]!); return { index: x, at: x.get('at'), count: x.count } }
         let l: ReturnType<typeof load>
         try {
@@ -114,6 +121,11 @@ export class Search {
       p.catch(() => this.#entries.delete(id))
     }
     return p
+  }
+
+  /** 목록에 없는 NAS의 색인을 지운다. 지우는 중에 앱이 꺼졌으면 남아 있을 수 있다 */
+  async tidy(ids: string[]): Promise<void> {
+    for (const f of await readdir(this.#folder).catch(() => [])) if (/\.db(-wal|-shm)?$/.test(f) && !ids.includes(f.replace(/\.db.*$/, ''))) await rm(join(this.#folder, f), { force: true })
   }
 
   /** 하루가 지났거나 만든 적이 없으면 다시 읽는다 */
@@ -171,7 +183,8 @@ export class Search {
       e.index.set('at', at)
       this.#set(id, e, { state: 'ready', at, count: e.index.count, folders })
     } catch (err) {
-      if (this.#entries.has(id)) this.#set(id, e, { state: e.view.at ? 'ready' : 'none', count: e.index.count, error: (err as Error).name === 'AbortError' ? '멈췄습니다' : message(err) })
+      if (damaged(err)) await this.forget(id)
+      else if (this.#entries.has(id)) this.#set(id, e, { state: e.view.at ? 'ready' : 'none', count: e.index.count, error: (err as Error).name === 'AbortError' ? '멈췄습니다' : message(err) })
     } finally {
       e.stop = undefined
     }
@@ -190,7 +203,14 @@ export class Search {
     const words = key(q).split(/\s+/).filter(Boolean).slice(0, 8)
     if (!words.length) return { items: [], more: false }
     const all: Found[] = []
-    for (const id of ids) for (const i of (await this.open(id)).index.find(words, hidden)) all.push({ ...i, conn: id })
+    for (const id of ids) {
+      try {
+        for (const i of (await this.open(id)).index.find(words, hidden)) all.push({ ...i, conn: id })
+      } catch (e) {
+        if (!damaged(e)) throw e
+        await this.forget(id) // 깨진 색인은 버린다. 화면에 '색인 만들기'가 나온다
+      }
+    }
     const rank = (i: Found) => { const n = key(i.name); return (n === words[0] ? 0 : n.startsWith(words[0]!) ? 1 : 2) * 2 + Number(!i.isDir) }
     const by = new Intl.Collator('ko', { numeric: true })
     const ranked = all.map((i) => [rank(i), i] as const).sort((a, b) => a[0] - b[0] || by.compare(a[1].name, b[1].name) || by.compare(a[1].path, b[1].path))

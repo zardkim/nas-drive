@@ -6,6 +6,11 @@ export type { FileItem }
 /** 내 컴퓨터. NAS의 id와 같은 자리에 쓴다 */
 export const LOCAL = 'local'
 
+/** 메뉴 막대와 트레이에서 여는 화면 */
+export type Command = 'settings' | 'help'
+/** 탭과 즐겨찾기가 가리키는 폴더 */
+export type Place = { conn: string; path: string }
+
 export type Settings = {
   language: 'auto' | Lang
   skin: 'auto' | 'win' | 'mac'
@@ -34,8 +39,8 @@ export type Settings = {
   /** 검색할 범위. folder는 보고 있는 폴더만 */
   searchIn: 'folder' | 'nas' | 'all'
   autoIndex: boolean
-  lastTabs: { conn: string; path: string }[]
-  favorites: { conn: string; path: string }[]
+  lastTabs: Place[]
+  favorites: Place[]
 }
 export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {
@@ -151,6 +156,6 @@ export type Bridge = Api & {
   platform: string
   stageFiles(files: File[]): Promise<Staged>
   /** 메뉴 막대와 트레이에서 고른 것 */
-  onCommand(listener: (name: 'settings') => void): () => void
+  onCommand(listener: (name: Command) => void): () => void
   onState(listener: (s: State) => void): () => void
 }

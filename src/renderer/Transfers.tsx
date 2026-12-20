@@ -2,9 +2,10 @@ import { useState } from 'react'
 import type { ConnectionView, JobView } from '../shared/api.ts'
 import { size } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { IconButton, Segmented } from './ui.tsx'
 import { t } from '../shared/i18n.ts'
 
-const KIND: Record<JobView['kind'], [string, IconName]> = { upload: ['업로드', 'upload'], download: ['다운로드', 'download'], copy: ['복사', 'copy'], move: ['이동', 'forward'], delete: ['삭제', 'remove'] }
+export const KIND: Record<JobView['kind'], [string, IconName]> = { upload: ['업로드', 'upload'], download: ['다운로드', 'download'], copy: ['복사', 'copy'], move: ['이동', 'forward'], delete: ['삭제', 'remove'] }
 const FILTERS = { all: '전체', active: '진행 중', done: '완료', failed: '실패' }
 type Filter = keyof typeof FILTERS
 const group = (j: JobView): Filter => (j.status === 'running' || j.status === 'queued' ? 'active' : j.status === 'done' ? 'done' : 'failed')
@@ -25,16 +26,16 @@ export function Transfers({ jobs, connections, attempt, onClose }: { jobs: JobVi
   const count = (f: Filter) => (f === 'all' ? jobs.length : jobs.filter((j) => group(j) === f).length)
   const shown = jobs.filter((j) => filter === 'all' || group(j) === filter).reverse()
   const act = (label: string, icon: IconName, j: JobView, run: (id: number) => Promise<void>) => (
-    <button key={label} type="button" className="plain square" aria-label={`${j.title} ${label}`} data-tip={label} onClick={() => attempt(() => run(j.id))}><Icon name={icon} size={16} /></button>
+    <IconButton key={label} icon={icon} size={16} label={`${j.title} ${label}`} tip={label} onClick={() => attempt(() => run(j.id))} />
   )
   return (
     <section className="transfers" aria-label={t('전송 목록')}>
       <header>
         <h2>{t('전송 목록')}</h2>
-        <button type="button" className="plain square" aria-label={t('전송 목록 닫기')} data-tip={t('닫기')} onClick={onClose}><Icon name="close" size={16} /></button>
+        <IconButton icon="close" size={16} label={t('전송 목록 닫기')} tip={t('닫기')} onClick={onClose} />
       </header>
       <div className="bar">
-        <div className="seg" role="group" aria-label={t('보일 항목')}>{(Object.keys(FILTERS) as Filter[]).map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{t(FILTERS[f])}{count(f) ? ` ${count(f)}` : ''}</button>)}</div>
+        <Segmented label={t('보일 항목')} value={filter} onChange={setFilter} options={(Object.keys(FILTERS) as Filter[]).map((f) => ({ value: f, label: `${t(FILTERS[f])}${count(f) ? ` ${count(f)}` : ''}` }))} />
       </div>
       <ul>
         {!shown.length && <li className="none">{jobs.length ? t('해당하는 항목이 없습니다') : t('전송한 항목이 없습니다')}</li>}

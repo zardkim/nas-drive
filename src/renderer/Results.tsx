@@ -3,6 +3,7 @@ import type { ConnectionView, Found, Settings } from '../shared/api.ts'
 import { date, parentOf, shownName, size } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
 import { nasColor } from './Sidebar.tsx'
+import { count, Empty } from './ui.tsx'
 import { t } from '../shared/i18n.ts'
 
 type Props = {
@@ -24,10 +25,10 @@ export function Results({ query, scope, single, settings, dark, onFound, onOpen,
   const id = (i: Found) => `${i.conn}${i.path}`
   return (
     <>
-      {scope.map((c) => c.index.state === 'building' ? <p key={c.id} className="tip" role="status">{t('{0}의 색인을 만드는 중입니다 ({1}개). 지금까지 모은 것에서 찾습니다', c.name, c.index.count.toLocaleString('ko-KR'))}</p>
+      {scope.map((c) => c.index.state === 'building' ? <p key={c.id} className="tip" role="status">{t('{0}의 색인을 만드는 중입니다 ({1}개). 지금까지 모은 것에서 찾습니다', c.name, count(c.index.count))}</p>
         : c.index.state === 'none' ? <p key={c.id} className="tip">{t('{0}은(는) 아직 색인이 없습니다{1}', c.name, c.index.error ? `: ${c.index.error}` : '')}<button type="button" disabled={c.status !== 'connected'} onClick={() => onBuild(c.id)}>{t('색인 만들기')}</button></p> : null)}
       {found?.more && <p className="tip">{t('결과가 많아 {0}개만 보여 줍니다. 단어를 더 입력해 좁혀 보세요', items.length)}</p>}
-      {found && !items.length ? <div className="empty"><p>{found.error ?? t('\'{0}\'이(가) 들어간 이름이 없습니다', query.trim())}</p></div> : (
+      {found && !items.length ? <Empty text={found.error ?? t('\'{0}\'이(가) 들어간 이름이 없습니다', query.trim())} /> : (
         <div className="scroll results" role="grid" aria-label={t('검색 결과')}>
           {items.map((i) => {
             const c = scope.find((x) => x.id === i.conn)

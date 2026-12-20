@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { FileItem, MediaPlan } from '../shared/api.ts'
-import { FileIcon, Icon } from './icons.tsx'
+import { FileIcon } from './icons.tsx'
+import { IconButton } from './ui.tsx'
 import { t } from '../shared/i18n.ts'
 
 /** 이 컴퓨터가 HEVC를 풀 수 있으면 화질을 건드리지 않고 그대로 보낸다 */
@@ -70,15 +71,15 @@ function Stream({ plan, name, url, sound, onError }: { plan: MediaPlan; name: st
         {waiting && <p className="wait" role="status">{base ? t('이동하는 중입니다') : t('재생을 준비하는 중입니다')}</p>}
       </div>
       <div className="controls">
-        <button type="button" className="plain square" aria-label={playing ? t('일시 정지') : t('재생')} data-tip={playing ? t('일시 정지') : t('재생')} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
+        <IconButton icon={playing ? 'pause' : 'play'} label={playing ? t('일시 정지') : t('재생')} onClick={toggle} />
         <span className="time">{clock(at)}{plan.duration ? ` / ${clock(plan.duration)}` : ''}</span>
         {plan.duration > 0 ? (
           <input type="range" aria-label={t('재생 위치')} aria-valuetext={clock(at)} min={0} max={Math.floor(plan.duration)} value={Math.floor(at)} onKeyDown={(e) => { if (/^Arrow/.test(e.key)) e.preventDefault() }}
             onChange={(e) => setDrag(Number(e.target.value))} onKeyUp={() => { if (drag !== undefined) seek(drag) }} onPointerUp={(e) => seek(Number(e.currentTarget.value))} />
         ) : <span className="gap" />}
-        <button type="button" className="plain square" aria-label={muted ? t('소리 켜기') : t('소리 끄기')} data-tip={muted ? t('소리 켜기') : t('소리 끄기')} onClick={() => setMuted(!muted)}><Icon name={muted ? 'mute' : 'volume'} /></button>
+        <IconButton icon={muted ? 'mute' : 'volume'} label={muted ? t('소리 켜기') : t('소리 끄기')} onClick={() => setMuted(!muted)} />
         <input type="range" className="vol" aria-label={t('음량')} min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false) }} />
-        {!sound && <button type="button" className="plain square" aria-label={t('전체 화면')} data-tip={t('전체 화면')} onClick={full}><Icon name="full" /></button>}
+        {!sound && <IconButton icon="full" label={t('전체 화면')} onClick={full} />}
       </div>
     </div>
   )

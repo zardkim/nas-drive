@@ -1,0 +1,152 @@
+import { useState, type ReactNode } from 'react'
+import { getLang, t } from '../shared/i18n.ts'
+import { Icon, type IconName } from './icons.tsx'
+import { PagesDialog } from './ui.tsx'
+
+const mac = window.nas.platform === 'darwin'
+// 화면은 scripts와 같은 자료로 다시 찍는다 (npm run screenshots). README와 위키도 같은 그림을 쓴다
+const IMAGES = import.meta.glob<string>('../../docs/images/*.png', { eager: true, query: '?url', import: 'default' })
+
+const PAGES = { start: '시작하기', screen: '화면 구성', tools: '도구 모음', files: '파일 작업', find: '즐겨찾기와 찾기', view: '보기와 미리보기', jobs: '전송 목록', settings: '설정', keys: '단축키', trouble: '문제 해결' }
+const PAGE_ICON: Record<keyof typeof PAGES, IconName> = { start: 'plus', screen: 'panel', tools: 'tiles', files: 'files', find: 'search', view: 'eye', jobs: 'download', settings: 'settings', keys: 'click', trouble: 'pulse' }
+type Page = keyof typeof PAGES
+
+function Shot({ name, alt }: { name: string; alt: string }) {
+  const src = IMAGES[`../../docs/images/${name}-${getLang()}.png`]
+  return src ? <figure className={name}><img src={src} alt={alt} /></figure> : null
+}
+/** 그림의 번호 순서대로 설명한다. 그림에 없는 것은 번호를 빼고 적는다 */
+type Tool = [icon: IconName, name: string, text: string, keys?: string]
+const Tools = ({ list, numbered = true }: { list: Tool[]; numbered?: boolean }) => (
+  <table className="tools"><tbody>{list.map(([icon, name, text, keys], i) => (
+    <tr key={name}>{numbered && <td className="no"><b>{i + 1}</b></td>}<td className="pic"><Icon name={icon} size={19} /></td><th scope="row">{name}</th><td>{text}{keys && <> <kbd>{keys}</kbd></>}</td></tr>
+  ))}</tbody></table>
+)
+const Parts = ({ list }: { list: [string, string][] }) => <ol className="parts">{list.map(([name, text]) => <li key={name}><b>{name}</b><span>{text}</span></li>)}</ol>
+const List = ({ of }: { of: string[] }) => <ul>{of.map((x) => <li key={x}>{x}</li>)}</ul>
+const K = (win: string, m: string) => (mac ? m : win)
+
+export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () => void }) {
+  const [page, setPage] = useState<Page>('start')
+  const content: Record<Page, () => ReactNode> = {
+    start: () => <>
+      <p>{t('여러 대의 Synology NAS와 내 컴퓨터를 한 창에서 탐색기나 Finder처럼 씁니다. DSM 7 이상이 필요합니다.')}</p>
+      <h3>{t('NAS 추가하기')}</h3>
+      <Shot name="connect" alt={t('NAS 추가 창')} />
+      <Parts list={[
+        [t('NAS 추가를 누릅니다'), t('왼쪽 목록의 맨 아래에 있습니다.')],
+        [t('연결 방식을 고릅니다'), t('https가 기본입니다. 포트를 열지 않았으면 QuickConnect를, 집이나 사무실 안에서만 쓰면 http를 고를 수 있습니다.')],
+        [t('주소와 계정을 넣습니다'), t('브라우저에서 쓰던 DSM 주소를 그대로 붙여 넣어도 됩니다. 2단계 인증을 쓰면 OTP 사용을 켜세요.')],
+        [t('연결을 누릅니다'), t('공인 인증서가 아니면 인증서를 확인하는 창이 나옵니다. 내 NAS가 맞을 때만 승인하세요.')],
+      ]} />
+      <p className="sub">{t('비밀번호는 이 컴퓨터에 암호화해 저장하며, 등록한 NAS로만 보냅니다.')}</p>
+    </>,
+    screen: () => <>
+      <Shot name="screen" alt={t('번호를 붙인 전체 화면')} />
+      <Parts list={[
+        [t('탭'), t('NAS와 폴더마다 따로 열립니다. 배경색은 그 NAS에 정한 색입니다.')],
+        [t('주소 줄'), t('이동, 새로 고침, 즐겨찾기, 현재 위치, 검색이 있습니다.')],
+        [t('NAS 목록'), t('NAS와 내 컴퓨터의 폴더를 펼쳐 봅니다. 이름을 우클릭하면 다시 연결하거나 연결 정보를 고칠 수 있습니다.')],
+        [t('작업 도구'), t('새 폴더, 업로드, 다운로드 같은 파일 작업과 보기 방식이 있습니다.')],
+        [t('파일 목록'), t('제목을 누르면 정렬이 바뀝니다. 컴퓨터의 파일을 여기로 끌어 놓으면 업로드합니다.')],
+        [t('정보 창'), t('고른 파일의 미리보기와 정보를 보여 줍니다. 왼쪽 가장자리를 끌면 너비가 바뀝니다.')],
+        [t('상태 줄'), t('항목 수와 진행 중인 전송이 보입니다.')],
+        [t('전송 목록 단추'), t('업로드와 다운로드의 진행 상황을 엽니다.')],
+      ]} />
+      <h3>{t('NAS의 연결 상태')}</h3>
+      <Tools numbered={false} list={[['online', t('연결됨'), t('바로 쓸 수 있습니다.')], ['offline', t('연결 끊김'), t('NAS가 꺼졌거나 네트워크가 끊겼습니다. 이름을 우클릭해 다시 연결하세요.')], ['lock', t('로그인 필요'), t('비밀번호나 OTP를 넣어야 합니다. 이름을 누르세요.')], ['update', t('연결 중'), t('NAS의 응답을 기다리고 있습니다.')]]} />
+    </>,
+    tools: () => <>
+      <p className="sub">{t('단추에 마우스를 잠시 올리면 같은 설명이 풍선으로 나옵니다. 흐린 단추는 지금 쓸 수 없는 것이며, 풍선에 이유가 나옵니다.')}</p>
+      <h3>{t('주소 줄')}</h3>
+      <Shot name="address" alt={t('번호를 붙인 주소 줄의 왼쪽')} />
+      <Tools list={[
+        ['back', t('뒤로'), t('앞서 보던 폴더로 갑니다.'), K('Alt+←', '⌘[')], ['forward', t('앞으로'), t('뒤로 가기 전의 폴더로 갑니다.'), K('Alt+→', '⌘]')], ['up', t('위로'), t('한 단계 위의 폴더로 갑니다.'), K('Alt+↑', '⌘↑')],
+        ['refresh', t('새로 고침'), t('폴더를 다시 읽습니다. 끝나면 확인 표시로 바뀝니다.'), 'F5'],
+        ['starred', t('즐겨찾기 목록'), t('저장한 폴더를 펼쳐 바로 갑니다. 항목을 우클릭하면 순서를 바꾸거나 제거합니다.')],
+        ['folder', t('현재 위치'), t('폴더의 경로입니다. 중간의 이름을 누르면 그 폴더로 갑니다.')],
+        ['star', t('즐겨찾기'), t('보고 있는 폴더를 즐겨찾기에 넣거나 뺍니다.')], ['link', t('경로 복사'), t('폴더의 경로를 복사합니다.')],
+      ]} />
+      <Shot name="address2" alt={t('번호를 붙인 주소 줄의 오른쪽')} />
+      <Tools list={[
+        ['search', t('찾기'), t('이름에 들어간 글자로 찾습니다.')], ['database', t('찾을 범위'), t('이 폴더, 이 NAS, 모든 NAS 중에서 고릅니다.')],
+        ['help', t('도움말'), t('이 페이지를 엽니다.'), 'F1'], ['settings', t('설정'), t('모양, 파일 작업, 색인, NAS, 업데이트를 바꿉니다.'), mac ? '⌘,' : undefined],
+      ]} />
+      <p className="sub">{t('필요할 때만 나오는 것: 색인을 만드는 동안 검색 칸에 도는 아이콘, 새 버전이 나왔을 때의 업데이트 단추.')}</p>
+      <h3>{t('작업 도구')}</h3>
+      <Shot name="commands" alt={t('번호를 붙인 작업 도구')} />
+      <Tools list={[
+        ['newFolder', t('새 폴더'), t('보고 있는 폴더 안에 만듭니다.')], ['upload', t('업로드'), t('컴퓨터의 파일을 골라 올립니다. 폴더는 빈 곳을 우클릭해 폴더 업로드를 고르세요.')], ['download', t('다운로드'), t('고른 파일과 폴더를 컴퓨터에 받습니다.')],
+        ['copy', t('복사'), t('고른 항목을 복사합니다. 잘라내기는 우클릭 메뉴에 있습니다.'), K('Ctrl+C', '⌘C')], ['paste', t('붙여넣기'), t('복사하거나 잘라낸 항목을 이 폴더에 넣습니다.'), K('Ctrl+V', '⌘V')],
+        ['rename', t('이름 변경'), t('고른 항목 하나의 이름을 바꿉니다.'), 'F2'], ['remove', t('삭제'), t('고른 항목을 지웁니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.'), K('Delete', '⌘⌫')],
+        ['eye', t('숨김 항목 표시'), t('점(.)으로 시작하는 이름과 NAS의 내부 폴더를 보이거나 숨깁니다.')], ['ext', t('파일 확장명 표시'), t('이름 끝의 .jpg 같은 확장명을 보이거나 숨깁니다.')], ['panel', t('미리보기 패널 표시'), t('오른쪽 정보 창을 켜고 끕니다.')],
+        ['compact', t('자세히'), t('이름, 날짜, 종류, 크기를 목록으로 봅니다.')], ['tiles', t('타일'), t('큰 아이콘으로 봅니다.')],
+      ]} />
+      <h3>{t('탭 줄')}</h3>
+      <Tools numbered={false} list={[['plus', t('새 탭'), t('보고 있는 폴더를 새 탭으로 하나 더 엽니다.'), K('Ctrl+T', '⌘T')], ['close', t('탭 닫기'), t('탭이 두 개 이상일 때 나옵니다.'), K('Ctrl+W', '⌘W')], ['chevron', t('탭 넘기기'), t('탭이 많아 다 보이지 않을 때 양쪽에 나옵니다.')]]} />
+    </>,
+    files: () => <>
+      <Shot name="menu" alt={t('파일을 우클릭한 메뉴')} />
+      <List of={[
+        t('여러 개를 고르려면 Ctrl(⌘)이나 Shift를 누르고 클릭합니다.'), t('파일이나 빈 곳을 우클릭하면 할 수 있는 작업이 모두 나옵니다.'), t('파일을 창에 끌어 놓아도 업로드됩니다.'),
+        t('NAS와 내 컴퓨터 사이에서도 복사하거나 잘라내 붙여 넣을 수 있습니다.'), t('잘라내기는 전송이 모두 끝난 뒤에 원본을 지웁니다. 건너뛴 파일은 원래 자리에 남습니다.'),
+        t('한 NAS에서 다른 NAS로 바로 복사하는 기능은 아직 없습니다. 내 컴퓨터를 거쳐 옮기세요.'),
+      ]} />
+      <h3>{t('같은 이름이 있을 때')}</h3>
+      <Tools numbered={false} list={[['forward', t('건너뛰기'), t('같은 이름은 그대로 두고 나머지만 옮깁니다.')], ['copy', t('둘 다 유지'), t('새 파일의 이름에 번호를 붙입니다.')], ['warn', t('덮어쓰기'), t('원래 파일을 새 파일로 바꿉니다. 되돌릴 수 없습니다.')]]} />
+    </>,
+    find: () => <>
+      <h3>{t('즐겨찾기')}</h3>
+      <Shot name="favorites" alt={t('펼친 즐겨찾기 목록')} />
+      <List of={[t('주소 줄의 별을 누르거나, 폴더를 우클릭해 추가합니다.'), t('새로 고침 옆의 별 단추를 누르면 목록이 펼쳐집니다.')]} />
+      <h3>{t('찾기')}</h3>
+      <Shot name="search" alt={t('모든 NAS에서 찾은 결과')} />
+      <List of={[
+        t('이 폴더는 보고 있는 폴더의 이름만, 이 NAS와 모든 NAS는 하위 폴더까지 찾습니다.'), t('처음 연결하면 파일 이름을 모아 색인을 만듭니다. 만드는 동안에도 찾을 수 있습니다.'),
+        t('색인은 이 컴퓨터에만 저장합니다. 파일의 내용은 찾지 않습니다.'), t('위치 열기를 누르면 그 파일이 있는 폴더로 갑니다.'),
+      ]} />
+    </>,
+    view: () => <>
+      <Shot name="viewer" alt={t('사진을 크게 본 화면')} />
+      <List of={[t('영상, 음악, 사진, PDF, 텍스트는 두 번 누르면 앱 안에서 열립니다. 화살표로 같은 종류의 다음 파일을 봅니다.'), t('영상은 받으면서 바로 재생합니다. 재생하지 못하는 형식은 바꿔 가며 보여 줍니다.'), t('Word, Excel, 한글 문서는 읽기 전용 사본을 받아 기본 앱으로 엽니다. 고쳤으면 다른 이름으로 저장한 뒤 다시 업로드하세요.')]} />
+      <h3>{t('정보 창의 미리보기')}</h3>
+      <Shot name="main" alt={t('사진을 골라 정보 창에서 본 화면')} />
+      <List of={[t('이미지와 영상은 그림, 음악은 앨범 그림과 태그, 문서는 본문의 앞부분을 보여 줍니다.'), t('doc, xls, ppt 같은 예전 문서와 암호로 잠긴 문서는 미리보기가 없습니다.'), t('창의 너비가 1080픽셀 이하이면 정보 창을 숨깁니다. 패널 단추를 누르면 나옵니다.')]} />
+    </>,
+    jobs: () => <>
+      <Shot name="transfers" alt={t('열린 전송 목록')} />
+      <Tools numbered={false} list={[
+        ['close', t('취소'), t('대기 중이거나 진행 중인 전송을 멈춥니다.')], ['folder', t('폴더에서 보기'), t('받은 파일이 있는 폴더를 엽니다.')], ['refresh', t('다시 시도'), t('실패한 전송을 이어서 합니다. 끝난 다운로드는 다시 받습니다.')],
+        ['remove', t('목록에서 지우기'), t('목록에서만 지웁니다. 받은 파일은 그대로 있습니다.')],
+      ]} />
+      <p>{t('NAS마다 두 개씩 동시에 전송합니다. 한 NAS가 느려도 다른 NAS의 전송은 계속됩니다.')}</p>
+    </>,
+    settings: () => <>
+      <Shot name="settings" alt={t('설정 화면')} />
+      <Tools numbered={false} list={[
+        ['settings', t('일반'), t('언어, 자동 실행, 창을 닫을 때의 동작, 항목을 여는 방법')], ['palette', t('모양'), t('Windows 11과 Mac 스타일, 라이트와 다크')], ['eye', t('보기'), t('확인란, 항목 간격, 날짜 표시, 정보 창')],
+        ['files', t('파일 작업'), t('다운로드 위치, 파일을 여는 앱, 삭제 확인')], ['search', t('검색'), t('검색할 범위와 NAS별 색인')], ['nas', 'NAS', t('연결 정보 수정, 진단, 설정 내보내기와 가져오기')],
+        ['update', t('업데이트'), t('새 버전 확인과 설치')], ['info', t('정보'), t('버전과 오픈 소스 라이선스')],
+      ]} />
+    </>,
+    keys: () => <table className="keys"><tbody>{([
+      [t('모두 선택'), K('Ctrl+A', '⌘A')], [t('복사, 잘라내기, 붙여넣기'), K('Ctrl+C, X, V', '⌘C, X, V')], [t('열기'), 'Enter'], [t('이름 변경'), 'F2'], [t('삭제'), K('Delete', '⌘⌫')],
+      [t('뒤로, 앞으로'), K('Alt+←, Alt+→', '⌘[, ⌘]')], [t('위로'), K('Alt+↑, Backspace', '⌘↑, Backspace')], [t('새 탭'), K('Ctrl+T', '⌘T')], [t('탭 닫기'), K('Ctrl+W', '⌘W')],
+      [t('새로 고침'), K('F5, Ctrl+R', 'F5, ⌘R')], [t('도움말'), 'F1'], ...(mac ? [[t('설정'), '⌘,']] : []), [t('선택 해제, 창 닫기'), 'Esc'], [t('영상 재생과 멈춤, 전체 화면'), t('스페이스, F')],
+    ] as [string, string][]).map(([what, keys]) => <tr key={what}><th scope="row">{what}</th><td><kbd>{keys}</kbd></td></tr>)}</tbody></table>,
+    trouble: () => <>
+      <h3>{t('연결할 수 없습니다')}</h3><p>{t('같은 주소로 브라우저에서 DSM이 열리는지 먼저 확인하세요. 밖에서 연결한다면 공유기에서 포트를 열었는지, QuickConnect가 켜져 있는지 확인하세요.')}</p>
+      <h3>{t('목록은 보이는데 파일을 열거나 받을 수 없습니다')}</h3><p>{t('설정의 NAS에서 진단을 누르고 결과를 복사해 알려 주세요. 주소, 계정, 파일 이름은 들어 있지 않습니다.')}</p>
+      <h3>{t('NAS가 접속을 차단했다고 나옵니다')}</h3><p>{t('비밀번호를 여러 번 틀리면 DSM이 막습니다. DSM 제어판의 보안에서 차단 목록을 확인하세요.')}</p>
+      <h3>{t('찾는 파일이 나오지 않습니다')}</h3><p>{t('설정의 검색에서 색인을 다시 만들어 보세요. 숨김 항목은 표시를 켜야 나옵니다.')}</p>
+      <h3>{t('인증서가 바뀌었다고 나옵니다')}</h3><p>{t('NAS의 인증서를 새로 만든 적이 없다면 승인하지 마세요. 다른 장비가 NAS인 척하는 것일 수 있습니다.')}</p>
+      <div className="links"><button type="button" onClick={onLink}><Icon name="open" size={14} />{t('위키에서 자세히 보기')}</button></div>
+    </>,
+  }
+  return (
+    <PagesDialog className="help" title={t('도움말')} navLabel={t('도움말 차례')} closeLabel={t('도움말 닫기')} page={page} onPage={setPage} onClose={onClose}
+      pages={Object.fromEntries((Object.keys(PAGES) as Page[]).map((k) => [k, { label: t(PAGES[k]), icon: PAGE_ICON[k] }])) as Record<Page, { label: string; icon: IconName }>}>
+      {content[page]()}
+    </PagesDialog>
+  )
+}

@@ -70,10 +70,16 @@ export function plan(p: Probe, hevc: boolean): MediaPlan {
   return { mode, duration: p.duration, video: p.video?.codec, audio: p.audio }
 }
 
+/** 실제 영상, 음악, 이미지 형식만 읽는다. 이름만 영상인 재생 목록(hls, dash, concat 등)은 안에 적힌 다른 주소로 접속할 수 있어 뺀다 */
+const FORMATS = 'mov,matroska,webm,avi,asf,flv,live_flv,mpeg,mpegts,mpegvideo,m4v,h264,hevc,av1,obu,vc1,dv,mxf,rm,ogg,mp3,aac,ac3,eac3,dts,truehd,flac,wav,w64,aiff,caf,ape,wv,tta,tak,amr,au,jpeg_pipe,png_pipe,gif,gif_pipe,bmp_pipe,webp_pipe,tiff_pipe,ico'
+/** 이 컴퓨터 안의 주소 말고 파일이나 다른 방식으로는 읽지 못한다 */
+export const SAFE = ['-protocol_whitelist', 'http,tcp', '-format_whitelist', FORMATS]
+
 export class Media {
   #ffmpeg: string
   #use: Use
-  #secret = randomBytes(24).toString('hex')
+  /** 주소마다 파일 하나만 열린다. FFmpeg가 끝나면 주소도 사라진다 */
+  #open = new Map<string, URL>()
   #server: Promise<Server> | undefined
   #running = new Set<ChildProcess>()
   constructor(ffmpeg: string, use: Use) {
@@ -88,10 +94,10 @@ export class Media {
   #listen(): Promise<Server> {
     this.#server ??= new Promise((ok, no) => {
       const s = createServer((q, r) => {
-        const prefix = `/${this.#secret}/`
-        if (q.method !== 'GET' || !q.url?.startsWith(prefix)) return void r.writeHead(403).end()
+        const file = this.#open.get(q.url?.slice(1) ?? '')
+        if (q.method !== 'GET' || !file) return void r.writeHead(403).end()
         const range = q.headers.range
-        void serveFile(new Request(`${SCHEME}://${q.url.slice(prefix.length)}`, { headers: range ? { range } : {} }), this.#use).then((res) => {
+        void serveFile(new Request(`${SCHEME}://${file.hostname}${file.pathname}`, { headers: range ? { range } : {} }), this.#use).then((res) => {
           r.writeHead(res.status, Object.fromEntries(res.headers))
           if (!res.body) return void r.end()
           const body = Readable.fromWeb(res.body as ReadableStream)
@@ -106,9 +112,11 @@ export class Media {
     })
     return this.#server
   }
-  async #input(url: URL): Promise<string> {
+  async #input(url: URL): Promise<{ input: string[]; done: (c: ChildProcess) => void }> {
     const { port } = (await this.#listen()).address() as AddressInfo
-    return `http://127.0.0.1:${port}/${this.#secret}/${url.hostname}${url.pathname}`
+    const token = randomBytes(24).toString('hex')
+    this.#open.set(token, url)
+    return { input: [...SAFE, '-i', `http://127.0.0.1:${port}/${token}`], done: (c) => { this.#running.delete(c); this.#open.delete(token) } }
   }
 
   /** 정보 창은 항목을 빠르게 옮겨 다니므로 앞의 것을 멈추고 하나만 읽는다 */
@@ -123,10 +131,10 @@ export class Media {
     return { mode: 'direct', duration: 0 }
   }
   async #ask(url: string, started?: (c: ChildProcess) => void): Promise<string> {
-    const input = await this.#input(new URL(url))
+    const { input, done } = await this.#input(new URL(url))
     return new Promise<string>((ok) => {
-      const c = execFile(this.#ffmpeg, ['-hide_banner', '-nostdin', '-i', input], { timeout: 45_000, maxBuffer: 4 << 20, windowsHide: true }, (_e, _o, err) => {
-        this.#running.delete(c)
+      const c = execFile(this.#ffmpeg, ['-hide_banner', '-nostdin', ...input], { timeout: 45_000, maxBuffer: 4 << 20, windowsHide: true }, (_e, _o, err) => {
+        done(c)
         ok(err)
       })
       this.#running.add(c)
@@ -138,11 +146,11 @@ export class Media {
   async still(request: Request): Promise<Response> {
     const u = new URL(request.url)
     const at = Math.max(0, Number(u.searchParams.get('still')) || 0)
-    const input = await this.#input(u)
+    const { input, done } = await this.#input(u)
     const jpg = await new Promise<Buffer>((ok) => {
-      const c = execFile(this.#ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(at ? ['-noaccurate_seek', '-ss', at.toFixed(2)] : []), '-i', input, '-map', '0:v:0', '-frames:v', '1', '-vf', "scale=w='min(640,iw)':h=-2", '-c:v', 'mjpeg', '-pix_fmt', 'yuvj420p', '-q:v', '4', '-f', 'image2pipe', 'pipe:1'],
+      const c = execFile(this.#ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...(at ? ['-noaccurate_seek', '-ss', at.toFixed(2)] : []), ...input, '-map', '0:v:0', '-frames:v', '1', '-vf', "scale=w='min(640,iw)':h=-2", '-c:v', 'mjpeg', '-pix_fmt', 'yuvj420p', '-q:v', '4', '-f', 'image2pipe', 'pipe:1'],
         { timeout: 45_000, maxBuffer: 8 << 20, windowsHide: true, encoding: 'buffer' }, (_e, data) => {
-          this.#running.delete(c)
+          done(c)
           ok(data)
         })
       this.#running.add(c)
@@ -156,17 +164,17 @@ export class Media {
     const u = new URL(request.url)
     const copy = u.searchParams.get('play') === 'copy'
     const at = Math.max(0, Number(u.searchParams.get('at')) || 0)
-    const input = await this.#input(u)
+    const { input, done } = await this.#input(u)
     const video = copy ? ['-c:v', 'copy', ...(u.searchParams.has('hevc') ? ['-tag:v', 'hvc1'] : [])]
       : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-vf', "yadif=deint=interlaced,scale=w='trunc(min(1920,iw)/2)*2':h=-2", '-g', '60']
     const c = spawn(this.#ffmpeg, [
-      '-hide_banner', '-loglevel', 'error', '-nostdin', '-fflags', '+genpts', ...(at ? ['-noaccurate_seek', '-ss', at.toFixed(2)] : []), '-i', input,
+      '-hide_banner', '-loglevel', 'error', '-nostdin', '-fflags', '+genpts', ...(at ? ['-noaccurate_seek', '-ss', at.toFixed(2)] : []), ...input,
       '-map', '0:V:0?', '-map', '0:a:0?', '-sn', '-dn', ...video, '-c:a', 'aac', '-ac', '2', '-b:a', '192k',
       '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-frag_duration', '1000000', '-f', 'mp4', 'pipe:1',
     ], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
     this.#running.add(c)
-    c.once('close', () => this.#running.delete(c))
-    c.once('error', () => this.#running.delete(c))
+    c.once('close', () => done(c))
+    c.once('error', () => done(c))
     const kill = () => void c.kill('SIGKILL')
     request.signal.addEventListener('abort', kill)
     c.stdout.once('close', kill)

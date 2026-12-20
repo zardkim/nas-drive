@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { FileItem } from '../shared/api.ts'
 import { canOpenOutside, fileUrl, needsPreview, openKind } from '../shared/open.ts'
 import { size } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
 import { Player } from './Player.tsx'
+import { readHead } from './text.ts'
+import { Dialog, Empty, IconButton } from './ui.tsx'
 import { t } from '../shared/i18n.ts'
 
 const TEXT_LIMIT = 2 * 1024 * 1024
@@ -11,18 +13,11 @@ export type Viewing = { conn: string; item: FileItem; list: FileItem[] }
 
 /** 파일을 앱 안에서 보여 준다. 이전과 다음은 같은 폴더의 같은 종류 안에서 움직인다 */
 export function Viewer({ local, conn, item, list, onMove, onClose, onDownload, onOutside }: Viewing & { local: boolean; onOutside: (i: FileItem) => void; onMove: (i: FileItem) => void; onClose: () => void; onDownload: (i: FileItem) => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const [failed, setFailed] = useState('')
-  useEffect(() => {
-    const d = ref.current!
-    d.showModal()
-    return () => d.close()
-  }, [])
   useEffect(() => setFailed(''), [item.path])
   const at = list.findIndex((i) => i.path === item.path)
   const move = (n: number) => list[at + n] && onMove(list[at + n]!)
   const onKey = (e: KeyboardEvent) => {
-    e.stopPropagation()
     // 재생 위치와 글자 선택에 쓰는 화살표는 건드리지 않는다
     if ((e.target as HTMLElement).closest('video,audio,pre,.player')) return
     if (e.key === 'ArrowLeft') move(-1)
@@ -35,27 +30,27 @@ export function Viewer({ local, conn, item, list, onMove, onClose, onDownload, o
   let body: ReactNode
   if (failed) {
     body = (
-      <div className="empty"><FileIcon name={item.name} isDir={false} size={72} /><p>{failed}</p>
+      <Empty icon={<FileIcon name={item.name} isDir={false} size={72} />} text={failed}>
         <div className="actions">
           {canOpenOutside(item.name) && <button type="button" className="primary" onClick={() => onOutside(item)}>{t('기본 앱으로 열기')}</button>}
           <button type="button" onClick={() => onDownload(item)}>{save}</button>
         </div>
-      </div>
+      </Empty>
     )
   } else if (kind === 'image') body = <Picture key={url} url={url} name={item.name} onError={cannot} />
   else if (kind === 'video' || kind === 'audio') body = <Player key={url} conn={conn} item={item} url={url} sound={kind === 'audio'} onError={cannot} />
   else if (kind === 'pdf') body = <iframe key={url} src={url} title={item.name} />
   else body = <TextFile key={url} url={url} total={item.size} onError={setFailed} />
   return (
-    <dialog ref={ref} className="viewer" aria-label={item.name} onKeyDown={onKey} onCancel={(e) => { e.preventDefault(); onClose() }}>
+    <Dialog className="viewer" label={item.name} onKey={onKey} onClose={onClose}>
       <header>
         <FileIcon name={item.name} isDir={false} /><b className="clip">{item.name}</b><span className="sub">{size(item.size)}</span><span className="gap" />
-        {list.length > 1 && <><button type="button" className="plain square" aria-label={t('이전 파일')} data-tip={t('이전 파일')} disabled={at <= 0} onClick={() => move(-1)}><Icon name="back" /></button><span className="sub">{at + 1} / {list.length}</span><button type="button" className="plain square" aria-label={t('다음 파일')} data-tip={t('다음 파일')} disabled={at >= list.length - 1} onClick={() => move(1)}><Icon name="forward" /></button></>}
+        {list.length > 1 && <><IconButton icon="back" label={t('이전 파일')} disabled={at <= 0} onClick={() => move(-1)} /><span className="sub">{at + 1} / {list.length}</span><IconButton icon="forward" label={t('다음 파일')} disabled={at >= list.length - 1} onClick={() => move(1)} /></>}
         <button type="button" className="plain" onClick={() => onDownload(item)}><Icon name={local ? 'folder' : 'download'} size={17} />{save}</button>
-        <button type="button" className="plain square" aria-label={t('닫기')} data-tip={t('닫기')} onClick={onClose} autoFocus><Icon name="close" /></button>
+        <IconButton icon="close" label={t('닫기')} onClick={onClose} autoFocus />
       </header>
       <div className="stage">{body}</div>
-    </dialog>
+    </Dialog>
   )
 }
 
@@ -88,39 +83,13 @@ function Picture({ url, name, onError }: { url: string; name: string; onError: (
   </>
 }
 
-/** 오래된 한글 텍스트는 UTF-8이 아닌 경우가 많다 */
-export function decodeText(b: Uint8Array, cut: boolean): string {
-  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b)
-  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b)
-  try {
-    // 잘린 파일은 마지막 글자가 깨질 수 있어 오류로 보지 않는다
-    return new TextDecoder('utf-8', { fatal: true }).decode(b, { stream: cut })
-  } catch {
-    return new TextDecoder('euc-kr').decode(b)
-  }
-}
 function TextFile({ url, total, onError }: { url: string; total: number; onError: (m: string) => void }) {
   const [text, setText] = useState<string>()
   const cut = total > TEXT_LIMIT
   useEffect(() => {
     if (!total) return setText('')
     const stop = new AbortController()
-    fetch(url, { signal: stop.signal, headers: cut ? { Range: `bytes=0-${TEXT_LIMIT - 1}` } : {} })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(await r.text())
-        // 일부만 달라는 요청을 NAS가 무시해도 앞부분만 읽는다
-        const parts: Uint8Array[] = []
-        let n = 0
-        for (const reader = r.body!.getReader(); n < TEXT_LIMIT;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          parts.push(value)
-          n += value.length
-        }
-        stop.signal.throwIfAborted()
-        setText(decodeText(new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).subarray(0, TEXT_LIMIT), cut))
-        stop.abort()
-      })
+    readHead(url, total, TEXT_LIMIT, stop.signal).then(setText)
       .catch((e: Error) => { if (!stop.signal.aborted) onError(e.message || t('파일을 읽지 못했습니다')) })
     return () => stop.abort()
   }, [url, total, cut, onError])

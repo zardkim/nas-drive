@@ -57,6 +57,7 @@ The app tells you when a new version is out and updates when you click.
 
 ## Documentation
 
+- Help inside the app: press F1 or the question mark button in the address bar
 - User guide and developer docs: [Wiki](https://github.com/zardkim/nas-drive/wiki)
 - [Changelog](CHANGELOG.md) (Korean and English)
 - [Report a problem](https://github.com/zardkim/nas-drive/issues)

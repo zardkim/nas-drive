@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
@@ -124,6 +124,31 @@ test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜
   assert.equal((await find('가족')).length, 2)
   await s.forget('n')
   assert.equal(s.view('n').state, 'none')
+})
+
+test('색인: 깨진 파일은 버리고 다시 만들고, 목록에 없는 NAS의 색인은 지운다', async (t) => {
+  const { m, nas } = await start(t)
+  const dir = await mkdtemp(join(tmpdir(), 'idx-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await writeFile(join(m.root, 'photo', '찾을 것.txt'), '')
+  await writeFile(join(dir, 'n.db'), '데이터베이스가 아님'.repeat(500))
+  await writeFile(join(dir, '지운NAS.db'), '')
+  await writeFile(join(dir, '지운NAS.db-wal'), '')
+  const s = new Search(dir, () => nas, () => {})
+  t.after(() => s.close())
+  await s.tidy(['n'])
+  assert.ok(!(await readdir(dir)).some((n) => n.startsWith('지운NAS')))
+  await s.build('n')
+  assert.deepEqual((await s.find('찾을', ['n'], false)).items.map((i) => i.name), ['찾을 것.txt'])
+  await s.close()
+  // 열리기는 하지만 안쪽이 깨진 경우
+  const f = await open(join(dir, 'n.db'), 'r+')
+  await f.write(Buffer.alloc((await f.stat()).size - 4096, 0xff), 0, undefined, 4096)
+  await f.close()
+  const again = new Search(dir, () => nas, () => {})
+  t.after(() => again.close())
+  for (let i = 0; i < 2; i++) await again.build('n').catch(() => {})
+  assert.deepEqual((await again.find('찾을', ['n'], false)).items.map((i) => i.name), ['찾을 것.txt'])
 })
 
 test('전송 목록: 다시 받기, 항목 지우기', async () => {

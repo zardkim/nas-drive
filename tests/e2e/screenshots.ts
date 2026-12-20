@@ -7,6 +7,7 @@ import { _electron } from 'playwright-core'
 import { startMock } from '../mock-dsm.ts'
 
 const out = process.env.SHOTS!
+type Box = { x: number; y: number; width: number; height: number }
 const WORDS = {
   ko: { home: '집 NAS', office: '사무실 NAS', trip: '2026 제주 여행', days: ['1일차 성산', '2일차 협재', '3일차 한라산'], photo: '성산일출봉', cost: '여행 경비.xlsx', plan: '제주 일정표.docx', memo: '준비물.txt', movie: '협재 해변.mp4', shares: ['사진', '영상', '음악'], work: ['계약서', '견적서', '회의록'], word: '제주', all: '모든 NAS에서 찾기', report: '제주 출장 보고서.docx', project: '프로젝트', settings: '설정', about: '정보', tile: '타일', list: '자세히' },
   en: { home: 'Home NAS', office: 'Office NAS', trip: '2026 Jeju trip', days: ['Day 1 Seongsan', 'Day 2 Hyeopjae', 'Day 3 Hallasan'], photo: 'Sunrise Peak', cost: 'Trip budget.xlsx', plan: 'Jeju itinerary.docx', memo: 'Packing list.txt', movie: 'Hyeopjae beach.mp4', shares: ['Photos', 'Videos', 'Music'], work: ['Contracts', 'Quotes', 'Meeting notes'], word: 'Jeju', all: 'Search all NAS', report: 'Jeju business trip report.docx', project: 'Projects', settings: 'Settings', about: 'About', tile: 'Tiles', list: 'Details' },
@@ -68,7 +69,27 @@ for (const lang of ['ko', 'en'] as const) {
     while ((await state()).connections.some((c) => c.index.state !== 'ready')) await page.waitForTimeout(100)
     const [a, b] = (await state()).connections
     await page.evaluate((favorites) => window.nas.setSettings({ favorites }), [{ conn: a!.id, path: `/${w.shares[0]}/${w.trip}` }, { conn: b!.id, path: `/${w.project}` }])
-    const shot = async (n: string) => { await page.mouse.move(1270, 120); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${n}-${lang}.png`) }) }
+    const shot = async (n: string, clip?: Box) => { await page.mouse.move(1270, 120); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${n}-${lang}.png`), ...(clip ? { clip } : {}) }) }
+    /** 여러 요소를 모두 감싸는 자리 */
+    const around = async (selectors: string[], pad = 8): Promise<Box> => {
+      const all = await Promise.all(selectors.map(async (x) => (await page.locator(x).first().boundingBox())!))
+      const [x, y] = [Math.max(0, Math.min(...all.map((b) => b.x)) - pad), Math.max(0, Math.min(...all.map((b) => b.y)) - pad)]
+      return { x, y, width: Math.min(1280, Math.max(...all.map((b) => b.x + b.width)) + pad) - x, height: Math.min(800, Math.max(...all.map((b) => b.y + b.height)) + pad) - y }
+    }
+    /** 요소의 왼쪽 위에 1부터 번호를 붙여 찍고 번호를 지운다. 도움말의 설명이 이 순서를 따른다 */
+    const numbered = async (n: string, selectors: string[], clip?: Box) => {
+      for (const x of selectors) if ((await page.locator(x).count()) < 1) throw new Error(`도움말 그림에 없는 요소: ${x}`)
+      await page.evaluate((list) => {
+        for (const [i, x] of list.entries()) {
+          const r = document.querySelector(x)!.getBoundingClientRect()
+          const e = Object.assign(document.createElement('b'), { className: 'shot-no', textContent: String(i + 1) })
+          Object.assign(e.style, { position: 'fixed', zIndex: '99', left: `${Math.max(2, r.left - 5)}px`, top: `${Math.max(2, r.top - 5)}px`, width: '17px', height: '17px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: '#c2255c', color: '#fff', font: '700 10px sans-serif', boxShadow: '0 0 0 1.5px #fff' })
+          document.body.append(e)
+        }
+      }, selectors)
+      await shot(n, clip)
+      await page.evaluate(() => document.querySelectorAll('.shot-no').forEach((e) => e.remove()))
+    }
     const row = (n: string) => page.getByRole('row').filter({ hasText: n })
     const favorite = async (n: string) => {
       const item = page.getByRole('menuitem', { name: n })
@@ -87,6 +108,43 @@ for (const lang of ['ko', 'en'] as const) {
     await row(`${w.photo}_01.jpg`).click()
     await page.locator('.thumb img').waitFor()
     await shot('main')
+    await numbered('screen', ['.tab.on', '.address', '.side', '.commands', '.scroll', '.info', 'footer', 'footer>button'])
+    const bar = (n: number) => `.address>button:nth-of-type(${n})`
+    const left = [bar(1), bar(2), bar(3), bar(4), bar(5), '.crumbs>button', '.crumbs .star', '.crumbs .star+.copypath']
+    await numbered('address', left, { ...(await around(left)), x: 0 })
+    const right = ['.search', '.search select', bar(6), bar(7)]
+    await numbered('address2', right, await around(right))
+    const tools = [...Array.from({ length: 7 }, (_, i) => `.commands>button:nth-of-type(${i + 1})`), ...[1, 2, 3].map((i) => `.commands .toggle:nth-of-type(${i})`), '.commands .seg button:nth-of-type(1)', '.commands .seg button:nth-of-type(2)']
+    await numbered('commands', tools, await around(tools))
+    const near = (b: Box, pad: [number, number, number, number]): Box => { const [x, y] = [Math.max(0, b.x - pad[3]), Math.max(0, b.y - pad[0])]; return { x, y, width: Math.min(1280, b.x + b.width + pad[1]) - x, height: Math.min(800, b.y + b.height + pad[2]) - y } }
+    await page.locator('.starlist').click()
+    await shot('favorites', near((await page.locator('.menu').boundingBox())!, [50, 160, 16, 180]))
+    await page.keyboard.press('Escape')
+    await row(`${w.photo}_02.jpg`).click({ button: 'right', position: { x: 120, y: 12 } })
+    await shot('menu', near((await page.locator('.menu').boundingBox())!, [60, 60, 16, 130]))
+    await page.keyboard.press('Escape')
+    await page.locator('.side .new').click()
+    await page.locator('dialog').waitFor()
+    await page.locator('dialog input[autocomplete]').nth(0).fill(w.home)
+    await page.locator('dialog input[autocomplete]').nth(1).fill('mynas.synology.me')
+    await page.locator('dialog input[autocomplete]').nth(2).fill('jeju')
+    await shot('connect', near((await page.locator('dialog').boundingBox())!, [16, 16, 16, 16]))
+    await page.keyboard.press('Escape')
+    // 받은 것과 올린 것이 하나씩 있는 전송 목록
+    await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [f] })) as typeof dialog.showOpenDialog }, join(trip, w.memo))
+    await page.evaluate(async ([conn, a, b, name]) => {
+      await window.nas.setSettings({ downloadFolder: '' })
+      for (const p of [a!, b!]) { const s = await window.nas.pickDownload(conn!, [{ path: p, name: p.slice(p.lastIndexOf('/') + 1), isDir: false, size: 1, mtime: 0 }]); if (s) await window.nas.download(s.token, 'keep') }
+      const u = await window.nas.pickUpload(false)
+      if (u) await window.nas.upload(u.token, conn!, name!, 'overwrite')
+    }, [a!.id, `/${w.shares[0]}/${w.trip}/${w.movie}`, `/${w.shares[0]}/${w.trip}/${w.photo}_01.jpg`, `/${w.shares[1]}`])
+    while ((await state()).jobs.some((j) => j.status !== 'done')) { if ((await state()).jobs.some((j) => j.status === 'error')) throw new Error('전송 실패'); await page.waitForTimeout(100) }
+    await page.locator('.app>footer>button').click()
+    await page.locator('.transfers li').nth(2).waitFor()
+    await page.locator('.notice').waitFor({ state: 'detached' })
+    await shot('transfers', near((await page.locator('.transfers').boundingBox())!, [12, 16, 62, 12]))
+    await page.locator('.app>footer>button').click()
+    await row(`${w.photo}_01.jpg`).click()
     await page.locator('.search select').selectOption('all')
     await page.locator('.search input').fill(w.word)
     await page.locator('.found').nth(2).waitFor()

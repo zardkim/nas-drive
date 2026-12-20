@@ -1,6 +1,6 @@
 {
   "name": "nas-drive",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "description": "여러 NAS를 탐색기처럼 쓰는 Windows·Mac 앱",
   "author": "nuricom",
   "private": true,
@@ -23,7 +23,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "electron": "45.8.2",
-    "electron-builder": "26.18.0",
+    "electron-builder": "26.18.1",
     "esbuild": "0.28.2",
     "playwright-core": "1.64.0",
     "react": "19.3.1",
@@ -32,5 +32,12 @@
     "vite": "8.4.4"
   },
   "main": "dist/main/main.mjs",
-  "productName": "NAS Drive"
+  "productName": "NAS Drive",
+  "overrides": {
+    "tar": "8.1.10",
+    "semver": "7.8.6",
+    "minimatch": "11.0.19",
+    "glob": "15.0.9",
+    "@electron/asar": "4.3.4"
+  }
 }

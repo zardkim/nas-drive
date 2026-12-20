@@ -57,6 +57,7 @@ xattr -cr "/Applications/NAS Drive.app"
 
 ## 문서
 
+- 앱 안의 도움말: F1 또는 주소 줄의 물음표 단추
 - 사용 설명서와 개발 문서: [위키](https://github.com/zardkim/nas-drive/wiki)
 - [바뀐 점](CHANGELOG.md)
 - [문제 알리기](https://github.com/zardkim/nas-drive/issues)

@@ -1,13 +1,13 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { fullAddress } from '../shared/address.ts'
 import type { About, ConnectionView, Link, Settings, State } from '../shared/api.ts'
 import { themeKey, type ThemeKey } from '../shared/themes.ts'
-import type { NoticeKind } from './App.tsx'
 import { UpdateButton } from './dialogs.tsx'
 import { date } from './format.ts'
 import { Icon, Logo, type IconName } from './icons.tsx'
 import { Preview } from './Scene.tsx'
 import { nasColor, STATUS } from './Sidebar.tsx'
+import { Badge, Check, count, PagesDialog, Row, Toggle, type NoticeKind } from './ui.tsx'
 import { t } from '../shared/i18n.ts'
 
 type Section = keyof typeof SECTIONS
@@ -28,13 +28,7 @@ type Props = {
 }
 export function SettingsPage(p: Props) {
   const { state: { settings: s, connections, update, autoStart, downloads }, dark, set } = p
-  const ref = useRef<HTMLDialogElement>(null)
   const [section, setSection] = useState<Section>('general')
-  useEffect(() => {
-    const d = ref.current!
-    d.showModal()
-    return () => d.close()
-  }, [])
   const platform = window.nas.platform
   const now = themeKey(s.skin, dark, platform)
   const radio = useId()
@@ -91,7 +85,7 @@ export function SettingsPage(p: Props) {
       {!connections.length && <p className="sub">{t('추가한 NAS가 없습니다')}</p>}
       {connections.map((c) => {
         const x = c.index
-        const n = t('{0}개', x.count.toLocaleString('ko-KR'))
+        const n = t('{0}개', count(x.count))
         return (
           <Row key={c.id} icon="nas" color={nasColor(c, dark)} label={c.name} error={!!x.error} hint={x.error ?? (x.state === 'building' ? t('만드는 중, {0}', n) : x.state === 'ready' ? t('{0}, {1}에 완료', n, date(x.at, true)) : t('아직 없습니다'))}>
             {x.state === 'building' ? <button type="button" aria-label={t('{0} 색인 멈추기', c.name)} onClick={() => p.attempt(() => window.nas.stopIndex(c.id))}><Icon name="close" size={14} />{t('멈추기')}</button>
@@ -110,29 +104,10 @@ export function SettingsPage(p: Props) {
     about: <AboutSection version={update.current} attempt={p.attempt} />,
   }
   return (
-    <dialog ref={ref} className="settings" aria-label={t('설정')} onKeyDown={(e) => e.stopPropagation()} onCancel={(e) => { e.preventDefault(); p.onClose() }}>
-      <nav aria-label={t('설정 종류')}>
-        <h2>{t('설정')}</h2>
-        {(Object.keys(SECTIONS) as Section[]).map((k) => <button key={k} type="button" className="plain" aria-current={k === section ? 'page' : undefined} onClick={() => setSection(k)}><Icon name={SECTION_ICON[k]} size={17} />{t(SECTIONS[k])}</button>)}
-      </nav>
-      <section aria-label={t(SECTIONS[section])}>
-        <header><h2><Icon name={SECTION_ICON[section]} size={21} />{t(SECTIONS[section])}</h2><button type="button" className="plain square" aria-label={t('설정 닫기')} data-tip={t('설정 닫기')} onClick={p.onClose}><Icon name="close" /></button></header>
-        <div className="rows" key={section}>{content[section]}</div>
-      </section>
-    </dialog>
-  )
-}
-
-function Badge({ icon, color }: { icon?: IconName; color?: string }) {
-  return icon && <span className="badge"><Icon name={icon} size={18} color={color} /></span>
-}
-function Row({ icon, color, label, hint, error, children }: { icon?: IconName; color?: string; label: string; hint?: string; error?: boolean; children: ReactNode }) {
-  return <div className="setting"><Badge icon={icon} color={color} /><div className="say"><div>{label}</div>{hint && <p className={error ? 'error' : 'sub'} role={error ? 'alert' : undefined}>{hint}</p>}</div><div className="control">{children}</div></div>
-}
-function Toggle({ icon, label, hint, on, onChange }: { icon?: IconName; label: string; hint?: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <label className="setting"><Badge icon={icon} /><div className="say"><div>{label}</div>{hint && <p className="sub">{hint}</p>}</div>
-      <input type="checkbox" role="switch" aria-label={label} checked={on} onChange={(e) => onChange(e.target.checked)} /></label>
+    <PagesDialog title={t('설정')} navLabel={t('설정 종류')} closeLabel={t('설정 닫기')} page={section} onPage={setSection} onClose={p.onClose}
+      pages={Object.fromEntries((Object.keys(SECTIONS) as Section[]).map((k) => [k, { label: t(SECTIONS[k]), icon: SECTION_ICON[k] }])) as Record<Section, { label: string; icon: IconName }>}>
+      {content[section]}
+    </PagesDialog>
   )
 }
 
@@ -211,7 +186,7 @@ function NasSection(p: Props) {
       <Row icon="exportTo" label={t('NAS 설정 내보내기')} hint={withPassword ? t('저장된 비밀번호를 함께 넣고 파일을 암호로 잠급니다') : t('이름, 주소, 계정, 색을 저장합니다. 비밀번호는 넣지 않습니다')}>
         <button type="button" disabled={busy || !connections.length} onClick={doExport}>{t('내보내기')}</button>
       </Row>
-      <label className="check"><input type="checkbox" checked={withPassword} onChange={(e) => setWithPassword(e.target.checked)} />{t('비밀번호도 포함')}</label>
+      <Check on={withPassword} onChange={setWithPassword}>{t('비밀번호도 포함')}</Check>
       {withPassword && (
         <div className="pass">
           <label>{t('파일 암호')}<input type="password" autoComplete="off" value={pass[0]} onChange={(e) => setPass([e.target.value, pass[1]!])} placeholder={t('8자 이상')} /></label>
