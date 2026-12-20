@@ -14,15 +14,18 @@ ROOT=$PWD; OUT=$ROOT/out/$T; SRC=$ROOT/out/src; W=$ROOT/work/$T; P=$W/prefix
 rm -rf "$OUT" "$W"; mkdir -p "$OUT" "$SRC" "$W" "$P"
 JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu)
 sum() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
-fetch() { # 주소 해시: out/src에 받고 해시를 확인한 뒤 work에 푼다
-  local f=$SRC/${1##*/}
-  [ -f "$f" ] || curl -fsSL --retry 3 -o "$f" "$1"
-  [ "$(sum "$f")" = "$2" ] || { echo "해시가 다릅니다: $f" >&2; exit 1; }
-  tar -xf "$f" -C "$W"
+fetch() { # 해시 주소...: out/src에 받고 해시가 맞는 것만 work에 푼다. 틀리면 지우고 다음 주소로
+  local want=$1 f; shift; f=$SRC/${1##*/}
+  for url in "$@" "$@"; do
+    [ -f "$f" ] || curl -fsSL --retry 3 -o "$f" "$url" || true
+    if [ -f "$f" ] && [ "$(sum "$f")" = "$want" ]; then tar -xf "$f" -C "$W"; return; fi
+    echo "해시가 다릅니다: $url" >&2; rm -f "$f"; sleep 5
+  done
+  exit 1
 }
-fetch https://ffmpeg.org/releases/ffmpeg-$FF.tar.xz $FF_SHA
-fetch https://downloads.videolan.org/pub/videolan/dav1d/$DAV/dav1d-$DAV.tar.xz $DAV_SHA
-fetch https://zlib.net/zlib-$ZLIB.tar.gz $ZLIB_SHA
+fetch $FF_SHA https://ffmpeg.org/releases/ffmpeg-$FF.tar.xz
+fetch $DAV_SHA https://downloads.videolan.org/pub/videolan/dav1d/$DAV/dav1d-$DAV.tar.xz https://download.videolan.org/pub/videolan/dav1d/$DAV/dav1d-$DAV.tar.xz
+fetch $ZLIB_SHA https://zlib.net/zlib-$ZLIB.tar.gz https://github.com/madler/zlib/releases/download/v$ZLIB/zlib-$ZLIB.tar.gz
 if [ ! -f "$SRC/x264-$X264.tar.gz" ]; then
   git clone -q https://code.videolan.org/videolan/x264.git "$W/x264-git"
   git -C "$W/x264-git" -c advice.detachedHead=false checkout -q $X264
