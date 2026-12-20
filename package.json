@@ -13,6 +13,7 @@
     "test": "node --test tests/*.test.ts",
     "probe": "node tools/probe.ts",
     "build": "node scripts/build.ts",
+    "screenshots": "npm run build && SCRIPT=tests/e2e/screenshots.ts scripts/e2e.sh docs/images",
     "start": "npm run build && electron ."
   },
   "devDependencies": {

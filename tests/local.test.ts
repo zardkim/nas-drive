@@ -86,7 +86,7 @@ async function pair(t: TestContext) {
   t.after(() => nas.close())
   return { d, m, nas }
 }
-const tree = async (p: string) => (await readdir(p, { recursive: true })).sort()
+const tree = async (p: string) => (await readdir(p, { recursive: true })).map((n) => n.replaceAll('\\', '/')).sort()
 
 test('내 컴퓨터에서 NAS로 이동: 올린 것만 지운다', async (t) => {
   const { d, m, nas } = await pair(t)

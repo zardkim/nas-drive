@@ -42,7 +42,7 @@ input[type=checkbox],input[type=radio]{margin:0;accent-color:var(--accent)}
 .crumbs button.copypath{flex:none;width:30px;margin-left:auto;padding:0;color:var(--link)}.crumbs button.copypath:hover{background:var(--soft)}
 .address .search.busy input{padding-right:30px}.search .indexing{position:absolute;right:102px;top:0;display:grid;place-items:center;width:20px;height:34px}.search .indexing .icon{position:static;pointer-events:auto;animation:turn 1.6s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.search .indexing .icon{animation:none}}
 .crumbs button.star{margin-left:auto}.crumbs button.star+.copypath{margin-left:0}.i-starred{fill:currentColor}.crumbs .i-starred,.favorites .i-starred,.menu .i-starred{color:#e8a200}
-.favorites{padding-bottom:10px;border-bottom:1px solid var(--line)}.favorites .node:not(.nas) .go{padding-left:24px}.favorites .go small{flex:0 1 auto;max-width:45%;margin-left:auto;padding:0}
+.favorites{padding-bottom:10px;border-bottom:1px solid var(--line)}.favorites .node:not(.nas) .go{padding-left:24px}.favorites .go small{color:var(--sub);font-weight:400;flex:0 1 auto;max-width:45%;margin-left:auto;padding:0}
 .side .local{padding-bottom:10px;border-bottom:1px solid var(--line)}
 
 .body{display:flex;flex:1;min-height:0}

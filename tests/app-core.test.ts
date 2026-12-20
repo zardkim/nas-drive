@@ -164,7 +164,7 @@ test('폴더 업로드와 다운로드: 구조 유지, 합치기, 둘 다 유지
   await symlink(join(src, '여행'), join(src, '여행', 'loop'))
   const root = [join(src, '여행')]
   await uploadJob(nas, '/test', root, 'error')(ctx())
-  assert.deepEqual((await readdir(join(m.root, 'test'), { recursive: true })).sort(), ['여행', '여행/1일차', '여행/1일차/b.txt', '여행/a.txt'])
+  assert.deepEqual((await readdir(join(m.root, 'test'), { recursive: true })).map((n) => n.replaceAll('\\', '/')).sort(), ['여행', '여행/1일차', '여행/1일차/b.txt', '여행/a.txt'])
   await assert.rejects(uploadJob(nas, '/test', root, 'error')(ctx()), /이미 있습니다/)
   await uploadJob(nas, '/test', root, 'keep')(ctx())
   assert.equal(await readFile(join(m.root, 'test', '여행 (2)', '1일차', 'b.txt'), 'utf8'), 'BB')

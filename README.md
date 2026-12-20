@@ -1,66 +1,65 @@
 # NAS Drive
 
-여러 Synology NAS를 탐색기처럼 쓰는 Windows·Mac 앱. 개발 중이다.
-계획과 결정 사항은 [PLAN.md](PLAN.md)에 있다.
+**한국어** | [English](README.en.md)
 
-## 개발
+여러 대의 Synology NAS와 내 컴퓨터를 한 창에서 탐색기나 Finder처럼 쓰는 Windows·Mac 프로그램입니다.
 
-Node 24 이상이 필요하다.
+![집 NAS와 사무실 NAS를 함께 연 화면](docs/images/main-ko.png)
 
-```bash
-npm ci
-npm run typecheck
-npm test          # 가짜 DSM으로 시험 (openssl 필요)
-npm run probe     # 실제 NAS 확인
-npm start         # 앱 실행 (화면이 있는 컴퓨터에서)
+## 할 수 있는 일
 
-npm run build && scripts/e2e.sh   # 앱을 가상 화면에서 조작해 시험 (Docker 필요)
-scripts/dist.sh                   # release/ 에 Windows 설치 파일 만들기 (Docker 필요)
-```
+- **여러 NAS를 한 창에서:** NAS마다 아이콘 색과 탭이 다릅니다. 한 대가 끊겨도 다른 NAS의 작업은 계속됩니다.
+- **파일 작업:** 업로드, 다운로드, 복사, 이동, 이름 변경, 삭제. 내 컴퓨터의 드라이브도 열어 NAS와 서로 옮깁니다.
+- **바로 보기:** 영상, 음악, 사진, PDF, 텍스트를 내려받지 않고 엽니다. 그대로 재생할 수 없는 영상은 바꿔 가며 재생합니다.
+- **빠른 찾기:** NAS의 파일 이름을 미리 모아 두고, 모든 NAS에서 한 번에 찾습니다.
+- **즐겨찾기:** 자주 쓰는 폴더를 왼쪽 위에 모아 둡니다.
+- **연결 방법:** IP 주소, 도메인, DDNS, QuickConnect. 2단계 인증(OTP)도 됩니다.
+- **화면:** Windows 11과 Mac 스타일, 라이트와 다크, 한국어와 영어.
+
+| 모든 NAS에서 찾기 | 사진 보기 |
+|---|---|
+| ![검색 결과](docs/images/search-ko.png) | ![사진 보기](docs/images/viewer-ko.png) |
+| **Mac 스타일, 다크** | **설정** |
+| ![타일 보기](docs/images/mac-dark-ko.png) | ![설정](docs/images/settings-ko.png) |
+
+## 필요한 것
+
+- Windows 10/11 (x64) 또는 macOS (Apple Silicon, Intel)
+- DSM 7 이상인 Synology NAS와 File Station을 쓸 수 있는 계정
 
 ## 설치
 
-- **Windows:** `release/nas-drive-<버전>-x64.exe`를 실행한다. 서명이 없어 경고가 나오면 "추가 정보 > 실행"을 누른다.
-- **Mac:** dmg를 열어 응용 프로그램 폴더로 옮긴다. 개발자 인증서가 없어 처음에 열리지 않으면 터미널에서 한 번 실행한다.
+[GitHub 릴리스](https://github.com/zardkim/nas-drive/releases/latest)나 [Gitea 릴리스](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에서 받습니다. 두 곳의 파일은 같습니다.
+
+| 컴퓨터 | 파일 |
+|---|---|
+| Windows | `x64.exe` (설치 없이 쓰려면 `x64.zip`) |
+| Mac, Apple Silicon | `mac-arm64.dmg` |
+| Mac, Intel | `mac-x64.dmg` |
+
+유료 인증서로 서명하지 않아 처음 실행할 때 경고가 나옵니다.
+
+- **Windows:** "추가 정보"를 누르고 "실행"을 누릅니다.
+- **Mac:** 앱을 응용 프로그램 폴더로 옮긴 뒤 터미널에서 한 번 실행합니다.
 
 ```bash
 xattr -cr "/Applications/NAS Drive.app"
 ```
 
-## 포함한 프로그램
+새 버전이 나오면 앱 안에서 알려 주고, 누르면 업데이트합니다.
 
-영상과 음악 재생에 [FFmpeg](https://ffmpeg.org) 6.1.1 실행 파일을 함께 넣는다. 받은 곳과 라이선스는 설치 폴더의 `resources/ffmpeg`에 있다. 개발할 때는 `node scripts/ffmpeg.ts`로 받는다.
+## 개인정보
 
-## 업데이트와 릴리스
+- 비밀번호는 운영체제의 보안 저장소로 암호화해 이 컴퓨터에만 저장합니다.
+- 앱이 연결하는 곳은 등록한 NAS, 업데이트를 확인하는 GitHub, QuickConnect를 쓸 때의 Synology 서버입니다.
+- 사용 기록을 모으지 않습니다.
 
-설치 파일은 [GitHub](https://github.com/zardkim/nas-drive/releases)와 [Gitea](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에 같은 것을 올린다. 앱의 업데이트 알림은 GitHub의 최신 릴리스를 본다.
+## 문서
 
-1. `package.json`의 버전을 올리고 커밋한다.
-2. 바뀐 점을 파일에 적고 `scripts/release.sh <파일>`을 실행한다.
+- 사용 설명서와 개발 문서: [GitHub 위키](https://github.com/zardkim/nas-drive/wiki), [Gitea 위키](https://gitea.nurilab.pe.kr/nuricom/nas-drive/wiki)
+- [바뀐 점](CHANGELOG.md)
+- [문제 알리기](https://github.com/zardkim/nas-drive/issues)
 
-Windows 파일은 이 서버에서, Mac 파일은 GitHub Actions의 "Mac 빌드"에서 만든다. "Mac 빌드"를 직접 실행하면 릴리스 없이 시험 빌드를 받을 수 있다.
+앱에 포함한 오픈 소스의 라이선스는 앱의 **설정 > 정보**에서 볼 수 있습니다. 영상 재생에는 별도 프로그램인 [FFmpeg](https://ffmpeg.org)(GPL)를 함께 넣었습니다.
 
-## 실제 NAS 확인 (`npm run probe`)
-
-DSM 7 이상에서 로그인, OTP 생략, 파일 작업, 이어받기, 대용량 전송이 되는지 확인한다.
-
-1. DSM에서 시험용 공유 폴더와, 그 폴더에만 읽기/쓰기 권한이 있는 계정을 만든다. File Station 사용 권한이 필요하다.
-2. OTP 생략을 확인하려면 그 계정에 2단계 인증을 켠다.
-3. 터미널에서 `npm run probe`를 실행하고 묻는 대로 입력한다.
-
-지정한 폴더 안에 새 폴더를 만들어 그 안에서만 작업하고 지운다. 결과는 `probe-result.json`에 남으며 주소, 계정, 비밀번호는 적지 않는다.
-시험이 끝나면 DSM의 신뢰할 수 있는 기기 목록에서 "NAS Drive 확인 도구"를 지워도 된다.
-
-## 구조
-
-| 경로 | 내용 |
-|---|---|
-| `src/nas/` | NAS 연결 코드 |
-| `src/main/` | 앱 본체: 창, 연결 관리, 전송 목록, 저장 |
-| `src/preload/` | 화면과 본체 사이의 통로 |
-| `src/renderer/` | 화면 |
-| `src/shared/` | 양쪽이 같이 쓰는 타입과 테마 값 |
-| `tests/e2e/` | 실제 앱을 조작하는 시험 |
-| `tests/mock-dsm.ts` | 공식 명세로 만든 가짜 DSM |
-| `tools/probe.ts` | 실제 NAS 확인 도구 |
-| `design/` | 화면 디자인 원본 |
+NAS Drive는 Synology Inc.와 관계없는 개인 프로젝트입니다.

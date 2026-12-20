@@ -1,0 +1,65 @@
+# NAS Drive
+
+[한국어](README.md) | **English**
+
+A Windows and Mac app for using several Synology NAS and your own computer in one window, like File Explorer or Finder.
+
+![A home NAS and an office NAS open together](docs/images/main-en.png)
+
+## What it does
+
+- **Several NAS in one window:** Each NAS has its own icon color and tab. If one goes offline, work on the others continues.
+- **File operations:** Upload, download, copy, move, rename and delete. Open your computer's drives too, and move files to and from a NAS.
+- **Open without downloading:** Videos, music, photos, PDFs and text. Videos that can't play as they are get converted during playback.
+- **Fast search:** File names are indexed in advance, so you can search every NAS at once.
+- **Favorites:** Keep the folders you use most at the top left.
+- **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.
+- **Looks:** Windows 11 and Mac styles, light and dark, Korean and English.
+
+| Search every NAS | View photos |
+|---|---|
+| ![Search results](docs/images/search-en.png) | ![Photo viewer](docs/images/viewer-en.png) |
+| **Mac style, dark** | **Settings** |
+| ![Tile view](docs/images/mac-dark-en.png) | ![Settings](docs/images/settings-en.png) |
+
+## Requirements
+
+- Windows 10/11 (x64) or macOS (Apple Silicon or Intel)
+- A Synology NAS running DSM 7 or later, and an account that can use File Station
+
+## Install
+
+Download from [GitHub Releases](https://github.com/zardkim/nas-drive/releases/latest) or [Gitea Releases](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases). The files are identical.
+
+| Computer | File |
+|---|---|
+| Windows | `x64.exe` (or `x64.zip` to run without installing) |
+| Mac, Apple Silicon | `mac-arm64.dmg` |
+| Mac, Intel | `mac-x64.dmg` |
+
+The app isn't signed with a paid certificate, so you'll see a warning the first time.
+
+- **Windows:** Click "More info", then "Run anyway".
+- **Mac:** Move the app to Applications, then run this once in Terminal:
+
+```bash
+xattr -cr "/Applications/NAS Drive.app"
+```
+
+The app tells you when a new version is out and updates when you click.
+
+## Privacy
+
+- Passwords are encrypted with the operating system's secure storage and kept only on your computer.
+- The app connects to the NAS you add, GitHub to check for updates, and Synology's servers when you use QuickConnect.
+- No usage data is collected.
+
+## Documentation
+
+- User guide and developer docs: [GitHub wiki](https://github.com/zardkim/nas-drive/wiki), [Gitea wiki](https://gitea.nurilab.pe.kr/nuricom/nas-drive/wiki)
+- [Changelog](CHANGELOG.md) (Korean and English)
+- [Report a problem](https://github.com/zardkim/nas-drive/issues)
+
+Licenses for the open source software in the app are listed under **Settings > About**. Video playback uses [FFmpeg](https://ffmpeg.org) (GPL), a separate program included with the app.
+
+NAS Drive is a personal project and is not affiliated with Synology Inc.

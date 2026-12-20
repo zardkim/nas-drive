@@ -223,6 +223,14 @@ interface NasProvider {
 - **NAS 설정 내보내기와 가져오기:** 기본은 비밀번호와 승인한 인증서를 뺀다. 비밀번호를 넣으려면 파일 암호를 정해야 하며 scrypt와 AES-256-GCM으로 잠근다. OTP 기기 기억은 옮기지 않는다.
 - **Windows 자동 시작:** 설치본에서만 보인다. `--hidden`으로 켜서 트레이에서 시작한다. 상태는 저장하지 않고 Windows에 물어본다. 앱을 지우면 등록도 지운다 (`build/installer.nsh`).
 
+### 0.0.8에서 바꾼 것 (사용자 요청)
+
+- **즐겨찾기:** 폴더만 넣는다. NAS를 목록에서 지우면 그 NAS의 즐겨찾기도 지우고, 앱에서 폴더 이름을 바꾸면 따라간다.
+- **탭:** 이름을 줄이지 않는다. 다 들어가지 않으면 옆으로 넘긴다.
+- **설정 > 정보:** 소개, 버전, 링크, 오픈 소스 라이선스 전문. 라이선스는 빌드할 때 실제로 들어간 패키지에서 모은다.
+- **배포:** 시험, 빌드, 릴리스를 모두 GitHub Actions에서 한다. Gitea 릴리스는 GitHub에 공개된 파일을 내려받아 올린다.
+- **문서:** README는 소개와 화면, 개발 문서는 위키. 둘 다 한글과 영문이다. 위키의 원본은 `docs/wiki`이고 `scripts/wiki.sh`로 올린다.
+
 ### 0.0.7에서 바꾼 것 (사용자 요청)
 
 - **내 컴퓨터** (`src/nas/local.ts`): 드라이브와 자주 쓰는 폴더를 NAS와 같은 화면에서 연다. NAS와 내 컴퓨터 사이, 내 컴퓨터 안에서 복사하고 옮긴다. 이동은 모두 전송한 뒤 원본을 지우며, 건너뛴 파일과 그사이 바뀐 파일은 남긴다. 삭제는 휴지통으로 보낸다. 색인은 만들지 않는다. NAS에서 다른 NAS로 바로 보내는 것은 아직 없다.
@@ -274,14 +282,13 @@ interface NasProvider {
 
 | 위치 | 역할 |
 |---|---|
-| Gitea `nuricom/nas-drive` (비공개) | 정본. 개발, 커밋, 확인은 모두 여기서 한다 |
-| GitHub `zardkim/nas-drive` (공개) | Mac 빌드와 배포. 앱의 업데이트가 여기를 본다 |
+| Gitea `nuricom/nas-drive` (공개) | 정본. 개발과 커밋. 릴리스에는 GitHub과 같은 파일을 올린다 |
+| GitHub `zardkim/nas-drive` (공개) | 시험, 빌드, 배포, 문제 접수. 앱의 업데이트가 여기를 본다 |
 
-- **확인용 빌드:** 이 서버에서 `scripts/dist.sh`로 Windows 설치 파일과 zip을 만든다. 공개 빌드 이미지(`electronuserland/builder`)를 다이제스트로 고정해 쓴다.
-- **GitHub으로 보내는 방법:** 로컬에 GitHub remote를 추가하지 않는다. Gitea의 push mirror를 쓰는 것이 원칙이지만 GitHub 토큰 등록이 필요해 아직 설정하지 않았다. 그전까지는 Gitea에 올린 커밋을 `git push https://github.com/zardkim/nas-drive.git main`으로 보낸다.
-- **릴리스:** 새 버전은 GitHub와 Gitea 양쪽에 올린다 (2026-12-20 결정). `scripts/release.sh`가 Windows 빌드, GitHub 릴리스, Mac 파일 대기, 해시 확인, Gitea 릴리스를 차례로 한다.
-- **Mac 빌드:** GitHub Actions(`.github/workflows/mac.yml`)에서만 만든다. dmg와 업데이트용 zip(Intel, Apple Silicon)을 임시 서명하고, 실제 Mac에서 앱 조작 시험과 업데이트 교체를 확인한다.
-- **Mac에서 미리 확인:** Actions에서 "Mac 빌드"를 태그 없이 직접 실행하면 시험 빌드를 내려받을 수 있다.
+- **GitHub으로 보내는 방법:** 로컬에 GitHub remote를 추가하지 않는다. Gitea의 push mirror를 쓰는 것이 원칙이지만 GitHub 토큰 등록이 필요해 아직 설정하지 않았다. 그전까지는 `scripts/release.sh`가 같은 커밋을 양쪽에 올린다.
+- **빌드와 릴리스 (2026-12-20 변경):** GitHub Actions(`.github/workflows/release.yml`)가 실제 Windows와 Mac에서 시험하고 빌드한 뒤, 모두 통과하면 파일 6개를 한 번에 공개한다. 이 서버에서는 빌드하지 않는다.
+- **Gitea 릴리스:** `scripts/release.sh`가 GitHub에 공개된 파일을 내려받아 해시를 확인하고 그대로 올린다.
+- **미리 확인:** `ci/`로 시작하는 브랜치를 GitHub에 올리면 공개하지 않고 시험과 빌드만 한다.
 - **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 직접 만들었다 (`src/main/update.ts`).
   - 시작할 때와 6시간마다 GitHub `zardkim/nas-drive`의 최신 릴리스를 확인한다. 초안과 시험판(pre-release)은 무시한다.
   - 이 컴퓨터용 파일이 릴리스에 올라온 뒤에만 알린다. 파일 이름은 빌드가 만든 그대로 둔다.

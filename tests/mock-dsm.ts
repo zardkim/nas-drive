@@ -9,7 +9,7 @@ import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
-import { basename, join, posix } from 'node:path'
+import { join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
 /** 실제 NAS와 프록시에서 있을 수 있는 다른 응답. 폴더 목록은 되는데 파일만 못 읽는 경우다 */
@@ -39,6 +39,11 @@ const APIS: Record<string, [string, number, number]> = {
   'SYNO.FileStation.Thumb': ['entry.cgi', 1, 3],
 }
 
+// Windows에 저장할 수 없는 글자는 다른 글자로 바꿔 둔다. NAS에서는 쓸 수 있는 이름이다
+const win = process.platform === 'win32'
+const enc = (n: string) => (win ? n.replace(/[<>:"|?*\\]/g, (c) => String.fromCharCode(0xf000 + c.charCodeAt(0))) : n)
+const dec = (n: string) => (win ? n.replace(/[\uf000-\uf07f]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xf000)) : n)
+
 export async function startMock(o: MockOptions = {}) {
   const base = await mkdtemp(join(tmpdir(), 'mock-dsm-'))
   const root = join(base, 'volume1')
@@ -54,7 +59,7 @@ export async function startMock(o: MockOptions = {}) {
 
   const real = (p: string) => {
     if (!p.startsWith('/') || posix.normalize(p) !== p) throw new Fail(418)
-    return join(root, p)
+    return join(root, enc(p))
   }
   const must = (p: string) => {
     const r = real(p)
@@ -63,7 +68,7 @@ export async function startMock(o: MockOptions = {}) {
   }
   const item = async (p: string) => {
     const s = await stat(real(p))
-    return { path: p, name: basename(p), isdir: s.isDirectory(), additional: { size: s.size, time: { mtime: Math.floor(s.mtimeMs / 1000) } } }
+    return { path: p, name: posix.basename(p), isdir: s.isDirectory(), additional: { size: s.size, time: { mtime: Math.floor(s.mtimeMs / 1000) } } }
   }
   const param = (q: URLSearchParams, k: string) => {
     const v = q.get(k)
@@ -111,12 +116,12 @@ export async function startMock(o: MockOptions = {}) {
     session(q)
     switch (`${api.split('.').pop()}.${method}`) {
       case 'List.list_share': {
-        const shares = await Promise.all((await readdir(root)).sort().map((n) => item(`/${n}`)))
+        const shares = await Promise.all((await readdir(root)).map(dec).sort().map((n) => item(`/${n}`)))
         return { total: shares.length, offset: 0, shares }
       }
       case 'List.list': {
         const dir = param(q, 'folder_path')
-        const names = (await readdir(must(dir))).sort()
+        const names = (await readdir(must(dir))).map(dec).sort()
         const from = param(q, 'offset'), limit = param(q, 'limit')
         return { total: names.length, offset: from, files: await Promise.all(names.slice(from, limit ? from + limit : undefined).map((n) => item(posix.join(dir, n)))) }
       }
@@ -145,7 +150,7 @@ export async function startMock(o: MockOptions = {}) {
         return start(async () => {
           const dest = param(q, 'dest_folder_path')
           for (const p of param(q, 'path')) {
-            const to = real(posix.join(dest, basename(p)))
+            const to = real(posix.join(dest, posix.basename(p)))
             if (existsSync(to)) {
               if (!q.has('overwrite')) throw new Fail(1003)
               if (!param(q, 'overwrite')) continue
@@ -190,7 +195,7 @@ export async function startMock(o: MockOptions = {}) {
     const field = (k: string) => new RegExp(`name="${k}"\\r\\n\\r\\n([^\\r]*)\\r\\n`).exec(text)?.[1]
     const name = /filename="([^"]*)"/.exec(text)![1]!.replaceAll('%22', '"')
     const dir = field('path') ?? ''
-    const to = join(must(dir), name)
+    const to = join(must(dir), enc(name))
     const overwrite = field('overwrite')
     const skip = existsSync(to) && overwrite === 'false'
     if (existsSync(to) && overwrite === undefined) throw new Fail(1805)
@@ -229,7 +234,7 @@ export async function startMock(o: MockOptions = {}) {
     const from = m ? Number(m[1]) : 0
     const to = m?.[2] ? Math.min(Number(m[2]), size - 1) : size - 1
     res.writeHead(m ? 206 : 200, {
-      'Content-Type': o.quirk === 'no-disposition' ? (/\.json$/.test(p) ? 'application/json' : /\.txt$/.test(p) ? 'text/plain' : 'image/jpeg') : 'application/octet-stream', 'Content-Length': size ? to - from + 1 : 0, ...(o.quirk === 'no-disposition' ? {} : { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(basename(p))}` }),
+      'Content-Type': o.quirk === 'no-disposition' ? (/\.json$/.test(p) ? 'application/json' : /\.txt$/.test(p) ? 'text/plain' : 'image/jpeg') : 'application/octet-stream', 'Content-Length': size ? to - from + 1 : 0, ...(o.quirk === 'no-disposition' ? {} : { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(posix.basename(p))}` }),
       ...(m ? { 'Content-Range': `bytes ${from}-${to}/${size}` } : {}),
     })
     seen.downloading++
