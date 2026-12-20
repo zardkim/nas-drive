@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { ConnectionView, FileItem, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
+import { addressText } from '../shared/address.ts'
+import { canOpenOutside, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, SettingsDialog, UpdateButton } from './dialogs.tsx'
 import { Files } from './Files.tsx'
 import { date, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
-import { FileIcon, Icon, type IconName } from './icons.tsx'
-import { Sidebar } from './Sidebar.tsx'
+import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
+import { nasColor, Sidebar } from './Sidebar.tsx'
+import { Viewer, type Viewing } from './Viewer.tsx'
 
 const nas = window.nas
 const mac = nas.platform === 'darwin'
@@ -46,13 +49,21 @@ export function App({ first }: { first: State }) {
   const { conn, path } = tab.at
   const connection = connections.find((c) => c.id === conn)
   const online = connection?.status === 'connected'
-  const change = (f: (t: Tab) => Tab) => setTabs((l) => l.map((t) => (t.key === tab.key ? f(t) : t)))
-  const go = (at: Place) => change((t) => (t.at.conn === at.conn && t.at.path === at.path ? t : { ...t, at, back: [...t.back, t.at].slice(-100), next: [] }))
+  const change = (f: (t: Tab) => Tab, key = tab.key) => setTabs((l) => l.map((t) => (t.key === key ? f(t) : t)))
+  const go = (at: Place, key?: number) => change((t) => (t.at.conn === at.conn && t.at.path === at.path ? t : { ...t, at, back: [...t.back, t.at].slice(-100), next: [] }), key)
+  /** NAS마다 탭을 따로 쓴다. 이미 열린 탭이 있으면 그 탭으로 간다. path가 없으면 보던 폴더를 유지한다 */
+  const goNas = (id: string, path?: string) => {
+    if (id === conn || !connection) return go({ conn: id, path: path ?? '/' })
+    const t = tabs.find((x) => x.at.conn === id)
+    if (!t) return addTab({ conn: id, path: path ?? '/' })
+    setActive(t.key)
+    if (path) go({ conn: id, path }, t.key)
+  }
   const goBack = () => change((t) => (t.back.length ? { ...t, at: t.back.at(-1)!, back: t.back.slice(0, -1), next: [t.at, ...t.next] } : t))
   const goNext = () => change((t) => (t.next.length ? { ...t, at: t.next[0]!, next: t.next.slice(1), back: [...t.back, t.at] } : t))
   const goUp = () => path !== '/' && go({ conn, path: parentOf(path) })
-  const addTab = () => {
-    const t: Tab = { key: nextTab++, at: tab.at, back: [], next: [] }
+  const addTab = (at = tab.at) => {
+    const t: Tab = { key: nextTab++, at, back: [], next: [] }
     setTabs((l) => [...l, t])
     setActive(t.key)
   }
@@ -61,11 +72,13 @@ export function App({ first }: { first: State }) {
     setTabs((l) => l.filter((t) => t.key !== k))
     if (k === tab.key) setActive((tabs[i + 1] ?? tabs[i - 1])!.key)
   }
-  // 지운 NAS를 보던 탭은 남은 NAS로 옮긴다
+  // 지운 NAS를 보던 탭은 닫는다. 남은 탭이 없으면 첫 NAS를 연다
   useEffect(() => {
     if (!connections.length || tabs.every((t) => connections.some((c) => c.id === t.at.conn))) return
-    const at = { conn: connections[0]!.id, path: '/' }
-    setTabs((l) => l.map((t) => (connections.some((c) => c.id === t.at.conn) ? t : { ...t, at, back: [], next: [] })))
+    const left = tabs.filter((t) => connections.some((c) => c.id === t.at.conn))
+    if (!left.length) left.push({ ...tabs[0]!, at: { conn: connections[0]!.id, path: '/' }, back: [], next: [] })
+    setTabs(left)
+    setActive((k) => (left.some((t) => t.key === k) ? k : left[0]!.key))
   }, [connections, tabs])
 
   // ---- 목록 ----
@@ -125,11 +138,11 @@ export function App({ first }: { first: State }) {
   const [panel, setPanel] = useState(false)
   const main = useRef<HTMLElement>(null)
 
-  const openConnect = (edit?: ConnectionView) => setDialog(<ConnectDialog edit={edit} onClose={close} onDone={(id) => attempt(async () => {
+  const openConnect = (edit?: ConnectionView) => setDialog(<ConnectDialog edit={edit} others={connections.filter((c) => c.id !== edit?.id)} dark={dark} onClose={close} onDone={(id) => attempt(async () => {
     // 새 NAS가 목록에 들어온 뒤에 이동해야 한다. 먼저 이동하면 없는 NAS로 보고 되돌린다
     setState(await nas.state())
     close()
-    if (id !== conn) go({ conn: id, path: '/' })
+    if (!edit) goNas(id)
     refresh()
   })} />)
   const confirm = (title: string, text: string, action: string, onYes: () => void) => setDialog(<ConfirmDialog title={title} text={text} action={action} danger onYes={onYes} onClose={close} />)
@@ -137,6 +150,7 @@ export function App({ first }: { first: State }) {
 
   // ---- 작업 ----
   const [clip, setClip] = useState<Clip>()
+  const [viewing, setViewing] = useState<Viewing>()
   const writable = online && path !== '/'
   const uploadStaged = async (s: Staged | null) => {
     if (!s) return
@@ -146,8 +160,8 @@ export function App({ first }: { first: State }) {
     newFolder: () => setDialog(<NameDialog title="새 폴더" initial="새 폴더" action="만들기" isDir onClose={close} onSubmit={async (n) => { await nas.mkdir(conn, path, n); refresh() }} />),
     upload: () => attempt(async () => uploadStaged(await nas.pickUpload(false))),
     uploadFolder: () => attempt(async () => uploadStaged(await nas.pickUpload(true))),
-    download: () => attempt(async () => {
-      const s = await nas.pickDownload(conn, picked)
+    download: (list = picked) => attempt(async () => {
+      const s = await nas.pickDownload(conn, list)
       if (s) askPolicy(s.conflicts, true, (p) => attempt(() => nas.download(s.token, p)))
     }),
     copy: (move: boolean) => setClip({ conn, paths: picked.map((i) => i.path), move }),
@@ -168,12 +182,22 @@ export function App({ first }: { first: State }) {
       const what = picked.length === 1 ? `'${picked[0]!.name}'을(를)` : `${picked.length}개 항목을`
       confirm('삭제할까요?', `${what} ${connection!.name}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.`, '삭제', () => attempt(() => nas.remove(conn, list)))
     },
-    open: (i: FileItem) => (i.isDir ? go({ conn, path: i.path }) : act.download()),
+    open: (i: FileItem) => {
+      if (i.isDir) return go({ conn, path: i.path })
+      const k = openKind(i.name)
+      if (k === 'app') return act.outside(i)
+      if (!k) return act.download()
+      setViewing({ conn, item: i, list: items.filter((x) => !x.isDir && openKind(x.name) === k) })
+    },
+    outside: (i: FileItem) => attempt(async () => {
+      await nas.openOutside(conn, i)
+      setNotice(`${i.name}을(를) 받아서 기본 앱으로 엽니다. 읽기 전용 사본입니다`)
+    }),
   }
   const can = { one: writable && picked.length === 1, some: writable && picked.length > 0, paste: writable && !!clip }
   const K = (win: string, m: string) => (mac ? m : win)
   const commands: [string, IconName, boolean, () => void][] = [
-    ['새 폴더', 'newFolder', writable, act.newFolder], ['업로드', 'upload', writable, act.upload], ['다운로드', 'download', can.some, act.download], ['복사', 'copy', can.some, () => act.copy(false)],
+    ['새 폴더', 'newFolder', writable, act.newFolder], ['업로드', 'upload', writable, act.upload], ['다운로드', 'download', can.some, () => act.download()], ['복사', 'copy', can.some, () => act.copy(false)],
     ['붙여넣기', 'paste', can.paste, act.paste], ['이름 변경', 'rename', can.one, act.rename], ['삭제', 'remove', can.some, act.remove],
   ]
 
@@ -196,7 +220,7 @@ export function App({ first }: { first: State }) {
     setCursor(index)
   }
   const onKey = (e: globalThis.KeyboardEvent) => {
-    if (dialog || settingsOpen || menu || (e.target as HTMLElement).closest('input')) return
+    if (dialog || settingsOpen || menu || viewing || (e.target as HTMLElement).closest('input')) return
     const mod = mac ? e.metaKey : e.ctrlKey
     const k = e.key.toLowerCase()
     const done = (run: () => void) => { e.preventDefault(); run() }
@@ -204,7 +228,7 @@ export function App({ first }: { first: State }) {
     if (mod && k === 'c' && can.some) return done(() => act.copy(false))
     if (mod && k === 'x' && can.some) return done(() => act.copy(true))
     if (mod && k === 'v' && can.paste) return done(act.paste)
-    if (mod && k === 't') return done(addTab)
+    if (mod && k === 't') return done(() => addTab())
     if (mod && k === 'w' && tabs.length > 1) return done(() => closeTab(tab.key))
     if (e.key === 'F5' || (mod && k === 'r')) return done(refresh)
     if ((e.altKey && k === 'arrowleft') || (mac && mod && k === '[')) return done(goBack)
@@ -237,8 +261,9 @@ export function App({ first }: { first: State }) {
     if (!selected.has(i.path)) pick(index, { ctrl: false, shift: false })
     // 선택이 바뀐 뒤의 동작을 쓰도록 실행은 다음 렌더의 act로 한다
     setMenu({ x: e.clientX, y: e.clientY, items: [
-      { label: i.isDir && !many ? '열기' : '다운로드', keys: 'Enter', run: () => (i.isDir && !many ? latest.current.act.open(i) : latest.current.act.download()) },
-      ...(i.isDir && !many ? [{ label: '다운로드', off: path === '/', run: () => latest.current.act.download() }] : []), null,
+      ...(!many && (i.isDir || openKind(i.name)) ? [{ label: '열기', keys: 'Enter', run: () => latest.current.act.open(i) }] : []),
+      ...(!many && !i.isDir && openKind(i.name) !== 'app' && canOpenOutside(i.name) ? [{ label: '기본 앱으로 열기', run: () => latest.current.act.outside(i) }] : []),
+      { label: '다운로드', off: path === '/', run: () => latest.current.act.download() }, null,
       { label: '복사', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: '잘라내기', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) }, null,
       { label: '이름 변경', keys: 'F2', off: !writable || many, run: () => latest.current.act.rename() }, { label: '삭제', keys: K('Delete', '⌘⌫'), off: !writable, run: () => latest.current.act.remove() },
     ] })
@@ -304,33 +329,33 @@ export function App({ first }: { first: State }) {
   return (
     <div className={`app ${key}`} onDragOver={(e) => { e.preventDefault(); if (!(e.target as HTMLElement).closest('main')) e.dataTransfer.dropEffect = 'none' }} onDrop={(e) => e.preventDefault()}>
       <header className="titlebar">
-        {!mac && <div className="brand"><Icon name="nas" /><span>NAS Drive</span></div>}
+        {!mac && <div className="brand"><Logo /><span>NAS Drive</span></div>}
         <div className="tabs">
           {tabs.map((t) => (
             <div key={t.key} className={`tab${t.key === tab.key ? ' on' : ''}`}>
               <button type="button" className="go" aria-pressed={t.key === tab.key} onClick={() => setActive(t.key)}>
-                <b className="clip">{t.at.path === '/' ? '공유 폴더' : nameOf(t.at.path)}</b><small>{connections.find((c) => c.id === t.at.conn)?.name}</small>
+                <Icon name="nas" size={15} color={nasColor(connections.find((c) => c.id === t.at.conn), dark)} /><b className="clip">{t.at.path === '/' ? '공유 폴더' : nameOf(t.at.path)}</b><small>{connections.find((c) => c.id === t.at.conn)?.name}</small>
               </button>
               {tabs.length > 1 && <button type="button" className="x" aria-label="탭 닫기" onClick={() => closeTab(t.key)}><Icon name="close" size={12} /></button>}
             </div>
           ))}
         </div>
-        {connections.length > 0 && <button type="button" className="plain add" aria-label="새 탭" title="새 탭" onClick={addTab}><Icon name="plus" size={14} /></button>}
+        {connections.length > 0 && <button type="button" className="plain add" aria-label="새 탭" title="새 탭" onClick={() => addTab()}><Icon name="plus" size={14} /></button>}
       </header>
       <div className="address">
         {([['뒤로', 'back', tab.back.length > 0, goBack], ['앞으로', 'forward', tab.next.length > 0, goNext], ['위로', 'up', path !== '/', goUp], ['새로 고침', 'refresh', online, refresh]] as [string, IconName, boolean, () => void][]).map(([label, icon, on, run]) => (
           <button key={label} type="button" className="plain square" aria-label={label} title={label} disabled={!on} onClick={run}><Icon name={icon} /></button>
         ))}
         <nav className="crumbs" aria-label="현재 위치">
-          {connection && <button type="button" onClick={() => go({ conn, path: '/' })}>{connection.name}</button>}
+          {connection && <button type="button" onClick={() => go({ conn, path: '/' })}><Icon name="nas" size={16} color={nasColor(connection, dark)} />{connection.name}</button>}
           {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
         </nav>
-        <input type="search" aria-label="현재 폴더에서 찾기" placeholder="현재 폴더에서 찾기" value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
+        <div className="search"><Icon name="search" size={17} /><input type="search" aria-label="현재 폴더에서 찾기" placeholder="현재 폴더에서 찾기" value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} /></div>
         <UpdateButton update={update} />
         <button type="button" className="plain square" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>
       <div className="body">
-        <Sidebar connections={connections} place={tab.at} version={version} go={go} onMenu={nasMenu} onAdd={() => openConnect()} />
+        <Sidebar connections={connections} place={tab.at} version={version} dark={dark} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
         <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); main.current!.focus() } }}
           onDragOver={onDrag} onDragLeave={(e) => { if (!main.current!.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
           <div className="commands">
@@ -343,12 +368,12 @@ export function App({ first }: { first: State }) {
           {dragging && <div className="drop">{crumbs.at(-1)}에 업로드</div>}
         </main>
         <aside className="info" aria-label="선택한 항목 정보">
-          {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <Icon name="nas" size={72} />}
+          {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <Icon name="nas" size={72} color={nasColor(connection, dark)} />}
           <h2>{sel ? sel.name : picked.length ? `${picked.length}개 선택` : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
           <dl>
             {sel ? <><dt>종류</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>크기</dt><dd>{size(sel.size)}</dd></>}<dt>수정</dt><dd>{date(sel.mtime)}</dd></>
               : picked.length ? <><dt>파일 합계</dt><dd>{size(total)}</dd></>
-              : path === '/' && connection ? <><dt>주소</dt><dd>{connection.host}:{connection.port}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
+              : path === '/' && connection ? <><dt>주소</dt><dd>{connection.protocol}://{addressText(connection)}{connection.protocol === 'http' ? `:${connection.port}` : ''}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
             {path !== '/' && <><dt>위치</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
           </dl>
         </aside>
@@ -375,6 +400,7 @@ export function App({ first }: { first: State }) {
       )}
       {notice && <div className="notice" role="alert"><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></div>}
       {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
+      {viewing && <Viewer {...viewing} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i]) }} onOutside={(i) => { setViewing(undefined); act.outside(i) }} />}
       {settingsOpen && <SettingsDialog settings={settings} update={update} dark={dark} set={setSettings} onClose={() => setSettingsOpen(false)} />}
       {dialog}
     </div>

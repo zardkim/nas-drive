@@ -22,7 +22,7 @@ async function mockFor(t: TestContext, o: MockOptions = {}) {
   t.after(() => m.stop())
   return m
 }
-const input = (m: MockDsm, o: Partial<ConnectionInput> = {}): ConnectionInput => ({ name: '집', host: m.host, port: m.port, account: m.account, password: m.password, save: true, remember: true, ...o })
+const input = (m: MockDsm, o: Partial<ConnectionInput> = {}): ConnectionInput => ({ name: '집', protocol: 'https', useOtp: true, host: m.host, port: m.port, account: m.account, password: m.password, save: true, remember: true, ...o })
 async function add(c: Connections, i: ConnectionInput): Promise<string> {
   const first = await c.connect(i)
   assert.ok(!first.ok && first.reason === 'certificate')
@@ -56,6 +56,25 @@ test('인증서를 승인해야 연결하고, 다시 켜면 OTP 없이 연결된
   const again = await manager(t, path)
   await again.c.startAll()
   assert.equal(again.c.views()[0]!.status, 'connected')
+})
+
+test('http로 바꾸면 저장된 비밀번호를 암호화하지 않은 채로 보내지 않는다', async (t) => {
+  const m = await mockFor(t)
+  const { c } = await manager(t)
+  const id = await add(c, input(m))
+  const r = await c.connect(input(m, { id, protocol: 'http', password: undefined }))
+  assert.ok(!r.ok && r.reason === 'login')
+})
+
+test('OTP를 매번 묻기로 하면 기기를 기억하지 않고, 다시 켰을 때 로그인을 시도하지 않는다', async (t) => {
+  const m = await mockFor(t, { otp: '123456', plain: true })
+  const { c, path } = await manager(t)
+  assert.ok((await c.connect(input(m, { protocol: 'http', remember: false, otp: '123456' }))).ok)
+  const again = await manager(t, path)
+  const before = m.seen.requests
+  await again.c.startAll()
+  assert.equal(again.c.views()[0]!.status, 'login')
+  assert.equal(m.seen.requests, before)
 })
 
 test('저장하지 않으면 다시 켰을 때 비밀번호를 묻는다', async (t) => {

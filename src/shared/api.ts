@@ -1,5 +1,6 @@
 // 화면과 메인 프로세스가 주고받는 것. 비밀번호 원문, 세션, 내 컴퓨터의 파일 경로는 화면으로 보내지 않는다.
 import type { FileItem } from '../nas/types.ts'
+import type { Protocol } from './address.ts'
 export type { FileItem }
 
 export type Settings = {
@@ -10,13 +11,15 @@ export type Settings = {
 }
 export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {
-  id: string; name: string; host: string; port: number; account: string
-  save: boolean; remember: boolean; status: ConnectionStatus; error?: string
+  id: string; name: string; protocol: Protocol; host: string; port: number; account: string
+  save: boolean; useOtp: boolean; remember: boolean; color: number; status: ConnectionStatus; error?: string
 }
 export type ConnectionInput = {
-  id?: string; name: string; host: string; port: number; account: string
+  id?: string; name: string; protocol: Protocol; host: string; port: number; account: string
   /** 비워 두면 저장된 비밀번호를 쓴다 */
-  password?: string; otp?: string; save: boolean; remember: boolean
+  password?: string; save: boolean; color?: number
+  /** remember: 이 기기에서는 OTP를 다시 묻지 않는다 */
+  useOtp: boolean; otp?: string; remember: boolean
   /** 사용자가 승인한 인증서 지문 */
   approve?: string
 }
@@ -58,6 +61,8 @@ export type Api = {
   download(token: string, policy: Policy): Promise<void>
   transfer(id: string, paths: string[], dest: string, move: boolean, policy: Policy): Promise<void>
   remove(id: string, paths: string[]): Promise<void>
+  /** 읽기 전용 사본을 받아 컴퓨터의 기본 앱으로 연다 */
+  openOutside(id: string, item: FileItem): Promise<void>
   cancelJob(id: number): Promise<void>
   retryJob(id: number): Promise<void>
   clearJobs(): Promise<void>

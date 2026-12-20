@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -15,8 +15,16 @@ if (shots) await mkdir(shots, { recursive: true })
 const work = await mkdtemp(join(tmpdir(), 'nas-drive-e2e-'))
 const home = await startMock({ otp: '123456' })
 const office = await startMock()
+const cabin = await startMock({ plain: true })
 for (const d of ['1일차 성산', '2일차 협재', '동영상 원본']) await mkdir(join(home.root, 'photo', '2026 제주 여행', d), { recursive: true })
 for (const [n, s] of [['성산일출봉_01.jpg', 8_400_000], ['성산일출봉_02.jpg', 7_900_000], ['성산일출봉_10.jpg', 7_000_000], ['여행 경비.xlsx', 42_000], ['일정표.docx', 86_000], ['메모.txt', 3000]] as const) await writeFile(join(home.root, 'photo', '2026 제주 여행', n), Buffer.alloc(s))
+const media = join(home.root, 'photo', '자료')
+await cp(join(import.meta.dirname, 'fixtures'), media, { recursive: true })
+await writeFile(join(media, '사진2.png'), '그림이 아님')
+await writeFile(join(media, '옛글.txt'), Buffer.from([0xb0, 0xa1, 0xb3, 0xaa, 0xb4, 0xd9])) // EUC-KR '가나다'
+await writeFile(join(media, '페이지.html'), '<script>alert(1)</script>안녕')
+await writeFile(join(media, '보고서.docx'), '문서')
+await writeFile(join(media, '설치.exe'), 'MZ')
 await mkdir(join(office.root, 'test', '많음'))
 for (let i = 0; i < 10_000; i += 500) await Promise.all(Array.from({ length: 500 }, (_, k) => writeFile(join(office.root, 'test', '많음', `파일 ${i + k}.txt`), '')))
 await mkdir(join(work, 'down'))
@@ -69,8 +77,9 @@ try {
   await step('첫 NAS 추가: 인증서 승인과 OTP', async () => {
     await page.getByRole('main').getByRole('button', { name: 'NAS 추가' }).click()
     await page.getByLabel('표시 이름').fill('집 NAS')
-    await page.getByLabel('주소').fill(home.host)
-    await page.getByLabel('포트').fill(String(home.port))
+    assert.equal(await page.getByLabel('포트').count(), 0)
+    await page.getByLabel('주소').fill(`https://${home.host}:${home.port}/`)
+    assert.equal(await page.getByLabel('주소').inputValue(), `${home.host}:${home.port}`)
     await page.getByLabel('계정').fill(home.account)
     await page.getByLabel('비밀번호').fill(home.password)
     await button('연결').click()
@@ -78,7 +87,12 @@ try {
     assert.equal(home.seen.requests, 0)
     await shot('인증서')
     await button('이 인증서 신뢰').click()
-    await page.getByLabel('OTP', { exact: true }).fill('123456')
+    // 쓰지 않는다고 했는데 NAS가 요구하면 켜서 알려 준다
+    await page.getByText('OTP를 입력해야 합니다').waitFor()
+    assert.ok(await page.getByLabel('OTP 사용').isChecked())
+    assert.ok(!(await page.getByLabel('이 기기에서 다시 묻지 않기').isChecked()))
+    await page.getByLabel('이 기기에서 다시 묻지 않기').check()
+    await page.getByLabel('OTP 번호').fill('123456')
     await shot('연결')
     await button('연결').click()
     await row('photo').waitFor()
@@ -86,8 +100,8 @@ try {
   await step('두 번째 NAS 추가', async () => {
     await page.getByLabel('NAS 목록').getByRole('button', { name: 'NAS 추가' }).click()
     await page.getByLabel('표시 이름').fill('사무실 NAS')
-    await page.getByLabel('주소').fill(office.host)
-    await page.getByLabel('포트').fill(String(office.port))
+    assert.equal(await page.getByLabel('OTP 번호').count(), 0)
+    await page.getByLabel('주소').fill(`${office.host}:${office.port}`)
     await page.getByLabel('계정').fill(office.account)
     await page.getByLabel('비밀번호').fill('틀림')
     await button('연결').click()
@@ -96,6 +110,27 @@ try {
     await page.getByLabel('비밀번호').fill(office.password)
     await button('연결').click()
     await until(async () => (await page.getByLabel('NAS 목록').getByText('연결됨').count()) === 2)
+  })
+  await step('NAS마다 탭과 색이 다르고, 이름을 누르면 접힌다', async () => {
+    const side = page.getByLabel('NAS 목록')
+    const tabs = page.locator('.tab')
+    const nasIn = (name: string) => side.getByRole('button', { name })
+    assert.equal(await tabs.count(), 2) // 두 번째 NAS는 새 탭에 열렸다
+    await nasIn('집 NAS').click()
+    await page.locator('.tab.on', { hasText: '집 NAS' }).waitFor()
+    assert.equal(await tabs.count(), 2) // 이미 열린 탭을 다시 쓴다
+    const folder = side.locator(':scope > div').first().getByRole('button', { name: 'photo', exact: true })
+    await folder.waitFor()
+    await nasIn('집 NAS').click()
+    await folder.waitFor({ state: 'hidden' })
+    assert.equal(await nasIn('집 NAS').getAttribute('aria-expanded'), 'false')
+    assert.equal(await nasIn('사무실 NAS').getAttribute('aria-expanded'), 'true')
+    await nasIn('집 NAS').click()
+    await folder.waitFor()
+    const colors = await side.locator('.i-nas').evaluateAll((l) => l.map((e) => getComputedStyle(e).color))
+    assert.equal(new Set(colors).size, 2)
+    await nasIn('사무실 NAS').click()
+    await page.locator('.tab.on', { hasText: '사무실 NAS' }).waitFor()
   })
   await step('새 폴더, 이름 변경', async () => {
     await row('test').dblclick()
@@ -173,7 +208,6 @@ try {
     console.log(`     스크롤 한 화면당 시간 (95%): ${worst.toFixed(1)}ms`)
   })
   await step('새 탭과 테마 4가지', async () => {
-    await button('새 탭').click()
     await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
     await row('photo').dblclick()
     await row('2026 제주 여행').dblclick()
@@ -197,6 +231,74 @@ try {
       }
     }
   })
+  await step('파일 열기: 영상, 음악, 이미지, PDF, 텍스트', async () => {
+    await page.getByLabel('현재 위치').getByRole('button', { name: 'photo' }).click()
+    await row('자료').dblclick()
+    const view = page.getByRole('dialog')
+    const open = async (name: string) => { await row(name).dblclick(); await view.waitFor() }
+    const close = async () => { await view.getByRole('button', { name: '닫기' }).click(); await view.waitFor({ state: 'detached' }) }
+    await open('영상.mp4')
+    const video = view.locator('video')
+    await until(() => video.evaluate((v: HTMLVideoElement) => v.readyState >= 2 && v.videoWidth === 640))
+    await video.evaluate((v: HTMLVideoElement) => { v.currentTime = 15 })
+    await until(() => video.evaluate((v: HTMLVideoElement) => !v.seeking && v.readyState >= 2 && v.currentTime >= 15))
+    await shot('보기-영상')
+    await close()
+    await open('음악.mp3')
+    await until(() => view.locator('audio').evaluate((a: HTMLAudioElement) => a.readyState >= 2 && a.duration > 2))
+    await shot('보기-음악')
+    await close()
+    await open('사진.jpg')
+    await until(() => view.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth === 800))
+    await shot('보기-이미지')
+    await page.keyboard.press('ArrowRight')
+    await view.getByText('보여 줄 수 없는 형식').waitFor()
+    await page.keyboard.press('Escape')
+    await view.waitFor({ state: 'detached' })
+    await open('옛글.txt')
+    await view.locator('pre', { hasText: '가나다' }).waitFor()
+    await page.keyboard.press('Escape')
+    await view.waitFor({ state: 'detached' })
+    await open('페이지.html')
+    await view.locator('pre', { hasText: '<script>alert(1)</script>안녕' }).waitFor()
+    await close()
+    await open('문서.pdf')
+    await until(async () => page.frames().some((f) => f.url().startsWith('chrome-extension://')))
+    await page.waitForTimeout(1500) // PDF 화면은 다 그렸는지 알 방법이 없다
+    await shot('보기-PDF')
+    await close()
+    await until(async () => home.seen.downloading === 0) // 닫으면 전송도 멈춘다
+  })
+  await step('문서는 읽기 전용 사본을 기본 앱으로, 실행 파일은 다운로드', async () => {
+    await app.evaluate(({ shell }) => { shell.openPath = async (p) => { (globalThis as { opened?: string }).opened = p; return '' } })
+    await row('보고서.docx').dblclick()
+    const opened = () => app.evaluate(() => (globalThis as { opened?: string }).opened)
+    await until(async () => !!(await opened()))
+    const file = (await opened())!
+    assert.equal(await readFile(file, 'utf8'), '문서')
+    assert.equal((await stat(file)).mode & 0o222, 0)
+    await choose(join(work, 'down'))
+    await row('설치.exe').dblclick()
+    await until(async () => existsSync(join(work, 'down', '설치.exe')))
+  })
+  await step('http NAS 추가와 매번 OTP 묻기', async () => {
+    await page.getByLabel('NAS 목록').getByRole('button', { name: 'NAS 추가' }).click()
+    await page.getByLabel('표시 이름').fill('별장 NAS')
+    await page.getByLabel('http', { exact: true }).check()
+    await page.getByLabel('주소').fill(cabin.host)
+    await page.getByLabel('포트').fill(String(cabin.port))
+    await page.getByLabel('계정').fill(cabin.account)
+    await page.getByLabel('비밀번호').fill(cabin.password)
+    await page.getByLabel('OTP 사용').check()
+    await page.getByLabel('OTP 번호').fill('000000')
+    await page.getByLabel('로그인 정보 저장').uncheck()
+    assert.ok(await page.getByLabel('이 기기에서 다시 묻지 않기').isDisabled())
+    await page.getByLabel('로그인 정보 저장').check()
+    await shot('연결-http')
+    await button('연결').click()
+    await page.locator('.tab.on', { hasText: '별장 NAS' }).waitFor()
+    await row('photo').waitFor()
+  })
   await step('창을 닫으면 숨고, 다시 켜면 OTP 없이 연결', async () => {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close())
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isVisible()), false)
@@ -206,6 +308,15 @@ try {
     await launch()
     await until(async () => (await page.getByLabel('NAS 목록').getByText('연결됨').count()) === 2)
     assert.ok(await page.locator('.app.mac-dark').count())
+    // 매번 묻기로 한 NAS만 OTP를 기다린다. 묻지 않고 로그인을 시도하지도 않는다
+    const tried = cabin.seen.logins
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '별장 NAS' }).click()
+    await page.getByText('OTP를 입력하세요').waitFor()
+    assert.equal(cabin.seen.logins, tried)
+    await button('로그인').click()
+    await page.getByLabel('OTP 번호').fill('000000')
+    await button('연결').click()
+    await row('photo').waitFor()
   })
   await step('한 대가 꺼지면 그 NAS만 끊김으로 표시', async () => {
     await office.stop()
@@ -243,5 +354,6 @@ try {
   await app!?.close().catch(() => {})
   updates.close()
   await home.stop()
+  await cabin.stop()
   await office.stop().catch(() => {})
 }

@@ -191,7 +191,7 @@ export class SynologyProvider implements NasProvider {
         throw new Error('NAS가 파일 대신 다른 응답을 보냈습니다')
       }
       const length = res.headers['content-length']
-      return { body: res, size: length === undefined ? undefined : Number(length), partial: res.statusCode === 206 }
+      return { body: res, size: length === undefined ? undefined : Number(length), partial: res.statusCode === 206, ...(res.headers['content-range'] ? { range: res.headers['content-range'] } : {}) }
     })
   }
 

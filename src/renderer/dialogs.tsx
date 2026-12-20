@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Certificate, ConnectionView, Policy, Settings, UpdateView } from '../shared/api.ts'
-import { THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
+import { addressText, type Protocol } from '../shared/address.ts'
+import { freeColor, NAS_COLORS, THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
 
 export function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -80,9 +81,8 @@ export function ConflictDialog({ names, keep, onPick, onClose }: { names: string
   )
 }
 
-export function ConnectDialog({ edit, onDone, onClose }: { edit?: ConnectionView; onDone: (id: string) => void; onClose: () => void }) {
-  const [f, setF] = useState({ name: edit?.name ?? '', host: edit?.host ?? '', port: String(edit?.port ?? 5001), account: edit?.account ?? '', password: '', otp: '', save: edit?.save ?? true, remember: edit?.remember ?? true })
-  const [needOtp, setNeedOtp] = useState(false)
+export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: ConnectionView; others: ConnectionView[]; dark: boolean; onDone: (id: string) => void; onClose: () => void }) {
+  const [f, setF] = useState({ name: edit?.name ?? '', protocol: edit?.protocol ?? ('https' as Protocol), host: edit ? addressText(edit) : '', port: String(edit?.protocol === 'http' ? edit.port : 5000), account: edit?.account ?? '', password: '', otp: '', save: edit?.save ?? true, useOtp: edit?.useOtp ?? false, remember: edit?.remember ?? false, color: edit?.color ?? freeColor(others.map((c) => c.color)) })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [cert, setCert] = useState<Certificate>()
@@ -104,8 +104,7 @@ export function ConnectDialog({ edit, onDone, onClose }: { edit?: ConnectionView
       if (r.reason === 'certificate') setCert(r.certificate)
       else {
         if (r.reason === 'otp') {
-          set({ otp: '' })
-          setNeedOtp(true)
+          set({ otp: '', useOtp: true })
         }
         setError(r.message)
       }
@@ -121,7 +120,7 @@ export function ConnectDialog({ edit, onDone, onClose }: { edit?: ConnectionView
         <p>{cert.changed
           ? '인증서를 새로 만든 적이 없다면 다른 장비가 NAS인 척하는 것일 수 있습니다. 확실하지 않으면 취소하세요.'
           : '공인 인증서가 아니라서 자동으로 확인할 수 없습니다. 내 NAS가 맞으면 이 인증서만 신뢰합니다.'}</p>
-        <dl className="cert"><dt>주소</dt><dd>{f.host}:{f.port}</dd><dt>이름</dt><dd>{cert.subject || '없음'}</dd><dt>만료</dt><dd>{cert.validTo}</dd><dt>SHA-256</dt><dd className="mono">{cert.fingerprint}</dd></dl>
+        <dl className="cert"><dt>주소</dt><dd>{f.host}</dd><dt>이름</dt><dd>{cert.subject || '없음'}</dd><dt>만료</dt><dd>{cert.validTo}</dd><dt>SHA-256</dt><dd className="mono">{cert.fingerprint}</dd></dl>
         <div className="actions">
           <button type="button" onClick={onClose} autoFocus>취소</button>
           <button type="button" className={cert.changed ? 'danger' : 'primary'} onClick={() => { approved.current = cert.fingerprint; setCert(undefined); void connect() }}>이 인증서 신뢰</button>
@@ -134,24 +133,39 @@ export function ConnectDialog({ edit, onDone, onClose }: { edit?: ConnectionView
       <input value={f[key]} onChange={(e) => {
         // 승인은 그 주소와 포트에만 유효하다
         if (key === 'host' || key === 'port') approved.current = undefined
-        set({ [key]: e.target.value })
+        // 브라우저에서 복사한 주소를 그대로 붙여 넣어도 된다
+        const url = key === 'host' ? /^(https?):\/\/([^/]*)/i.exec(e.target.value.trim()) : null
+        set(url ? { protocol: url[1]!.toLowerCase() as Protocol, host: url[2]! } : { [key]: e.target.value })
       }} placeholder={hint} autoComplete="off" spellCheck={false} {...extra} />
     </label>
   )
   return (
     <Modal title={edit ? 'NAS 연결 정보' : 'NAS 추가'} onClose={onClose}>
-      <p className="sub">Synology DSM 7 이상에 HTTPS로 연결합니다.</p>
+      <p className="sub">Synology DSM 7 이상에 연결합니다.</p>
       <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
         <div className="fields">
           {field('표시 이름', 'name', 6, '예: 집 NAS', { autoFocus: !edit })}
-          {field('주소', 'host', 4, '예: 192.168.0.10', { required: true })}
-          {field('포트', 'port', 2, '5001', { required: true, inputMode: 'numeric' })}
+          <fieldset className="protocol"><legend>연결 방식</legend>
+            {(['https', 'http'] as const).map((v) => <label key={v} className="check"><input type="radio" name="protocol" checked={f.protocol === v} onChange={() => { approved.current = undefined; set({ protocol: v }) }} />{v}</label>)}
+          </fieldset>
+          {field('주소', 'host', f.protocol === 'https' ? 6 : 4, f.protocol === 'https' ? '예: nas.example.com' : '예: 192.168.0.10', { required: true })}
+          {f.protocol === 'http' && field('포트', 'port', 2, '5000', { required: true, inputMode: 'numeric' })}
+          <p className="sub hint">{f.protocol === 'https' ? '포트는 443을 씁니다. DSM에 바로 연결하면 주소 뒤에 :5001을 붙이세요.' : '비밀번호와 파일이 암호화되지 않습니다. 집이나 사무실 안의 네트워크에서만 쓰세요.'}</p>
           {field('계정', 'account', 3, 'DSM 계정', { required: true })}
           {field('비밀번호', 'password', 3, edit?.save ? '바꿀 때만 입력' : '', { type: 'password', autoFocus: !!edit })}
-          {needOtp && field('OTP', 'otp', 6, '인증 앱의 6자리 숫자', { inputMode: 'numeric', autoFocus: true, required: true })}
         </div>
         <label className="check"><input type="checkbox" checked={f.save} onChange={(e) => set({ save: e.target.checked })} />로그인 정보 저장</label>
-        <label className="check"><input type="checkbox" checked={f.save && f.remember} disabled={!f.save} onChange={(e) => set({ remember: e.target.checked })} />이 기기에서 OTP 다시 묻지 않기</label>
+        <label className="check"><input type="checkbox" checked={f.useOtp} onChange={(e) => set({ useOtp: e.target.checked, otp: '' })} />OTP 사용</label>
+        {f.useOtp && (
+          <div className="otp">
+            {field('OTP 번호', 'otp', 6, edit?.useOtp && edit.remember && edit.status !== 'login' ? '다시 인증할 때만 입력' : '인증 앱의 6자리 숫자', { inputMode: 'numeric', autoFocus: true, required: !(edit?.useOtp && edit.remember) })}
+            <label className="check"><input type="checkbox" checked={f.save && f.remember} disabled={!f.save} onChange={(e) => set({ remember: e.target.checked })} />이 기기에서 다시 묻지 않기</label>
+            <p className="sub hint">{!f.save ? '로그인 정보를 저장해야 고를 수 있습니다.' : f.remember ? '다음부터 OTP 없이 연결합니다.' : '앱을 켤 때마다 OTP를 묻습니다.'}</p>
+          </div>
+        )}
+        <fieldset className="colors"><legend>아이콘 색</legend>
+          {NAS_COLORS.map((c, i) => <label key={c.name} title={c.name}><input type="radio" name="color" aria-label={c.name} checked={f.color === i} onChange={() => set({ color: i })} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
+        </fieldset>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions"><button type="button" onClick={onClose}>취소</button><button className="primary" disabled={busy}>{busy ? '연결하는 중' : '연결'}</button></div>
       </form>

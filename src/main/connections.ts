@@ -3,6 +3,7 @@ import { CertificateError, inspectCertificate } from '../nas/http.ts'
 import { SynologyError, SynologyProvider } from '../nas/synology.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
 import type { ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
+import { freeColor } from '../shared/themes.ts'
 import { message } from './errors.ts'
 import type { Saved, Store } from './store.ts'
 
@@ -28,14 +29,16 @@ export class Connections {
   }
 
   views(): ConnectionView[] {
-    return this.#store.data.connections.map(({ id, name, host, port, account, save, remember }) => {
+    return this.#store.data.connections.map(({ id, name, protocol = 'https', host, port, account, save, useOtp = false, remember, color = 0 }) => {
       const l = this.#live.get(id)
-      return { id, name, host, port, account, save, remember, status: l?.status ?? 'connecting', error: l?.error }
+      return { id, name, protocol, host, port, account, save, useOtp, remember, color, status: l?.status ?? 'connecting', error: l?.error }
     })
   }
 
   /** 앱을 켤 때. 한 NAS가 느려도 다른 NAS는 기다리지 않는다 */
   async startAll(): Promise<void> {
+    const all = this.#store.data.connections
+    for (const c of all) c.color ??= freeColor(all.map((x) => x.color))
     await Promise.all(this.#store.data.connections.map((c) => this.reconnect(c.id)))
   }
 
@@ -44,37 +47,42 @@ export class Connections {
     if (this.#live.get(id)?.provider && this.#live.get(id)?.status === 'connected') return
     const secret = await this.#secret(saved)
     if (!secret) return this.#set(id, { status: 'login', error: '비밀번호를 입력하세요' })
+    // 매번 묻기로 했으면 OTP 없이 로그인을 시도하지 않는다. 실패가 쌓이면 NAS가 접속을 막을 수 있다
+    if (saved.useOtp && !saved.remember) return this.#set(id, { status: 'login', error: 'OTP를 입력하세요', secret })
     await this.#open(saved, secret)
   }
 
   async connect(input: ConnectionInput): Promise<ConnectResult> {
     const old = input.id ? this.#saved(input.id) : undefined
     // 주소나 계정을 바꾸면 저장된 비밀번호를 새 주소로 보내지 않는다
-    const same = old && old.host === input.host && old.port === input.port && old.account === input.account
+    const same = old && (old.protocol ?? 'https') === input.protocol && old.host === input.host && old.port === input.port && old.account === input.account
     const kept = same ? await this.#secret(old) : undefined
     const password = input.password || kept?.password
     if (!password) return { ok: false, reason: 'login', message: '비밀번호를 입력하세요' }
 
     let fingerprint = same ? old.fingerprint : undefined
     try {
-      const cert = await inspectCertificate({ host: input.host, port: input.port })
-      if (input.approve) fingerprint = input.approve
-      const known = fingerprint ? fingerprint === cert.fingerprint : cert.trusted
-      if (!known) {
-        return {
-          ok: false, reason: 'certificate', message: fingerprint ? 'NAS의 인증서가 바뀌었습니다' : '공인 인증서가 아닙니다',
-          certificate: { fingerprint: cert.fingerprint, subject: cert.subject, validTo: cert.validTo, changed: fingerprint !== undefined },
+      if (input.protocol === 'https') {
+        const cert = await inspectCertificate({ host: input.host, port: input.port })
+        if (input.approve) fingerprint = input.approve
+        const known = fingerprint ? fingerprint === cert.fingerprint : cert.trusted
+        if (!known) {
+          return {
+            ok: false, reason: 'certificate', message: fingerprint ? 'NAS의 인증서가 바뀌었습니다' : '공인 인증서가 아닙니다',
+            certificate: { fingerprint: cert.fingerprint, subject: cert.subject, validTo: cert.validTo, changed: fingerprint !== undefined },
+          }
         }
-      }
+      } else fingerprint = undefined
     } catch (e) {
       return { ok: false, reason: 'error', message: message(e) }
     }
 
     const saved: Saved = {
-      id: old?.id ?? randomUUID(), name: input.name.trim() || input.host, host: input.host, port: input.port, account: input.account,
-      save: input.save, remember: input.save && input.remember, ...(fingerprint ? { fingerprint } : {}),
+      id: old?.id ?? randomUUID(), name: input.name.trim() || input.host, protocol: input.protocol, host: input.host, port: input.port, account: input.account,
+      save: input.save, useOtp: input.useOtp, remember: input.save && input.useOtp && input.remember,
+      color: input.color ?? old?.color ?? freeColor(this.#store.data.connections.map((c) => c.color)), ...(fingerprint ? { fingerprint } : {}),
     }
-    const provider = this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.otp)
+    const provider = this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)
     try {
       await provider.connect()
     } catch (e) {
@@ -159,7 +167,7 @@ export class Connections {
   }
 
   #make(s: Saved, secret: Secret, otp?: string): SynologyProvider {
-    return new SynologyProvider({ host: s.host, port: s.port, fingerprint: s.fingerprint }, {
+    return new SynologyProvider({ protocol: s.protocol, host: s.host, port: s.port, fingerprint: s.fingerprint }, {
       account: s.account, password: secret.password, ...(otp ? { otp } : {}),
       ...(s.remember ? { deviceName: this.#device, ...(secret.deviceId ? { deviceId: secret.deviceId } : {}) } : {}),
     })
@@ -186,6 +194,7 @@ export class Connections {
     try {
       await provider.connect()
       next = { status: 'connected', provider, secret }
+      s.useOtp ??= !!secret.deviceId // 0.0.2까지는 저장하지 않던 값
     } catch (e) {
       void provider.close()
       next = { status: e instanceof SynologyError && e.api === 'SYNO.API.Auth' ? 'login' : 'offline', error: message(e), secret }

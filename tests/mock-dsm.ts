@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, readFileSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import http from 'node:http'
 import https from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -11,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
-export type MockOptions = { otp?: string; range?: boolean; slowTask?: boolean; keepAliveMs?: number; port?: number }
+export type MockOptions = { plain?: boolean; otp?: string; range?: boolean; slowTask?: boolean; keepAliveMs?: number; port?: number }
 export type MockDsm = Awaited<ReturnType<typeof startMock>>
 
 class Fail extends Error {
@@ -46,7 +47,7 @@ export async function startMock(o: MockOptions = {}) {
   const sids = new Set<string>()
   const devices = new Set<string>()
   const tasks = new Map<string, { finished: boolean; errors?: { code: number }[]; stopped: boolean }>()
-  const seen = { requests: 0, urls: [] as string[], logins: 0, stops: 0 }
+  const seen = { requests: 0, urls: [] as string[], logins: 0, stops: 0, downloading: 0 }
 
   const real = (p: string) => {
     if (!p.startsWith('/') || posix.normalize(p) !== p) throw new Fail(418)
@@ -222,10 +223,15 @@ export async function startMock(o: MockOptions = {}) {
       'Content-Type': 'application/octet-stream', 'Content-Length': size ? to - from + 1 : 0, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(basename(p))}`,
       ...(m ? { 'Content-Range': `bytes ${from}-${to}/${size}` } : {}),
     })
-    await pipeline(size ? createReadStream(file, { start: from, end: to }) : [], res)
+    seen.downloading++
+    try {
+      await pipeline(size ? createReadStream(file, { start: from, end: to }) : [], res)
+    } finally {
+      seen.downloading--
+    }
   }
 
-  const server = https.createServer({ key: readFileSync(join(base, 'key.pem')), cert: readFileSync(join(base, 'cert.pem')) }, async (req, res) => {
+  const answerAll = async (req: IncomingMessage, res: ServerResponse) => {
     seen.requests++
     seen.urls.push(req.url ?? '')
     const answer = (x: unknown) => res.headersSent ? res.destroy() : res.end(JSON.stringify(x))
@@ -245,7 +251,8 @@ export async function startMock(o: MockOptions = {}) {
       answer({ success: false, error: { code: f.code, ...(f.errors ? { errors: f.errors } : {}) } })
       req.resume()
     }
-  })
+  }
+  const server = o.plain ? http.createServer(answerAll) : https.createServer({ key: readFileSync(join(base, 'key.pem')), cert: readFileSync(join(base, 'cert.pem')) }, answerAll)
   if (o.keepAliveMs) Object.assign(server, { keepAliveTimeout: o.keepAliveMs, keepAliveTimeoutBuffer: 0 })
   await new Promise<void>((ok) => server.listen(o.port ?? 0, '127.0.0.1', ok))
 

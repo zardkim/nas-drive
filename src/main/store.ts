@@ -1,9 +1,10 @@
 // 설정과 NAS 목록. 비밀번호와 기기 값은 OS 보안 저장소의 키로 암호화한 값만 파일에 적는다.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import type { Protocol } from '../shared/address.ts'
 import type { Settings } from '../shared/api.ts'
 
-export type Saved = { id: string; name: string; host: string; port: number; account: string; fingerprint?: string; save: boolean; remember: boolean; secret?: string }
+export type Saved = { id: string; name: string; host: string; port: number; account: string; protocol?: Protocol; useOtp?: boolean; color?: number; fingerprint?: string; save: boolean; remember: boolean; secret?: string }
 type Data = { settings: Settings; connections: Saved[] }
 export const DEFAULTS: Settings = { skin: 'auto', mode: 'system', view: 'list', closeToTray: true }
 

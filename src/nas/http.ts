@@ -1,5 +1,6 @@
-// NAS 하나와 통신하는 HTTPS 클라이언트.
+// NAS 하나와 통신하는 HTTP(S) 클라이언트.
 // Electron net은 Content-Length를 지정할 수 없어 Node https를 쓴다 (Synology 업로드에 필요).
+import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
 import tls from 'node:tls'
@@ -8,7 +9,7 @@ import { Transform, type Duplex, type Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 /** fingerprint: 사용자가 승인한 인증서의 SHA-256 지문. 없으면 일반 인증서 검증 */
-export type Target = { host: string; port: number; fingerprint?: string }
+export type Target = { protocol?: 'http' | 'https'; host: string; port: number; fingerprint?: string }
 
 export class CertificateError extends Error {
   override name = 'CertificateError'
@@ -17,7 +18,7 @@ export class HttpError extends Error {
   override name = 'HttpError'
   status: number
   constructor(status: number) {
-    super(status === 413 ? '중간 프록시가 큰 파일을 막았습니다 (HTTP 413)' : `NAS가 HTTP ${status}로 응답했습니다`)
+    super(status === 413 ? '중간 프록시가 큰 파일을 막았습니다 (HTTP 413)' : status >= 300 && status < 400 ? `NAS가 다른 주소로 보냈습니다 (HTTP ${status}). 연결 방식을 https로 바꿔 보세요` : `NAS가 HTTP ${status}로 응답했습니다`)
     this.status = status
   }
 }
@@ -88,13 +89,14 @@ export type SendOptions = {
 
 export class NasHttp {
   #target: Target
-  #agent: https.Agent
+  #agent: http.Agent
   /** 업로드는 다시 보내기 어려우므로, NAS가 이미 닫았을 수 있는 쉬던 연결을 쓰지 않는다 */
-  #uploadAgent: https.Agent
+  #uploadAgent: http.Agent
   constructor(target: Target) {
     this.#target = target
-    this.#agent = new VerifiedAgent(target, true)
-    this.#uploadAgent = new VerifiedAgent(target, false)
+    const plain = target.protocol === 'http'
+    this.#agent = plain ? new http.Agent({ keepAlive: true, maxSockets: 8 }) : new VerifiedAgent(target, true)
+    this.#uploadAgent = plain ? new http.Agent({ maxSockets: 8 }) : new VerifiedAgent(target, false)
   }
 
   close(): void {
@@ -111,9 +113,16 @@ export class NasHttp {
     const b = o.body
     const length = b === undefined ? 0 : Buffer.isBuffer(b) ? b.length : b.head.length + b.size + b.tail.length
     const stream = b !== undefined && !Buffer.isBuffer(b)
-    const req = https.request({
+    const plain = this.#target.protocol === 'http'
+    const req = (plain ? http : https).request({
       agent: stream ? this.#uploadAgent : this.#agent, host: this.#target.host, port: this.#target.port, method: o.method, path: o.path, signal: o.signal,
       headers: { ...o.headers, ...(b === undefined ? {} : { 'Content-Length': length }) },
+    })
+    // https는 VerifiedAgent가 같은 시간 안에 끊는다
+    if (plain) req.once('socket', (s) => {
+      if (!s.connecting) return
+      const t = setTimeout(() => req.destroy(new Error('연결 시간이 초과됐습니다')), CONNECT_MS)
+      for (const e of ['connect', 'close'] as const) s.once(e, () => clearTimeout(t))
     })
     req.setTimeout(o.idleMs ?? IDLE_MS, () => req.destroy(new Error('NAS 응답이 없습니다')))
     const response = new Promise<IncomingMessage>((ok, no) => {

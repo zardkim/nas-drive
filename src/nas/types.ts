@@ -17,7 +17,7 @@ export type Conflict = 'error' | 'overwrite' | 'skip'
 export type Job = { signal?: AbortSignal; onProgress?: (done: number, total: number) => void }
 /** 세션이 끝나 다시 보내야 할 수 있어 스트림이 아니라 여는 함수를 받는다 */
 export type UploadSource = { size: number; mtime?: number; open: () => Readable }
-export type Download = { body: Readable; size: number | undefined; partial: boolean }
+export type Download = { body: Readable; size: number | undefined; partial: boolean; /** Content-Range 그대로 */ range?: string }
 
 export interface NasProvider {
   connect(): Promise<void>

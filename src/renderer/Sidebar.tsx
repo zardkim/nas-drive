@@ -1,24 +1,44 @@
 import { useEffect, useState } from 'react'
 import type { ConnectionView, FileItem } from '../shared/api.ts'
+import { NAS_COLORS } from '../shared/themes.ts'
 import { sorted } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
 
 export const STATUS = { connecting: '연결 중', connected: '연결됨', offline: '연결 끊김', login: '로그인 필요' }
 type Place = { conn: string; path: string }
-type Props = { connections: ConnectionView[]; place: Place; version: number; go: (p: Place) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
+type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
+
+export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']
 
 export function Sidebar(p: Props) {
+  const [closed, setClosed] = useState(new Set<string>())
+  /** 보고 있는 NAS를 누르면 접고 펼친다. 다른 NAS를 누르면 그 탭으로 가면서 펼친다 */
+  const click = (id: string) => {
+    const other = id !== p.place.conn
+    setClosed((s) => {
+      const n = new Set(s)
+      if (!n.delete(id) && !other) n.add(id)
+      return n
+    })
+    if (other) p.onNas(id)
+  }
   return (
     <aside className="side" aria-label="NAS 목록">
-      {p.connections.map((c) => (
-        <div key={c.id}>
-          <div className={`node nas${c.status === 'connected' ? '' : ' off'}${p.place.conn === c.id && p.place.path === '/' ? ' on' : ''}`} onContextMenu={(e) => p.onMenu(e, c)}>
-            <button type="button" className="go" onClick={() => p.go({ conn: c.id, path: '/' })}><Icon name="nas" /><span className="clip">{c.name}</span></button>
-            <small>{STATUS[c.status]}</small>
+      {p.connections.map((c) => {
+        const on = c.status === 'connected'
+        const open = on && !closed.has(c.id)
+        return (
+          <div key={c.id}>
+            <div className={`node nas${on ? '' : ' off'}${p.place.conn === c.id && (p.place.path === '/' || !open) ? ' on' : ''}`} onContextMenu={(e) => p.onMenu(e, c)}>
+              <button type="button" className={`go${open ? ' down' : ''}`} aria-expanded={on ? open : undefined} onClick={() => click(c.id)}>
+                {on && <Icon name="chevron" size={12} />}<Icon name="nas" size={20} color={nasColor(c, p.dark)} /><span className="clip">{c.name}</span>
+              </button>
+              <small>{STATUS[c.status]}</small>
+            </div>
+            {on && <div hidden={!open}><Branch {...p} conn={c.id} path="/" depth={0} /></div>}
           </div>
-          {c.status === 'connected' && <Branch {...p} conn={c.id} path="/" depth={0} />}
-        </div>
-      ))}
+        )
+      })}
       <button type="button" className="new" onClick={p.onAdd}><Icon name="plus" size={15} />NAS 추가</button>
     </aside>
   )

@@ -1,24 +1,30 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readdir, stat } from 'node:fs/promises'
+import { chmod, mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import type { Api, FileItem, Policy, Settings, State } from '../shared/api.ts'
-import { THEMES, themeKey } from '../shared/themes.ts'
+import { parseAddress } from '../shared/address.ts'
+import { canOpenOutside, SCHEME } from '../shared/open.ts'
+import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { Connections } from './connections.ts'
 import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
 import { Store } from './store.ts'
 import { downloadJob, localName, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
+import { serveFile } from './viewer.ts'
 
 const isMac = process.platform === 'darwin'
 const root = join(import.meta.dirname, '..')
 const page = join(root, 'renderer', 'index.html')
 const BAR = 42
+
+// 보기 화면이 NAS의 파일을 읽는 주소. 준비되기 전에 한 번만 등록할 수 있다
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else void app.whenReady().then(start)
@@ -26,6 +32,9 @@ else void app.whenReady().then(start)
 let win: BrowserWindow | undefined
 let tray: Tray | undefined
 let quitting = false
+const openFolder = join(app.getPath('temp'), 'nas-drive-open')
+/** 기본 앱으로 열려고 받은 사본. 쓰는 중이라 못 지우면 다음에 지운다 */
+const cleanOpened = () => rm(openFolder, { recursive: true, force: true }).catch(() => {})
 let store: Store
 let connections: Connections
 let jobs: Jobs
@@ -69,6 +78,8 @@ async function start(): Promise<void> {
     },
   })
 
+  protocol.handle(SCHEME, (r) => serveFile(r, (id, run) => connections.use(id, run)))
+  void cleanOpened()
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   nativeTheme.themeSource = store.data.settings.mode
   nativeTheme.on('updated', paintWindow)
@@ -115,7 +126,7 @@ function openWindow(): void {
     icon: isMac ? undefined : join(root, 'icons', 'icon.png'),
     titleBarStyle: 'hidden',
     ...(isMac ? { trafficLightPosition: { x: 16, y: 14 } } : { titleBarOverlay: { color: t.bar, symbolColor: t.text, height: BAR } }),
-    webPreferences: { preload: join(root, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged },
+    webPreferences: { preload: join(root, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, plugins: true /* PDF 보기 */, devTools: !app.isPackaged },
   })
   win.once('ready-to-show', () => win?.show())
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -145,7 +156,7 @@ app.on('before-quit', (e) => {
   }
   quitting = true
   jobs?.cancelAll()
-  void logout().then(() => {
+  void Promise.all([logout(), cleanOpened()]).then(() => {
     closed = true
     app.quit()
   })
@@ -261,13 +272,12 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     await store.save()
   },
   async connect(i) {
-    const host = text(i.host).trim().replace(/^https:\/\//i, '').replace(/\/.*$/, '')
-    if (!host || /[\s:@?#]/.test(host)) throw new Error('주소에는 이름이나 IP만 넣고, 포트는 따로 입력하세요')
-    if (!Number.isInteger(i.port) || i.port < 1 || i.port > 65535) throw new Error('포트는 1에서 65535 사이로 입력하세요')
+    const protocol = oneOf(i.protocol, 'http', 'https')
+    const { host, port } = parseAddress(protocol, text(i.host), i.port)
     if (!text(i.account).trim()) throw new Error('계정을 입력하세요')
     return connections.connect({
-      ...(i.id ? { id: text(i.id) } : {}), name: text(i.name), host, port: i.port, account: i.account.trim(), password: i.password ? text(i.password) : undefined,
-      otp: i.otp ? text(i.otp).replace(/\s/g, '') : undefined, save: i.save === true, remember: i.remember === true, approve: i.approve ? text(i.approve) : undefined,
+      ...(i.id ? { id: text(i.id) } : {}), name: text(i.name), protocol, host, port, account: i.account.trim(), password: i.password ? text(i.password) : undefined,
+      otp: i.otp ? text(i.otp).replace(/\s/g, '') : undefined, save: i.save === true, useOtp: i.useOtp === true, color: NAS_COLORS[Number(i.color)] ? Number(i.color) : undefined, remember: i.remember === true, approve: i.approve ? text(i.approve) : undefined,
     })
   },
   reconnect: (id) => connections.reconnect(text(id)),
@@ -328,6 +338,19 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     if (!list.length || list.some((p) => !/^\/[^/]+\/./.test(p))) throw new Error('공유 폴더는 삭제할 수 없습니다')
     connections.provider(text(id))
     jobs.add('delete', id, title(list.map(last)), ({ signal, progress }) => connections.provider(id).remove(list, { signal, onProgress: progress }))
+  },
+  async openOutside(id, i) {
+    const item: FileItem = { path: text(i.path), name: text(i.name), isDir: false, size: Number(i.size) || 0, mtime: Number(i.mtime) || 0 }
+    if (!canOpenOutside(item.name) || !canOpenOutside(item.path)) throw new Error('이 파일은 내려받아서 여세요')
+    connections.provider(text(id))
+    const folder = join(openFolder, randomUUID())
+    jobs.add('download', id, item.name, async (c) => {
+      await mkdir(folder, { recursive: true, mode: 0o700 })
+      await downloadJob(() => connections.provider(id), [item], folder, 'overwrite')(c)
+      const file = join(folder, localName(item.name))
+      await chmod(file, 0o444) // 고쳐도 NAS에 저장되지 않으므로 읽기 전용으로 연다
+      if (await shell.openPath(file)) throw new Error('이 파일을 열 수 있는 앱이 없습니다')
+    })
   },
   cancelJob: async (id) => jobs.cancel(id),
   retryJob: async (id) => jobs.retry(id),
