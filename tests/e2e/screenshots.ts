@@ -70,7 +70,17 @@ for (const lang of ['ko', 'en'] as const) {
     await page.evaluate((favorites) => window.nas.setSettings({ favorites }), [{ conn: a!.id, path: `/${w.shares[0]}/${w.trip}` }, { conn: b!.id, path: `/${w.project}` }])
     const shot = async (n: string) => { await page.mouse.move(1270, 120); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${n}-${lang}.png`) }) }
     const row = (n: string) => page.getByRole('row').filter({ hasText: n })
-    const favorite = async (n: string) => { await page.locator('.starlist').click(); await page.getByRole('menuitem', { name: n }).click() }
+    const favorite = async (n: string) => {
+      const item = page.getByRole('menuitem', { name: n })
+      // 설정이 화면에 닿기 전에 연 메뉴에는 항목이 없으므로 다시 연다
+      for (let i = 0; i < 20; i++) {
+        await page.locator('.starlist').click()
+        if (await item.isVisible()) return item.click()
+        await page.keyboard.press('Escape')
+        await page.waitForTimeout(100)
+      }
+      throw new Error(`즐겨찾기에 없습니다: ${n}`)
+    }
     await favorite(w.project)
     await row(w.report).waitFor()
     await favorite(w.trip)
