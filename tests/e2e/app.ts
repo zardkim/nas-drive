@@ -11,6 +11,7 @@ import { _electron, type ElectronApplication, type Page } from 'playwright-core'
 import { startMock } from '../mock-dsm.ts'
 
 const shots = process.env.SHOTS ?? ''
+if (shots) await mkdir(shots, { recursive: true })
 const work = await mkdtemp(join(tmpdir(), 'nas-drive-e2e-'))
 const home = await startMock({ otp: '123456' })
 const office = await startMock()
@@ -126,7 +127,7 @@ try {
   })
   await step('복사, 붙여넣기, 다운로드', async () => {
     await row('견적서 (2).xlsx').click()
-    await page.keyboard.press('Control+c')
+    await page.keyboard.press('ControlOrMeta+c')
     await row('견적').first().dblclick()
     await page.getByText('빈 폴더입니다').waitFor()
     await button('붙여넣기').click()
@@ -214,7 +215,8 @@ try {
     await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
     await row('photo').waitFor()
   })
-  await step('업데이트: 감지, 손상된 파일 거부, 눌러서 설치하고 종료', async () => {
+  // Mac의 교체는 mac-update.ts에서 만든 앱으로 확인한다
+  if (process.platform !== 'darwin') await step('업데이트: 감지, 손상된 파일 거부, 눌러서 설치하고 종료', async () => {
     await button('설정').click()
     await button('업데이트 확인').click()
     await page.getByText('최신 버전입니다').waitFor()

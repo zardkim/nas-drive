@@ -1,0 +1,73 @@
+# Mac 앱(Intel, Apple Silicon)을 만들고 실제 Mac에서 시험한다.
+#   릴리스를 만들면: dmg와 앱 내 업데이트용 zip을 그 릴리스에 붙인다.
+#   직접 실행하면: 결과를 실행 기록에 남긴다 (14일). 태그를 적으면 그 릴리스에 붙인다.
+name: Mac 빌드
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "릴리스 태그 (예: v0.1.0). 시험 빌드면 비워 둔다"
+        required: false
+permissions:
+  contents: write # 릴리스에 파일을 붙일 때 필요하다
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false" # 인증서가 없어 임시(ad-hoc) 서명만 한다
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: 태그와 앱 버전이 같은지 확인
+        if: env.TAG != ''
+        run: test "$TAG" = "v$(node -p 'require("./package.json").version')"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: 앱 조작 시험
+        run: |
+          npx install-electron
+          SHOTS="$RUNNER_TEMP/shots" node tests/e2e/app.ts
+      - run: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
+      - name: 설치 이미지와 업데이트 교체 확인
+        run: |
+          for f in release/*.dmg; do
+            hdiutil verify -quiet "$f"
+            mnt=$(hdiutil attach -nobrowse -readonly "$f" | tail -1 | cut -f3-)
+            codesign --verify --deep --strict "$mnt/NAS Drive.app"
+            test -L "$mnt/Applications"
+            hdiutil detach -quiet "$mnt"
+            echo "정상: $f"
+          done
+          node tests/e2e/mac-update.ts
+      - name: 시험 화면 보관
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 시험 화면
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: 시험 빌드 보관
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: |
+            release/*.dmg
+            release/*-mac-*.zip
+          retention-days: 14
+      - name: 릴리스에 첨부
+        if: env.TAG != ''
+        run: gh release upload "$TAG" release/*.dmg release/*-mac-*.zip --clobber --repo "$GITHUB_REPOSITORY"

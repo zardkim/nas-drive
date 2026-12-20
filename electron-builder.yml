@@ -1,4 +1,4 @@
-# Windows: 설치 파일(관리자 권한 불필요)과 zip. Mac: zip은 이 서버, dmg는 GitHub에서 만든다.
+# Windows: 설치 파일(관리자 권한 불필요)과 zip, 이 서버에서. Mac: dmg와 zip, GitHub Actions에서.
 appId: kr.nurilab.nasdrive
 productName: NAS Drive
 copyright: nuricom
@@ -24,7 +24,7 @@ nsis:
 mac:
   icon: build/icon.png
   category: public.app-category.utilities
-  target: [{ target: zip }]
+  target: [{ target: dmg }, { target: zip }]
   identity: "-" # 임시(ad-hoc) 서명. 개인용
   hardenedRuntime: false
   artifactName: nas-drive-${version}-mac-${arch}.${ext}

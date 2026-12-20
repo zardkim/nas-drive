@@ -15,16 +15,16 @@ npm run probe     # 실제 NAS 확인
 npm start         # 앱 실행 (화면이 있는 컴퓨터에서)
 
 npm run build && scripts/e2e.sh   # 앱을 가상 화면에서 조작해 시험 (Docker 필요)
-scripts/dist.sh                   # release/ 에 설치 파일 만들기 (Docker 필요)
+scripts/dist.sh                   # release/ 에 Windows 설치 파일 만들기 (Docker 필요)
 ```
 
 ## 설치
 
 - **Windows:** `release/nas-drive-<버전>-x64.exe`를 실행한다. 서명이 없어 경고가 나오면 "추가 정보 > 실행"을 누른다.
-- **Mac:** zip을 풀어 응용 프로그램 폴더에 넣고, 터미널에서 한 번 실행한다. 이 서버에서는 서명할 수 없어 필요하다.
+- **Mac:** dmg를 열어 응용 프로그램 폴더로 옮긴다. 개발자 인증서가 없어 처음에 열리지 않으면 터미널에서 한 번 실행한다.
 
 ```bash
-xattr -cr "/Applications/NAS Drive.app" && codesign --force --deep -s - "/Applications/NAS Drive.app"
+xattr -cr "/Applications/NAS Drive.app"
 ```
 
 ## 업데이트와 릴리스
@@ -37,6 +37,8 @@ xattr -cr "/Applications/NAS Drive.app" && codesign --force --deep -s - "/Applic
 | `nas-drive-<버전>-mac-x64.zip`, `-mac-arm64.zip` | GitHub Actions가 자동 첨부 |
 
 릴리스 태그는 `v<버전>`이며 `package.json`의 버전과 같아야 한다.
+
+Mac 앱은 GitHub Actions의 "Mac 빌드"에서만 만든다. 직접 실행하면 릴리스 없이 시험 빌드를 받을 수 있다.
 
 ## 실제 NAS 확인 (`npm run probe`)
 
