@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { t } from '../shared/i18n.ts'
 
 const N = 6
 const digits = (s: string) => s.normalize('NFKC').replace(/\D/g, '')
@@ -40,10 +41,10 @@ export function OtpInput({ value, onChange, required, hint }: { value: string; o
     focus(d.length)
   }
   return (
-    <div className="otpbox" role="group" aria-label="OTP 번호">
-      <span>OTP 번호</span>
+    <div className="otpbox" role="group" aria-label={t('OTP 번호')}>
+      <span>{t('OTP 번호')}</span>
       <div>{Array.from({ length: N }, (_, i) => (
-        <input key={i} ref={(e) => { box.current[i] = e }} aria-label={`${i + 1}번째 숫자`} inputMode="numeric" autoComplete={i ? 'off' : 'one-time-code'} required={required} value={value[i] ?? ''}
+        <input key={i} ref={(e) => { box.current[i] = e }} aria-label={t('{0}번째 숫자', i + 1)} inputMode="numeric" autoComplete={i ? 'off' : 'one-time-code'} required={required} value={value[i] ?? ''}
           onKeyDown={onKey(i)} onPaste={onPaste} onFocus={(e) => (i > now.current.length ? focus(now.current.length) : e.target.select())}
           onChange={(e) => put(i, value[i] && e.target.value.length > 1 ? e.target.value.replace(value[i]!, '') : e.target.value)} />
       ))}</div>

@@ -4,12 +4,13 @@ import { canOpenOutside, fileUrl, needsPreview, openKind } from '../shared/open.
 import { size } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
 import { Player } from './Player.tsx'
+import { t } from '../shared/i18n.ts'
 
 const TEXT_LIMIT = 2 * 1024 * 1024
 export type Viewing = { conn: string; item: FileItem; list: FileItem[] }
 
 /** 파일을 앱 안에서 보여 준다. 이전과 다음은 같은 폴더의 같은 종류 안에서 움직인다 */
-export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutside }: Viewing & { onOutside: (i: FileItem) => void; onMove: (i: FileItem) => void; onClose: () => void; onDownload: (i: FileItem) => void }) {
+export function Viewer({ local, conn, item, list, onMove, onClose, onDownload, onOutside }: Viewing & { local: boolean; onOutside: (i: FileItem) => void; onMove: (i: FileItem) => void; onClose: () => void; onDownload: (i: FileItem) => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const [failed, setFailed] = useState('')
   useEffect(() => {
@@ -30,13 +31,14 @@ export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutsid
   const kind = openKind(item.name)
   const url = fileUrl(conn, item.path, item.mtime)
   const cannot = useCallback(() => void explain(url).then(setFailed), [url])
+  const save = local ? t('폴더에서 보기') : t('다운로드')
   let body: ReactNode
   if (failed) {
     body = (
       <div className="empty"><FileIcon name={item.name} isDir={false} size={72} /><p>{failed}</p>
         <div className="actions">
-          {canOpenOutside(item.name) && <button type="button" className="primary" onClick={() => onOutside(item)}>기본 앱으로 열기</button>}
-          <button type="button" onClick={() => onDownload(item)}>다운로드</button>
+          {canOpenOutside(item.name) && <button type="button" className="primary" onClick={() => onOutside(item)}>{t('기본 앱으로 열기')}</button>}
+          <button type="button" onClick={() => onDownload(item)}>{save}</button>
         </div>
       </div>
     )
@@ -48,9 +50,9 @@ export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutsid
     <dialog ref={ref} className="viewer" aria-label={item.name} onKeyDown={onKey} onCancel={(e) => { e.preventDefault(); onClose() }}>
       <header>
         <FileIcon name={item.name} isDir={false} /><b className="clip">{item.name}</b><span className="sub">{size(item.size)}</span><span className="gap" />
-        {list.length > 1 && <><button type="button" className="plain square" aria-label="이전 파일" title="이전 파일" disabled={at <= 0} onClick={() => move(-1)}><Icon name="back" /></button><span className="sub">{at + 1} / {list.length}</span><button type="button" className="plain square" aria-label="다음 파일" title="다음 파일" disabled={at >= list.length - 1} onClick={() => move(1)}><Icon name="forward" /></button></>}
-        <button type="button" className="plain" onClick={() => onDownload(item)}><Icon name="download" size={17} />다운로드</button>
-        <button type="button" className="plain square" aria-label="닫기" title="닫기" onClick={onClose} autoFocus><Icon name="close" /></button>
+        {list.length > 1 && <><button type="button" className="plain square" aria-label={t('이전 파일')} title={t('이전 파일')} disabled={at <= 0} onClick={() => move(-1)}><Icon name="back" /></button><span className="sub">{at + 1} / {list.length}</span><button type="button" className="plain square" aria-label={t('다음 파일')} title={t('다음 파일')} disabled={at >= list.length - 1} onClick={() => move(1)}><Icon name="forward" /></button></>}
+        <button type="button" className="plain" onClick={() => onDownload(item)}><Icon name={local ? 'folder' : 'download'} size={17} />{save}</button>
+        <button type="button" className="plain square" aria-label={t('닫기')} title={t('닫기')} onClick={onClose} autoFocus><Icon name="close" /></button>
       </header>
       <div className="stage">{body}</div>
     </dialog>
@@ -61,17 +63,17 @@ export function Viewer({ conn, item, list, onMove, onClose, onDownload, onOutsid
 async function explain(url: string): Promise<string> {
   try {
     const r = await fetch(url, { headers: { Range: 'bytes=0-63' } })
-    if (!r.ok) return `NAS에서 읽지 못했습니다. ${await r.text()}`
+    if (!r.ok) return t('NAS에서 읽지 못했습니다. {0}', await r.text())
     const reader = r.body!.getReader()
     const { value } = await reader.read()
     void reader.cancel()
-    if (!value?.length) return '내용이 없는 파일입니다'
+    if (!value?.length) return t('내용이 없는 파일입니다')
     const head = new TextDecoder('latin1').decode(value.subarray(0, 64))
-    if (/^\s*</.test(head)) return '파일 대신 웹 페이지가 들어 있습니다'
-    if (/^....ftyp(hei|hev|mif1)/s.test(head)) return '확장명과 달리 실제로는 HEIC 이미지입니다'
-    return '파일이 손상됐거나 확장명과 다른 형식입니다'
+    if (/^\s*</.test(head)) return t('파일 대신 웹 페이지가 들어 있습니다')
+    if (/^....ftyp(hei|hev|mif1)/s.test(head)) return t('확장명과 달리 실제로는 HEIC 이미지입니다')
+    return t('파일이 손상됐거나 확장명과 다른 형식입니다')
   } catch {
-    return 'NAS와의 연결이 끊겼습니다'
+    return t('NAS와의 연결이 끊겼습니다')
   }
 }
 
@@ -81,8 +83,8 @@ function Picture({ url, name, onError }: { url: string; name: string; onError: (
   const [preview, setPreview] = useState(only)
   // 원본을 못 읽거나 못 그리면 NAS가 만들어 둔 미리보기로 보여 준다
   return <>
-    {preview && <p className="cutnote">{only ? '이 형식은 NAS가 만든 미리보기로 보여 줍니다' : '원본을 표시하지 못해 NAS가 만든 미리보기로 보여 줍니다'}</p>}
-    <div className={`picture${full ? ' full' : ''}`} title={full ? '누르면 화면에 맞춥니다' : '누르면 원래 크기로 봅니다'} onClick={() => setFull(!full)}><img key={String(preview)} src={preview ? `${url}&thumb=1` : url} alt={name} onError={() => (preview ? onError() : setPreview(true))} /></div>
+    {preview && <p className="cutnote">{only ? t('이 형식은 NAS가 만든 미리보기로 보여 줍니다') : t('원본을 표시하지 못해 NAS가 만든 미리보기로 보여 줍니다')}</p>}
+    <div className={`picture${full ? ' full' : ''}`} title={full ? t('누르면 화면에 맞춥니다') : t('누르면 원래 크기로 봅니다')} onClick={() => setFull(!full)}><img key={String(preview)} src={preview ? `${url}&thumb=1` : url} alt={name} onError={() => (preview ? onError() : setPreview(true))} /></div>
   </>
 }
 
@@ -119,8 +121,8 @@ function TextFile({ url, total, onError }: { url: string; total: number; onError
         setText(decodeText(new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).subarray(0, TEXT_LIMIT), cut))
         stop.abort()
       })
-      .catch((e: Error) => { if (!stop.signal.aborted) onError(e.message || '파일을 읽지 못했습니다') })
+      .catch((e: Error) => { if (!stop.signal.aborted) onError(e.message || t('파일을 읽지 못했습니다')) })
     return () => stop.abort()
   }, [url, total, cut, onError])
-  return <>{cut && <p className="cutnote">파일이 커서 앞부분 2MB만 보여 줍니다</p>}<pre tabIndex={0}>{text === undefined ? '불러오는 중입니다' : text || '빈 파일입니다'}</pre></>
+  return <>{cut && <p className="cutnote">{t('파일이 커서 앞부분 2MB만 보여 줍니다')}</p>}<pre tabIndex={0}>{text === undefined ? t('불러오는 중입니다') : text || t('빈 파일입니다')}</pre></>
 }

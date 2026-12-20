@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { FileItem, MediaPlan } from '../shared/api.ts'
 import { FileIcon, Icon } from './icons.tsx'
+import { t } from '../shared/i18n.ts'
 
 /** 이 컴퓨터가 HEVC를 풀 수 있으면 화질을 건드리지 않고 그대로 보낸다 */
 const HEVC = ['hvc1.1.6.L120.B0', 'hvc1.2.4.L120.B0'].every((c) => MediaSource.isTypeSupported(`video/mp4; codecs="${c}"`))
@@ -18,7 +19,7 @@ export function Player({ conn, item, url, sound, onError }: { conn: string; item
     window.nas.media(conn, item.path, HEVC).then((p) => on && setPlan(p), () => on && onError())
     return () => void (on = false)
   }, [conn, item.path, onError])
-  if (!plan) return <div className="player"><p className="wait" role="status">불러오는 중입니다</p></div>
+  if (!plan) return <div className="player"><p className="wait" role="status">{t('불러오는 중입니다')}</p></div>
   const encode = () => setPlan({ ...plan, mode: 'encode' })
   if (plan.mode !== 'direct') return <Stream key={plan.mode} plan={plan} name={item.name} url={url} sound={sound} onError={plan.mode === 'copy' ? encode : onError} />
   if (sound) return <div className="empty"><FileIcon name={item.name} isDir={false} size={110} /><audio src={url} controls autoPlay onError={encode} /></div>
@@ -66,18 +67,18 @@ function Stream({ plan, name, url, sound, onError }: { plan: MediaPlan; name: st
         {sound && <FileIcon name={name} isDir={false} size={110} />}
         <video key={src} ref={ref} className={sound ? 'none' : ''} src={src} autoPlay onError={onError} onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onPlaying={() => setWaiting(false)} onWaiting={() => setWaiting(true)} />
-        {waiting && <p className="wait" role="status">{base ? '이동하는 중입니다' : '재생을 준비하는 중입니다'}</p>}
+        {waiting && <p className="wait" role="status">{base ? t('이동하는 중입니다') : t('재생을 준비하는 중입니다')}</p>}
       </div>
       <div className="controls">
-        <button type="button" className="plain square" aria-label={playing ? '일시 정지' : '재생'} title={playing ? '일시 정지' : '재생'} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
+        <button type="button" className="plain square" aria-label={playing ? t('일시 정지') : t('재생')} title={playing ? t('일시 정지') : t('재생')} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
         <span className="time">{clock(at)}{plan.duration ? ` / ${clock(plan.duration)}` : ''}</span>
         {plan.duration > 0 ? (
-          <input type="range" aria-label="재생 위치" aria-valuetext={clock(at)} min={0} max={Math.floor(plan.duration)} value={Math.floor(at)} onKeyDown={(e) => { if (/^Arrow/.test(e.key)) e.preventDefault() }}
+          <input type="range" aria-label={t('재생 위치')} aria-valuetext={clock(at)} min={0} max={Math.floor(plan.duration)} value={Math.floor(at)} onKeyDown={(e) => { if (/^Arrow/.test(e.key)) e.preventDefault() }}
             onChange={(e) => setDrag(Number(e.target.value))} onKeyUp={() => { if (drag !== undefined) seek(drag) }} onPointerUp={(e) => seek(Number(e.currentTarget.value))} />
         ) : <span className="gap" />}
-        <button type="button" className="plain square" aria-label={muted ? '소리 켜기' : '소리 끄기'} title={muted ? '소리 켜기' : '소리 끄기'} onClick={() => setMuted(!muted)}><Icon name={muted ? 'mute' : 'volume'} /></button>
-        <input type="range" className="vol" aria-label="음량" min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false) }} />
-        {!sound && <button type="button" className="plain square" aria-label="전체 화면" title="전체 화면" onClick={full}><Icon name="full" /></button>}
+        <button type="button" className="plain square" aria-label={muted ? t('소리 켜기') : t('소리 끄기')} title={muted ? t('소리 켜기') : t('소리 끄기')} onClick={() => setMuted(!muted)}><Icon name={muted ? 'mute' : 'volume'} /></button>
+        <input type="range" className="vol" aria-label={t('음량')} min={0} max={1} step={0.05} value={muted ? 0 : volume} onChange={(e) => { setVolume(Number(e.target.value)); setMuted(false) }} />
+        {!sound && <button type="button" className="plain square" aria-label={t('전체 화면')} title={t('전체 화면')} onClick={full}><Icon name="full" /></button>}
       </div>
     </div>
   )

@@ -3,6 +3,7 @@ import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
 import { OtpInput } from './OtpInput.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
+import { t } from '../shared/i18n.ts'
 
 export function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -24,7 +25,7 @@ export function ConfirmDialog({ title, text, action, danger, onYes, onClose }: {
     <Modal title={title} onClose={onClose}>
       <p>{text}</p>
       <div className="actions">
-        <button type="button" onClick={onClose} autoFocus>취소</button>
+        <button type="button" onClick={onClose} autoFocus>{t('취소')}</button>
         <button type="button" className={danger ? 'danger' : 'primary'} onClick={() => { onClose(); onYes() }}>{action}</button>
       </div>
     </Modal>
@@ -45,12 +46,12 @@ export function NameDialog({ title, initial, action, isDir, warnExt, onSubmit, o
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const n = name.trim()
-    if (!n) return setError('이름을 입력하세요')
-    if (n === initial && action !== '만들기') return onClose()
+    if (!n) return setError(t('이름을 입력하세요'))
+    if (n === initial && action !== t('만들기')) return onClose()
     const ext = (x: string) => /[^.]\.([^.]*)$/.exec(x)?.[1]?.toLowerCase() ?? ''
     if (warnExt && !isDir && ext(n) !== ext(initial) && warned.current !== n) {
       warned.current = n
-      return setError(`확장명이 바뀌면 파일을 열지 못할 수 있습니다. 그래도 바꾸려면 '${action}'을 한 번 더 누르세요`)
+      return setError(t('확장명이 바뀌면 파일을 열지 못할 수 있습니다. 그래도 바꾸려면 \'{0}\'을 한 번 더 누르세요', action))
     }
     setBusy(true)
     try {
@@ -64,9 +65,9 @@ export function NameDialog({ title, initial, action, isDir, warnExt, onSubmit, o
   return (
     <Modal title={title} onClose={onClose}>
       <form onSubmit={submit}>
-        <label>이름<input ref={input} value={name} onChange={(e) => setName(e.target.value)} maxLength={255} spellCheck={false} /></label>
+        <label>{t('이름')}<input ref={input} value={name} onChange={(e) => setName(e.target.value)} maxLength={255} spellCheck={false} /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="actions"><button type="button" onClick={onClose}>취소</button><button className="primary" disabled={busy}>{action}</button></div>
+        <div className="actions"><button type="button" onClick={onClose}>{t('취소')}</button><button className="primary" disabled={busy}>{action}</button></div>
       </form>
     </Modal>
   )
@@ -75,14 +76,14 @@ export function NameDialog({ title, initial, action, isDir, warnExt, onSubmit, o
 export function ConflictDialog({ names, keep, onPick, onClose }: { names: string[]; keep: boolean; onPick: (p: Policy) => void; onClose: () => void }) {
   const pick = (p: Policy) => () => { onClose(); onPick(p) }
   return (
-    <Modal title="같은 이름이 이미 있습니다" onClose={onClose}>
-      <ul className="names">{names.slice(0, 5).map((n) => <li key={n}>{n}</li>)}{names.length > 5 && <li>외 {names.length - 5}개</li>}</ul>
-      <p className="sub">폴더는 안의 파일끼리 비교해 합칩니다. 덮어쓴 파일은 되돌릴 수 없습니다.</p>
+    <Modal title={t('같은 이름이 이미 있습니다')} onClose={onClose}>
+      <ul className="names">{names.slice(0, 5).map((n) => <li key={n}>{n}</li>)}{names.length > 5 && <li>{t('외 {0}개', names.length - 5)}</li>}</ul>
+      <p className="sub">{t('폴더는 안의 파일끼리 비교해 합칩니다. 덮어쓴 파일은 되돌릴 수 없습니다.')}</p>
       <div className="actions">
-        <button type="button" onClick={onClose} autoFocus>취소</button>
-        <button type="button" onClick={pick('skip')}>건너뛰기</button>
-        {keep && <button type="button" onClick={pick('keep')}>둘 다 유지</button>}
-        <button type="button" className="danger" onClick={pick('overwrite')}>덮어쓰기</button>
+        <button type="button" onClick={onClose} autoFocus>{t('취소')}</button>
+        <button type="button" onClick={pick('skip')}>{t('건너뛰기')}</button>
+        {keep && <button type="button" onClick={pick('keep')}>{t('둘 다 유지')}</button>}
+        <button type="button" className="danger" onClick={pick('overwrite')}>{t('덮어쓰기')}</button>
       </div>
     </Modal>
   )
@@ -102,7 +103,7 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
   }, [])
 
   const connect = async () => {
-    if (f.useOtp && f.otp && f.otp.length < 6) return setError('OTP 6자리를 모두 입력하세요')
+    if (f.useOtp && f.otp && f.otp.length < 6) return setError(t('OTP 6자리를 모두 입력하세요'))
     setBusy(true)
     setError('')
     try {
@@ -124,14 +125,14 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
 
   if (cert) {
     return (
-      <Modal title={cert.changed ? 'NAS의 인증서가 바뀌었습니다' : 'NAS의 인증서를 확인하세요'} onClose={onClose}>
+      <Modal title={cert.changed ? t('NAS의 인증서가 바뀌었습니다') : t('NAS의 인증서를 확인하세요')} onClose={onClose}>
         <p>{cert.changed
-          ? '인증서를 새로 만든 적이 없다면 다른 장비가 NAS인 척하는 것일 수 있습니다. 확실하지 않으면 취소하세요.'
-          : '공인 인증서가 아니라서 자동으로 확인할 수 없습니다. 내 NAS가 맞으면 이 인증서만 신뢰합니다.'}</p>
-        <dl className="cert"><dt>주소</dt><dd>{f.host}</dd><dt>이름</dt><dd>{cert.subject || '없음'}</dd><dt>만료</dt><dd>{cert.validTo}</dd><dt>SHA-256</dt><dd className="mono">{cert.fingerprint}</dd></dl>
+          ? t('인증서를 새로 만든 적이 없다면 다른 장비가 NAS인 척하는 것일 수 있습니다. 확실하지 않으면 취소하세요.')
+          : t('공인 인증서가 아니라서 자동으로 확인할 수 없습니다. 내 NAS가 맞으면 이 인증서만 신뢰합니다.')}</p>
+        <dl className="cert"><dt>{t('주소')}</dt><dd>{f.host}</dd><dt>{t('이름')}</dt><dd>{cert.subject || t('없음')}</dd><dt>{t('만료')}</dt><dd>{cert.validTo}</dd><dt>SHA-256</dt><dd className="mono">{cert.fingerprint}</dd></dl>
         <div className="actions">
-          <button type="button" onClick={onClose} autoFocus>취소</button>
-          <button type="button" className={cert.changed ? 'danger' : 'primary'} onClick={() => { approved.current = cert.fingerprint; setCert(undefined); void connect() }}>이 인증서 신뢰</button>
+          <button type="button" onClick={onClose} autoFocus>{t('취소')}</button>
+          <button type="button" className={cert.changed ? 'danger' : 'primary'} onClick={() => { approved.current = cert.fingerprint; setCert(undefined); void connect() }}>{t('이 인증서 신뢰')}</button>
         </div>
       </Modal>
     )
@@ -155,34 +156,34 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
     </label>
   )
   return (
-    <Modal title={edit ? 'NAS 연결 정보' : 'NAS 추가'} onClose={onClose}>
-      <p className="sub">Synology DSM 7 이상에 연결합니다.</p>
+    <Modal title={edit ? t('NAS 연결 정보') : t('NAS 추가')} onClose={onClose}>
+      <p className="sub">{t('Synology DSM 7 이상에 연결합니다.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
         <div className="fields">
-          {field('표시 이름', 'name', 6, '예: 집 NAS', { autoFocus: !edit })}
-          <fieldset className="protocol"><legend>연결 방식</legend>
+          {field(t('표시 이름'), 'name', 6, t('예: 집 NAS'), { autoFocus: !edit })}
+          <fieldset className="protocol"><legend>{t('연결 방식')}</legend>
             {([['https', 'https'], ['http', 'http'], ['quickconnect', 'QuickConnect']] as const).map(([v, text]) => <label key={v} className="check"><input type="radio" name="protocol" checked={f.protocol === v} onChange={() => { approved.current = undefined; set({ protocol: v }) }} />{text}</label>)}
           </fieldset>
-          {field(f.protocol === 'quickconnect' ? 'QuickConnect ID' : '주소', 'host', f.protocol === 'http' ? 4 : 6, { https: '예: nas.example.com, mynas.synology.me:5001', http: '예: 192.168.0.10', quickconnect: '예: mynas' }[f.protocol], { required: true })}
-          {f.protocol === 'http' && field('포트', 'port', 2, '5000', { required: true, inputMode: 'numeric' })}
-          <p className="sub hint">{f.protocol === 'https' ? '포트를 적지 않으면 443과 5001 중 DSM이 있는 쪽을 찾습니다. 다른 포트는 주소 뒤에 :번호로 적으세요.' : f.protocol === 'quickconnect' ? '집에서는 바로, 밖에서는 필요할 때 Synology 릴레이로 연결합니다. 릴레이는 느릴 수 있습니다.' : '비밀번호와 파일이 암호화되지 않습니다. 집이나 사무실 안의 네트워크에서만 쓰세요.'}</p>
-          {field('계정', 'account', 3, 'DSM 계정', { required: true })}
-          {field('비밀번호', 'password', 3, edit?.save ? '바꿀 때만 입력' : '', { type: 'password', autoFocus: !!edit })}
+          {field(f.protocol === 'quickconnect' ? 'QuickConnect ID' : t('주소'), 'host', f.protocol === 'http' ? 4 : 6, { https: t('예: nas.example.com, mynas.synology.me:5001'), http: t('예: 192.168.0.10'), quickconnect: t('예: mynas') }[f.protocol], { required: true })}
+          {f.protocol === 'http' && field(t('포트'), 'port', 2, '5000', { required: true, inputMode: 'numeric' })}
+          <p className="sub hint">{f.protocol === 'https' ? t('포트를 적지 않으면 443과 5001 중 DSM이 있는 쪽을 찾습니다. 다른 포트는 주소 뒤에 :번호로 적으세요.') : f.protocol === 'quickconnect' ? t('집에서는 바로, 밖에서는 필요할 때 Synology 릴레이로 연결합니다. 릴레이는 느릴 수 있습니다.') : t('비밀번호와 파일이 암호화되지 않습니다. 집이나 사무실 안의 네트워크에서만 쓰세요.')}</p>
+          {field(t('계정'), 'account', 3, t('DSM 계정'), { required: true })}
+          {field(t('비밀번호'), 'password', 3, edit?.save ? t('바꿀 때만 입력') : '', { type: 'password', autoFocus: !!edit })}
         </div>
-        <label className="check"><input type="checkbox" checked={f.save} onChange={(e) => set({ save: e.target.checked })} />로그인 정보 저장</label>
-        <label className="check"><input type="checkbox" checked={f.useOtp} onChange={(e) => set({ useOtp: e.target.checked, otp: '' })} />OTP 사용</label>
+        <label className="check"><input type="checkbox" checked={f.save} onChange={(e) => set({ save: e.target.checked })} />{t('로그인 정보 저장')}</label>
+        <label className="check"><input type="checkbox" checked={f.useOtp} onChange={(e) => set({ useOtp: e.target.checked, otp: '' })} />{t('OTP 사용')}</label>
         {f.useOtp && (
           <div className="otp">
-            <OtpInput value={f.otp} onChange={(otp) => set({ otp })} required={!(edit?.useOtp && edit.remember)} hint={edit?.useOtp && edit.remember && edit.status !== 'login' ? '다시 인증할 때만 입력하세요' : '인증 앱에 나온 6자리 숫자를 입력하세요'} />
-            <label className="check"><input type="checkbox" checked={f.save && f.remember} disabled={!f.save} onChange={(e) => set({ remember: e.target.checked })} />이 기기에서 다시 묻지 않기</label>
-            <p className="sub hint">{!f.save ? '로그인 정보를 저장해야 고를 수 있습니다.' : f.remember ? '다음부터 OTP 없이 연결합니다.' : '앱을 켤 때마다 OTP를 묻습니다.'}</p>
+            <OtpInput value={f.otp} onChange={(otp) => set({ otp })} required={!(edit?.useOtp && edit.remember)} hint={edit?.useOtp && edit.remember && edit.status !== 'login' ? t('다시 인증할 때만 입력하세요') : t('인증 앱에 나온 6자리 숫자를 입력하세요')} />
+            <label className="check"><input type="checkbox" checked={f.save && f.remember} disabled={!f.save} onChange={(e) => set({ remember: e.target.checked })} />{t('이 기기에서 다시 묻지 않기')}</label>
+            <p className="sub hint">{!f.save ? t('로그인 정보를 저장해야 고를 수 있습니다.') : f.remember ? t('다음부터 OTP 없이 연결합니다.') : t('앱을 켤 때마다 OTP를 묻습니다.')}</p>
           </div>
         )}
-        <fieldset className="colors"><legend>아이콘 색</legend>
-          {NAS_COLORS.map((c, i) => <label key={c.name} title={c.name}><input type="radio" name="color" aria-label={c.name} checked={f.color === i} onChange={() => set({ color: i })} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
+        <fieldset className="colors"><legend>{t('아이콘 색')}</legend>
+          {NAS_COLORS.map((c, i) => <label key={c.name} title={t(c.name)}><input type="radio" name="color" aria-label={t(c.name)} checked={f.color === i} onChange={() => set({ color: i })} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
         </fieldset>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="actions"><button type="button" onClick={onClose}>취소</button><button className="primary" disabled={busy}>{busy ? '연결하는 중' : '연결'}</button></div>
+        <div className="actions"><button type="button" onClick={onClose}>{t('취소')}</button><button className="primary" disabled={busy}>{busy ? t('연결하는 중') : t('연결')}</button></div>
       </form>
     </Modal>
   )
@@ -191,6 +192,6 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
 /** 눌러서 받고 다시 시작하는 버튼. 새 버전이 없으면 보이지 않는다 */
 export function UpdateButton({ update: u }: { update: UpdateView }) {
   if (!['available', 'downloading', 'ready', 'installing'].includes(u.phase)) return null
-  const label = u.phase === 'downloading' ? `업데이트 받는 중 ${u.progress ?? 0}%` : u.phase === 'installing' ? '다시 시작하는 중' : u.phase === 'ready' ? '다시 시작해 업데이트' : `${u.next} 버전으로 업데이트`
+  const label = u.phase === 'downloading' ? t('업데이트 받는 중 {0}%', u.progress ?? 0) : u.phase === 'installing' ? t('다시 시작하는 중') : u.phase === 'ready' ? t('다시 시작해 업데이트') : t('{0} 버전으로 업데이트', u.next)
   return <button type="button" className="primary" disabled={u.phase === 'downloading' || u.phase === 'installing'} onClick={() => void window.nas.runUpdate()}>{label}</button>
 }

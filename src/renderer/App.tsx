@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { LOCAL } from '../shared/api.ts'
 import type { ConnectionView, FileItem, Found, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
 import { fullAddress } from '../shared/address.ts'
 import { canOpenOutside, openKind } from '../shared/open.ts'
@@ -9,23 +10,32 @@ import { date, isHidden, kind, nameOf, parentOf, size, sorted, type SortKey } fr
 import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
-import { nasColor, Sidebar } from './Sidebar.tsx'
+import { localView, PlaceIcon, Sidebar } from './Sidebar.tsx'
 import { percent, Transfers } from './Transfers.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
+import { setLang, t } from '../shared/i18n.ts'
 
 const nas = window.nas
 const mac = nas.platform === 'darwin'
 type Place = { conn: string; path: string }
 type Tab = { key: number; at: Place; back: Place[]; next: Place[] }
 type Clip = { conn: string; paths: string[]; move: boolean }
-type MenuItem = { label: string; keys?: string; off?: boolean; run: () => void } | null
+type MenuItem = { label: string; icon: IconName; keys?: string; off?: boolean; run: () => void } | null
 const JOB = { upload: '업로드', download: '다운로드', copy: '복사', move: '이동', delete: '삭제' }
 let nextTab = 1
 
 export function App({ first }: { first: State }) {
   const [state, setState] = useState(first)
-  useEffect(() => nas.onState(setState), [])
-  const { settings, connections, jobs, update } = state
+  // 아직 저장 중인 설정은 그 전에 보낸 옛 상태로 되돌리지 않는다
+  const saving = useRef<Partial<Settings>[]>([])
+  const receive = (s: State) => setState({ ...s, settings: Object.assign({}, s.settings, ...saving.current) as Settings })
+  useEffect(() => nas.onState(receive), [])
+  const { settings, connections, jobs, update, lang } = state
+  setLang(lang) // 아래를 그리기 전에 정한다
+  useEffect(() => void (document.documentElement.lang = lang), [lang])
+  /** NAS와 내 컴퓨터 */
+  const places = useMemo(() => [localView(), ...connections], [connections, lang])
+  const known = (id: string) => id === LOCAL || connections.some((c) => c.id === id)
 
   // ---- 테마 ----
   const [systemDark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -48,7 +58,7 @@ export function App({ first }: { first: State }) {
 
   // ---- 탭과 위치 ----
   const [tabs, setTabs] = useState<Tab[]>(() => {
-    const last = first.settings.startTabs === 'last' ? first.settings.lastTabs.filter((t) => first.connections.some((c) => c.id === t.conn)) : []
+    const last = first.settings.startTabs === 'last' ? first.settings.lastTabs.filter((x) => x.conn === LOCAL || first.connections.some((c) => c.id === x.conn)) : []
     return (last.length ? last : [{ conn: first.connections[0]?.id ?? '', path: '/' }]).map((at) => ({ key: nextTab++, at, back: [], next: [] }))
   })
   // 지난번 탭 복원에 쓴다. 폴더를 옮길 때마다 쓰지 않고 잠시 모은다
@@ -61,7 +71,8 @@ export function App({ first }: { first: State }) {
   const [active, setActive] = useState(tabs[0]!.key)
   const tab = tabs.find((t) => t.key === active) ?? tabs[0]!
   const { conn, path } = tab.at
-  const connection = connections.find((c) => c.id === conn)
+  const connection = places.find((c) => c.id === conn)
+  const isLocal = conn === LOCAL
   const online = connection?.status === 'connected'
   const change = (f: (t: Tab) => Tab, key = tab.key) => setTabs((l) => l.map((t) => (t.key === key ? f(t) : t)))
   const go = (at: Place, key?: number) => change((t) => (t.at.conn === at.conn && t.at.path === at.path ? t : { ...t, at, back: [...t.back, t.at].slice(-100), next: [] }), key)
@@ -88,8 +99,8 @@ export function App({ first }: { first: State }) {
   }
   // 지운 NAS를 보던 탭은 닫는다. 남은 탭이 없으면 첫 NAS를 연다
   useEffect(() => {
-    if (!connections.length || tabs.every((t) => connections.some((c) => c.id === t.at.conn))) return
-    const left = tabs.filter((t) => connections.some((c) => c.id === t.at.conn))
+    if (!connections.length || tabs.every((x) => known(x.at.conn))) return
+    const left = tabs.filter((x) => known(x.at.conn))
     if (!left.length) left.push({ ...tabs[0]!, at: { conn: connections[0]!.id, path: '/' }, back: [], next: [] })
     setTabs(left)
     setActive((k) => (left.some((t) => t.key === k) ? k : left[0]!.key))
@@ -118,7 +129,9 @@ export function App({ first }: { first: State }) {
     setCursor(-1)
   }, [here, tab.key])
   const ready = loaded?.at === here && online
-  const searching = settings.searchIn !== 'folder' && !!filter.trim()
+  // 내 컴퓨터는 색인을 만들지 않으므로 보고 있는 폴더에서만 찾는다
+  const searchIn = isLocal && settings.searchIn === 'nas' ? 'folder' : settings.searchIn
+  const searching = searchIn !== 'folder' && !!filter.trim()
   const [foundCount, setFoundCount] = useState(0)
   const items = useMemo(() => {
     // 검색 결과를 보는 동안 뒤에 가려진 항목이 지워지거나 옮겨지지 않게 한다
@@ -141,7 +154,7 @@ export function App({ first }: { first: State }) {
   const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
 
   // 끝난 작업이 있으면 목록을 새로 읽는다
-  const ended = jobs.filter((j) => j.kind !== 'download' && (j.status === 'done' || j.status === 'error' || j.status === 'canceled')).map((j) => `${j.id}${j.status}`).join()
+  const ended = jobs.filter((j) => (j.kind !== 'download' || isLocal) && (j.status === 'done' || j.status === 'error' || j.status === 'canceled')).map((j) => `${j.id}${j.status}`).join()
   useEffect(() => { if (ended) refresh() }, [ended, refresh])
 
   // ---- 알림과 대화상자 ----
@@ -159,26 +172,29 @@ export function App({ first }: { first: State }) {
       const was = before.current.get(j.id)
       if (was === j.status) continue
       before.current.set(j.id, j.status)
-      if (j.status === 'error') setNotice(`${j.title} ${JOB[j.kind]} 실패: ${j.error}`)
-      else if (j.status === 'done' && j.saved) setNotice(`${j.title}을(를) 다운로드했습니다`)
+      if (j.status === 'error') setNotice(t('{0} {1} 실패: {2}', j.title, t(JOB[j.kind]), j.error))
+      else if (j.status === 'done' && j.saved) setNotice(t('{0}을(를) 다운로드했습니다', j.title))
     }
   }, [jobs])
   const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => setNotice(e.message))
   /** 누른 즉시 바뀌어 보이도록 화면을 먼저 바꾸고 저장한다 */
   const setSettings = (p: Partial<Settings>) => {
     setState((s) => ({ ...s, settings: { ...s.settings, ...p } }))
-    attempt(() => nas.setSettings(p))
+    saving.current.push(p)
+    attempt(() => nas.setSettings(p).finally(() => { saving.current = saving.current.filter((x) => x !== p) }))
   }
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const close = () => setDialog(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] }>()
   const [panel, setPanel] = useState(false)
+  useEffect(() => nas.onCommand(() => setSettingsOpen(true)), [])
   const main = useRef<HTMLElement>(null)
+  const body = useRef<HTMLDivElement>(null)
 
   const openConnect = (edit?: ConnectionView) => setDialog(<ConnectDialog edit={edit} others={connections.filter((c) => c.id !== edit?.id)} dark={dark} onClose={close} onDone={(id) => attempt(async () => {
     // 새 NAS가 목록에 들어온 뒤에 이동해야 한다. 먼저 이동하면 없는 NAS로 보고 되돌린다
-    setState(await nas.state())
+    receive(await nas.state())
     close()
     if (!edit) goNas(id)
     refresh()
@@ -190,37 +206,43 @@ export function App({ first }: { first: State }) {
   const [clip, setClip] = useState<Clip>()
   const [viewing, setViewing] = useState<Viewing>()
   const writable = online && path !== '/'
+  const uploadable = writable && !isLocal
+  const copyPath = (at = path, from = conn) => attempt(async () => {
+    await nas.copyText(from === LOCAL && at !== '/' ? await nas.realPath(at) : at)
+    setNotice(t('경로를 복사했습니다'))
+  })
   const uploadStaged = async (s: Staged | null) => {
     if (!s) return
     askPolicy(await nas.existing(conn, path, s.names), true, (p) => attempt(() => nas.upload(s.token, conn, path, p)))
   }
   const act = {
-    newFolder: () => setDialog(<NameDialog title="새 폴더" initial="새 폴더" action="만들기" isDir onClose={close} onSubmit={async (n) => { await nas.mkdir(conn, path, n); refresh() }} />),
+    newFolder: () => setDialog(<NameDialog title={t('새 폴더')} initial={t('새 폴더')} action={t('만들기')} isDir onClose={close} onSubmit={async (n) => { await nas.mkdir(conn, path, n); refresh() }} />),
     upload: () => attempt(async () => uploadStaged(await nas.pickUpload(false))),
     uploadFolder: () => attempt(async () => uploadStaged(await nas.pickUpload(true))),
     download: (list = picked, from = conn) => attempt(async () => {
+      if (from === LOCAL) return list[0] && nas.reveal(list[0].path)
       const s = await nas.pickDownload(from, list)
       if (s) askPolicy(s.conflicts, true, (p) => attempt(() => nas.download(s.token, p)))
     }),
     copy: (move: boolean) => setClip({ conn, paths: picked.map((i) => i.path), move }),
     paste: () => attempt(async () => {
       if (!clip) return
-      if (clip.conn !== conn) throw new Error('다른 NAS로 복사하는 기능은 아직 없습니다. 내려받은 뒤 올려 주세요')
-      askPolicy(await nas.existing(conn, path, clip.paths.map(nameOf)), false, (p) => attempt(async () => {
-        await nas.transfer(conn, clip.paths, path, clip.move, p)
+      if (clip.conn !== conn && clip.conn !== LOCAL && !isLocal) throw new Error(t('다른 NAS로 바로 복사하는 기능은 아직 없습니다. 내 컴퓨터를 거쳐 옮겨 주세요'))
+      askPolicy(await nas.existing(conn, path, clip.paths.map(nameOf)), clip.conn !== conn, (p) => attempt(async () => {
+        await nas.transfer(clip.conn, clip.paths, conn, path, clip.move, p)
         if (clip.move) setClip(undefined)
       }))
     }),
     rename: () => {
       const i = picked[0]
-      if (i) setDialog(<NameDialog title="이름 변경" warnExt={settings.warnExt} initial={i.name} action="변경" isDir={i.isDir} onClose={close} onSubmit={async (n) => { await nas.rename(conn, i.path, n); refresh() }} />)
+      if (i) setDialog(<NameDialog title={t('이름 변경')} warnExt={settings.warnExt} initial={i.name} action={t('변경')} isDir={i.isDir} onClose={close} onSubmit={async (n) => { await nas.rename(conn, i.path, n); refresh() }} />)
     },
     remove: () => {
       const list = picked.map((i) => i.path)
       const run = () => attempt(() => nas.remove(conn, list))
       if (!settings.confirmDelete) return run()
-      const what = picked.length === 1 ? `'${picked[0]!.name}'을(를)` : `${picked.length}개 항목을`
-      confirm('삭제할까요?', `${what} ${connection!.name}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.`, '삭제', run)
+      const what = picked.length === 1 ? t('\'{0}\'을(를)', picked[0]!.name) : t('{0}개 항목을', picked.length)
+      confirm(t('삭제할까요?'), isLocal ? t('{0} 이 컴퓨터의 휴지통으로 옮깁니다.', what) : t('{0} {1}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.', what, connection!.name), t('삭제'), run)
     },
     open: (i: FileItem, newTab = false, from = conn, all = items) => {
       if (i.isDir) return newTab ? addTab({ conn: from, path: i.path }) : goNas(from, i.path)
@@ -231,14 +253,14 @@ export function App({ first }: { first: State }) {
     },
     outside: (i: FileItem, from = conn) => attempt(async () => {
       await nas.openOutside(from, i)
-      setNotice(`${i.name}을(를) 받아서 기본 앱으로 엽니다. 읽기 전용 사본입니다`)
+      if (from !== LOCAL) setNotice(t('{0}을(를) 받아서 기본 앱으로 엽니다. 읽기 전용 사본입니다', i.name))
     }),
   }
   const can = { one: writable && picked.length === 1, some: writable && picked.length > 0, paste: writable && !!clip }
   const K = (win: string, m: string) => (mac ? m : win)
   const commands: [string, IconName, boolean, () => void][] = [
-    ['새 폴더', 'newFolder', writable, act.newFolder], ['업로드', 'upload', writable, act.upload], ['다운로드', 'download', can.some, () => act.download()], ['복사', 'copy', can.some, () => act.copy(false)],
-    ['붙여넣기', 'paste', can.paste, act.paste], ['이름 변경', 'rename', can.one, act.rename], ['삭제', 'remove', can.some, act.remove],
+    [t('새 폴더'), 'newFolder', writable, act.newFolder], [t('업로드'), 'upload', uploadable, act.upload], [t('다운로드'), 'download', can.some && !isLocal, () => act.download()], [t('복사'), 'copy', can.some, () => act.copy(false)],
+    [t('붙여넣기'), 'paste', can.paste, act.paste], [t('이름 변경'), 'rename', can.one, act.rename], [t('삭제'), 'remove', can.some, act.remove],
   ]
 
   // ---- 선택과 키보드 ----
@@ -301,12 +323,13 @@ export function App({ first }: { first: State }) {
     if (!selected.has(i.path)) pick(index, { ctrl: false, shift: false })
     // 선택이 바뀐 뒤의 동작을 쓰도록 실행은 다음 렌더의 act로 한다
     setMenu({ x: e.clientX, y: e.clientY, items: [
-      ...(!many && (i.isDir || openKind(i.name)) ? [{ label: '열기', keys: 'Enter', run: () => latest.current.act.open(i) }] : []),
-      ...(!many && i.isDir ? [{ label: '새 탭에서 열기', run: () => latest.current.act.open(i, true) }] : []),
-      ...(!many && !i.isDir && openKind(i.name) !== 'app' && canOpenOutside(i.name) ? [{ label: '기본 앱으로 열기', run: () => latest.current.act.outside(i) }] : []),
-      { label: '다운로드', off: path === '/', run: () => latest.current.act.download() }, null,
-      { label: '복사', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: '잘라내기', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) }, null,
-      { label: '이름 변경', keys: 'F2', off: !writable || many, run: () => latest.current.act.rename() }, { label: '삭제', keys: K('Delete', '⌘⌫'), off: !writable, run: () => latest.current.act.remove() },
+      ...(!many && (i.isDir || openKind(i.name)) ? [{ label: t('열기'), icon: 'open' as const, keys: 'Enter', run: () => latest.current.act.open(i) }] : []),
+      ...(!many && i.isDir ? [{ label: t('새 탭에서 열기'), icon: 'tabs' as const, run: () => latest.current.act.open(i, true) }] : []),
+      ...(!many && !i.isDir && openKind(i.name) !== 'app' && canOpenOutside(i.name) ? [{ label: t('기본 앱으로 열기'), icon: 'computer' as const, run: () => latest.current.act.outside(i) }] : []),
+      isLocal ? { label: t('폴더에서 보기'), icon: 'folder', run: () => latest.current.act.download() } : { label: t('다운로드'), icon: 'download', off: path === '/', run: () => latest.current.act.download() }, null,
+      { label: t('복사'), icon: 'copy', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: t('잘라내기'), icon: 'cut', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) },
+      ...(many ? [] : [{ label: t('경로 복사'), icon: 'link' as const, run: () => copyPath(i.path) }]), null,
+      { label: t('이름 변경'), icon: 'rename', keys: 'F2', off: !writable || many, run: () => latest.current.act.rename() }, { label: t('삭제'), icon: 'remove', keys: K('Delete', '⌘⌫'), off: !writable, run: () => latest.current.act.remove() },
     ] })
   }
   const latest = useRef({ act })
@@ -315,8 +338,8 @@ export function App({ first }: { first: State }) {
     e.preventDefault()
     setSelected(new Set())
     setMenu({ x: e.clientX, y: e.clientY, items: [
-      { label: '새 폴더', off: !writable, run: act.newFolder }, { label: '파일 업로드', off: !writable, run: act.upload }, { label: '폴더 업로드', off: !writable, run: act.uploadFolder }, null,
-      { label: '붙여넣기', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: '새로 고침', keys: 'F5', run: refresh },
+      { label: t('새 폴더'), icon: 'newFolder', off: !writable, run: act.newFolder }, { label: t('파일 업로드'), icon: 'upload', off: !uploadable, run: act.upload }, { label: t('폴더 업로드'), icon: 'uploadFolder', off: !uploadable, run: act.uploadFolder }, null,
+      { label: t('붙여넣기'), icon: 'paste', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: t('새로 고침'), icon: 'refresh', keys: 'F5', run: refresh }, { label: t('경로 복사'), icon: 'link', run: () => copyPath() },
     ] })
   }
   // ---- 검색 결과 ----
@@ -333,16 +356,17 @@ export function App({ first }: { first: State }) {
     e.preventDefault()
     e.stopPropagation()
     setMenu({ x: e.clientX, y: e.clientY, items: [
-      ...(i.isDir || openKind(i.name) ? [{ label: '열기', keys: 'Enter', run: () => openFound(i, all) }] : []), { label: '위치 열기', run: () => placeOf(i) },
-      { label: '다운로드', off: parentOf(i.path) === '/', run: () => act.download([i], i.conn) },
+      ...(i.isDir || openKind(i.name) ? [{ label: t('열기'), icon: 'open' as const, keys: 'Enter', run: () => openFound(i, all) }] : []), { label: t('위치 열기'), icon: 'folder', run: () => placeOf(i) },
+      { label: t('다운로드'), icon: 'download', off: parentOf(i.path) === '/', run: () => act.download([i], i.conn) }, { label: t('경로 복사'), icon: 'link', run: () => copyPath(i.path, i.conn) },
     ] })
   }
-  const removeNas = (c: ConnectionView) => confirm('목록에서 제거할까요?', `${c.name}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.`, '제거', () => attempt(() => nas.removeConnection(c.id)))
+  const removeNas = (c: ConnectionView) => confirm(t('목록에서 제거할까요?'), t('{0}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.', c.name), t('제거'), () => attempt(() => nas.removeConnection(c.id)))
   const nasMenu = (e: MouseEvent, c: ConnectionView) => {
     e.preventDefault()
+    if (c.id === LOCAL) return setMenu({ x: e.clientX, y: e.clientY, items: [{ label: t('열기'), icon: 'open', run: () => goNas(LOCAL, '/') }, { label: t('새 탭에서 열기'), icon: 'tabs', run: () => addTab({ conn: LOCAL, path: '/' }) }] })
     setMenu({ x: e.clientX, y: e.clientY, items: [
-      { label: '다시 연결', off: c.status !== 'offline', run: () => attempt(() => nas.reconnect(c.id)) }, { label: '연결 정보 수정', run: () => openConnect(c) }, null,
-      { label: '목록에서 제거', run: () => removeNas(c) },
+      { label: t('다시 연결'), icon: 'refresh', off: c.status !== 'offline', run: () => attempt(() => nas.reconnect(c.id)) }, { label: t('연결 정보 수정'), icon: 'rename', run: () => openConnect(c) }, null,
+      { label: t('목록에서 제거'), icon: 'remove', run: () => removeNas(c) },
     ] })
   }
 
@@ -350,14 +374,14 @@ export function App({ first }: { first: State }) {
   const [dragging, setDragging] = useState(false)
   const onDrag = (e: DragEvent) => {
     e.preventDefault()
-    e.dataTransfer.dropEffect = writable ? 'copy' : 'none'
-    if (writable && e.dataTransfer.types.includes('Files')) setDragging(true)
+    e.dataTransfer.dropEffect = uploadable ? 'copy' : 'none'
+    if (uploadable && e.dataTransfer.types.includes('Files')) setDragging(true)
   }
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
     setDragging(false)
     const files = [...e.dataTransfer.files]
-    if (writable && files.length) attempt(async () => uploadStaged(await nas.stageFiles(files)))
+    if (uploadable && files.length) attempt(async () => uploadStaged(await nas.stageFiles(files)))
   }
 
   const crumbs = path === '/' ? [] : path.slice(1).split('/')
@@ -366,22 +390,23 @@ export function App({ first }: { first: State }) {
   const sel = picked.length === 1 ? picked[0]! : undefined
   const total = picked.reduce((n, i) => n + i.size, 0)
 
-  const scope = settings.searchIn === 'all' ? connections : connections.filter((c) => c.id === conn)
+  const building = connections.filter((c) => c.index.state === 'building')
+  const scope = searchIn === 'all' ? connections : connections.filter((c) => c.id === conn)
   let content: ReactNode
-  if (!connections.length) content = <Empty title="NAS를 추가하세요" text="여러 대를 추가하면 왼쪽에 나란히 표시됩니다."><button type="button" className="primary" onClick={() => openConnect()}>NAS 추가</button></Empty>
-  else if (searching) content = <Results query={filter} scope={scope} single={settings.searchIn === 'all' ? undefined : conn} settings={settings} dark={dark} onFound={setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
-  else if (!connection || connection.status === 'connecting') content = <Empty title="연결하는 중입니다" text={connection?.name ?? ''} />
-  else if (connection.status === 'login') content = <Empty title="로그인이 필요합니다" text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>로그인</button></Empty>
+  if (!connections.length && !isLocal) content = <Empty title={t('NAS를 추가하세요')} text={t('여러 대를 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('NAS 추가')}</button></Empty>
+  else if (searching) content = <Results query={filter} scope={scope} single={searchIn === 'all' ? undefined : conn} settings={settings} dark={dark} onFound={setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
+  else if (!connection || connection.status === 'connecting') content = <Empty title={t('연결하는 중입니다')} text={connection?.name ?? ''} />
+  else if (connection.status === 'login') content = <Empty title={t('로그인이 필요합니다')} text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>{t('로그인')}</button></Empty>
   else if (connection.status === 'offline') {
     content = (
-      <Empty title={`${connection.name}에 연결할 수 없습니다`} text={`${connection.error ?? ''}. 다른 NAS의 작업은 계속됩니다.`}>
-        <div className="actions"><button type="button" onClick={() => openConnect(connection)}>연결 정보 수정</button><button type="button" className="primary" onClick={() => attempt(() => nas.reconnect(conn))}>다시 연결</button></div>
+      <Empty title={t('{0}에 연결할 수 없습니다', connection.name)} text={t('{0}. 다른 NAS의 작업은 계속됩니다.', connection.error ?? '')}>
+        <div className="actions"><button type="button" onClick={() => openConnect(connection)}>{t('연결 정보 수정')}</button><button type="button" className="primary" onClick={() => attempt(() => nas.reconnect(conn))}>{t('다시 연결')}</button></div>
       </Empty>
     )
-  } else if (!ready) content = <Empty title="" text="불러오는 중입니다" />
-  else if (loaded!.error) content = <Empty title="폴더를 열 수 없습니다" text={loaded!.error}><button type="button" onClick={refresh}>다시 시도</button></Empty>
-  else if (!items.length && loaded!.items.length && !filter) content = <Empty title="" text={`숨김 항목 ${loaded!.items.length}개만 있습니다. 설정의 보기에서 표시할 수 있습니다`} />
-  else if (!items.length) content = filter ? <Empty title="" text={`'${filter}'이(가) 들어간 이름이 없습니다`} /> : <Empty title="" text="빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다." />
+  } else if (!ready) content = <Empty title="" text={t('불러오는 중입니다')} />
+  else if (loaded!.error) content = <Empty title={t('폴더를 열 수 없습니다')} text={loaded!.error}><button type="button" onClick={refresh}>{t('다시 시도')}</button></Empty>
+  else if (!items.length && loaded!.items.length && !filter) content = <Empty title="" text={t('숨김 항목 {0}개만 있습니다. 설정의 보기에서 표시할 수 있습니다', loaded!.items.length)} />
+  else if (!items.length) content = filter ? <Empty title="" text={t('\'{0}\'이(가) 들어간 이름이 없습니다', filter)} /> : <Empty title="" text={isLocal ? t('빈 폴더입니다') : t('빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.')} />
   else {
     content = (
       <Files items={items} view={settings.view} rowHeight={rowHeight} settings={settings} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])}
@@ -394,65 +419,68 @@ export function App({ first }: { first: State }) {
       <header className="titlebar">
         {!mac && <div className="brand"><Logo /><span>NAS Drive</span></div>}
         <div className="tabs">
-          {tabs.map((t) => (
-            <div key={t.key} className={`tab${t.key === tab.key ? ' on' : ''}`}>
-              <button type="button" className="go" aria-pressed={t.key === tab.key} onClick={() => setActive(t.key)}>
-                <Icon name="nas" size={15} color={nasColor(connections.find((c) => c.id === t.at.conn), dark)} /><b className="clip">{t.at.path === '/' ? '공유 폴더' : nameOf(t.at.path)}</b><small>{connections.find((c) => c.id === t.at.conn)?.name}</small>
+          {tabs.map((x) => { const c = places.find((y) => y.id === x.at.conn); const top = x.at.path === '/'; return (
+            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}`}>
+              <button type="button" className="go" aria-pressed={x.key === tab.key} onClick={() => setActive(x.key)}>
+                <PlaceIcon of={c} size={15} dark={dark} /><b className="clip">{!top ? nameOf(x.at.path) : c?.id === LOCAL ? c.name : t('공유 폴더')}</b>{!(top && c?.id === LOCAL) && <small>{c?.name}</small>}
               </button>
-              {tabs.length > 1 && <button type="button" className="x" aria-label="탭 닫기" onClick={() => closeTab(t.key)}><Icon name="close" size={12} /></button>}
+              {tabs.length > 1 && <button type="button" className="x" aria-label={t('탭 닫기')} onClick={() => closeTab(x.key)}><Icon name="close" size={12} /></button>}
             </div>
-          ))}
+          ) })}
         </div>
-        {connections.length > 0 && <button type="button" className="plain add" aria-label="새 탭" title="새 탭" onClick={() => addTab()}><Icon name="plus" size={14} /></button>}
+        {connections.length > 0 && <button type="button" className="plain add" aria-label={t('새 탭')} title={t('새 탭')} onClick={() => addTab()}><Icon name="plus" size={14} /></button>}
       </header>
       <div className="address">
-        {([['뒤로', 'back', tab.back.length > 0, goBack], ['앞으로', 'forward', tab.next.length > 0, goNext], ['위로', 'up', path !== '/', goUp], ['새로 고침', 'refresh', online, refresh]] as [string, IconName, boolean, () => void][]).map(([label, icon, on, run]) => (
+        {([[t('뒤로'), 'back', tab.back.length > 0, goBack], [t('앞으로'), 'forward', tab.next.length > 0, goNext], [t('위로'), 'up', path !== '/', goUp], [t('새로 고침'), 'refresh', online, refresh]] as [string, IconName, boolean, () => void][]).map(([label, icon, on, run]) => (
           <button key={label} type="button" className="plain square" aria-label={label} title={label} disabled={!on} onClick={run}><Icon name={icon} /></button>
         ))}
-        <nav className="crumbs" aria-label="현재 위치">
-          {connection && <button type="button" onClick={() => go({ conn, path: '/' })}><Icon name="nas" size={16} color={nasColor(connection, dark)} />{connection.name}</button>}
+        <nav className="crumbs" aria-label={t('현재 위치')}>
+          {connection && <button type="button" onClick={() => go({ conn, path: '/' })}><PlaceIcon of={connection} size={16} dark={dark} />{connection.name}</button>}
           {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
+        {connection && path !== '/' && <button type="button" className="plain copypath" aria-label={t('경로 복사')} title={t('경로 복사')} onClick={() => copyPath()}><Icon name="link" size={16} /></button>}
         </nav>
-        <div className="search"><Icon name="search" size={17} /><input type="search" aria-label="찾기" placeholder={settings.searchIn === 'folder' ? '현재 폴더에서 찾기' : settings.searchIn === 'nas' ? `${connection?.name ?? 'NAS'}에서 찾기` : '모든 NAS에서 찾기'} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
-          <select aria-label="찾을 범위" title="찾을 범위" value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">이 폴더</option><option value="nas">이 NAS</option><option value="all">모든 NAS</option></select></div>
+        <div className={`search${building.length ? ' busy' : ''}`}><Icon name="search" size={17} /><input type="search" aria-label={t('찾기')} placeholder={searchIn === 'folder' ? t('현재 폴더에서 찾기') : searchIn === 'nas' ? t('{0}에서 찾기', connection?.name ?? 'NAS') : t('모든 NAS에서 찾기')} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
+          {building.length > 0 && <span className="indexing" role="status" aria-label={t('색인 만드는 중')} title={building.map((c) => t('{0}의 색인을 만드는 중입니다 ({1}개)', c.name, c.index.count.toLocaleString('ko-KR'))).join('\n')}><Icon name="update" size={16} /></span>}
+          <select aria-label={t('찾을 범위')} title={t('찾을 범위')} value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">{t('이 폴더')}</option><option value="nas">{t('이 NAS')}</option><option value="all">{t('모든 NAS')}</option></select></div>
         <UpdateButton update={update} />
-        <button type="button" className="plain square" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
+        <button type="button" className="plain square" aria-label={t('설정')} title={t('설정')} onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>
-      <div className="body">
-        <Sidebar connections={connections} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
+      <div className="body" ref={body} style={{ '--info': `${settings.infoWidth}px` } as CSSProperties}>
+        <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
         <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); main.current!.focus() } }}
           onDragOver={onDrag} onDragLeave={(e) => { if (!main.current!.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
           <div className="commands">
             {commands.map(([label, icon, on, run]) => <button key={label} type="button" className="plain" disabled={!on} onClick={run}><Icon name={icon} size={17} />{label}</button>)}
-            <div className="seg" role="group" aria-label="보기 방식">
-              {([['list', '자세히'], ['tile', '타일']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.view === v} onClick={() => setSettings({ view: v })}>{label}</button>)}
+            <div className="seg" role="group" aria-label={t('보기 방식')}>
+              {([['list', t('자세히')], ['tile', t('타일')]] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.view === v} onClick={() => setSettings({ view: v })}>{label}</button>)}
             </div>
           </div>
           {content}
-          {dragging && <div className="drop">{crumbs.at(-1)}에 업로드</div>}
+          {dragging && <div className="drop">{t('{0}에 업로드', crumbs.at(-1))}</div>}
         </main>
-        {settings.infoPane && <aside className="info" aria-label="선택한 항목 정보">
-          {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <Icon name="nas" size={72} color={nasColor(connection, dark)} />}
-          <h2>{sel ? sel.name : picked.length ? `${picked.length}개 선택` : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
+        {settings.infoPane && <Grip body={body} width={settings.infoWidth} onChange={(w) => setSettings({ infoWidth: w })} />}
+        {settings.infoPane && <aside className="info" aria-label={t('선택한 항목 정보')}>
+          {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <PlaceIcon of={connection} size={72} dark={dark} />}
+          <h2>{sel ? sel.name : picked.length ? t('{0}개 선택', picked.length) : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
           <dl>
-            {sel ? <><dt>종류</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>크기</dt><dd>{size(sel.size)}</dd></>}<dt>수정</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
-              : picked.length ? <><dt>파일 합계</dt><dd>{size(total)}</dd></>
-              : path === '/' && connection ? <><dt>주소</dt><dd>{fullAddress(connection)}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
-            {path !== '/' && <><dt>위치</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
+            {sel ? <><dt>{t('종류')}</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>{t('크기')}</dt><dd>{size(sel.size)}</dd></>}<dt>{t('수정일')}</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
+              : picked.length ? <><dt>{t('파일 합계')}</dt><dd>{size(total)}</dd></>
+              : path === '/' && connection && !isLocal ? <><dt>{t('주소')}</dt><dd>{fullAddress(connection)}</dd><dt>{t('계정')}</dt><dd>{connection.account}</dd></> : null}
+            {path !== '/' && <><dt>{t('위치')}</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
           </dl>
         </aside>}
       </div>
       <footer>
-        <span className="count" role="status">{searching ? `${foundCount.toLocaleString('ko-KR')}개 찾음` : ready ? `${items.length.toLocaleString('ko-KR')}개 항목${picked.length ? `, ${picked.length.toLocaleString('ko-KR')}개 선택` : ''}` : ''}</span>
-        <div className="jobs">{running.slice(0, 2).map((j) => <JobLine key={j.id} job={j} connections={connections} />)}</div>
-        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="download" size={15} />전송 목록{running.length ? ` ${running.length}` : ''}{failed ? `, 실패 ${failed}` : ''}</button>
+        <span className="count" role="status">{searching ? t('{0}개 찾음', foundCount.toLocaleString('ko-KR')) : ready ? t('{0}개 항목{1}', items.length.toLocaleString('ko-KR'), picked.length ? t(', {0}개 선택', picked.length.toLocaleString('ko-KR')) : '') : ''}</span>
+        <div className="jobs">{running.slice(0, 2).map((j) => <JobLine key={j.id} job={j} connections={places} />)}</div>
+        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}><Icon name="download" size={15} />{t('전송 목록{0}{1}', running.length ? ` ${running.length}` : '', failed ? t(', 실패 {0}', failed) : '')}</button>
       </footer>
-      {panel && <Transfers jobs={jobs} connections={connections} attempt={attempt} onClose={() => setPanel(false)} />}
+      {panel && <Transfers jobs={jobs} connections={places} attempt={attempt} onClose={() => setPanel(false)} />}
       {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
-      {viewing && <Viewer {...viewing} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i], viewing.conn) }} onOutside={(i) => { setViewing(undefined); act.outside(i, viewing.conn) }} />}
+      {viewing && <Viewer {...viewing} local={viewing.conn === LOCAL} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i], viewing.conn) }} onOutside={(i) => { setViewing(undefined); act.outside(i, viewing.conn) }} />}
       {settingsOpen && <SettingsPage state={state} dark={dark} set={setSettings} attempt={attempt} notify={setNotice} onAdd={() => openConnect()} onEdit={openConnect} onRemove={removeNas} onClose={() => setSettingsOpen(false)} />}
       {dialog}
-      {notice && <Notice key={notice}><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></Notice>}
+      {notice && <Notice key={notice}><span>{notice}</span><button type="button" className="plain square" aria-label={t('알림 닫기')} onClick={() => setNotice('')}><Icon name="close" size={14} /></button></Notice>}
     </div>
   )
 }
@@ -464,6 +492,20 @@ function Notice({ children }: { children: ReactNode }) {
   return <div ref={ref} popover="manual" className="notice" role="alert">{children}</div>
 }
 
+/** 정보 창의 왼쪽 가장자리. 끌거나 화살표 키로 너비를 바꾸고, 두 번 누르면 처음 너비로 돌아간다 */
+function Grip({ body, width, onChange }: { body: RefObject<HTMLDivElement | null>; width: number; onChange: (w: number) => void }) {
+  const now = useRef(width)
+  now.current = width
+  const limit = (w: number) => Math.round(Math.max(180, Math.min(w, innerWidth - 232 - 380)))
+  const at = (e: PointerEvent) => { now.current = limit(innerWidth - e.clientX); body.current!.style.setProperty('--info', `${now.current}px`) }
+  return (
+    <div className="grip" role="separator" aria-orientation="vertical" aria-label={t('정보 창 너비')} aria-valuenow={width} aria-valuemin={180} aria-valuemax={900} tabIndex={0}
+      onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) } }} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e) }}
+      onLostPointerCapture={() => { if (now.current !== width) onChange(now.current) }} onDoubleClick={() => onChange(232)}
+      onKeyDown={(e) => { const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); onChange(limit(width + d)) } }} />
+  )
+}
+
 function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return <div className="empty">{title && <h2>{title}</h2>}<p>{text}</p>{children}</div>
 }
@@ -473,8 +515,8 @@ function JobLine({ job: j, connections }: { job: JobView; connections: Connectio
   const where = connections.find((c) => c.id === j.connection)?.name ?? ''
   return (
     <div className="job">
-      <div><span className="clip" title={j.title}>{j.title}</span><span>{where} {JOB[j.kind]} {j.status === 'queued' ? '대기 중' : `${pct}%`}</span></div>
-      {j.status === 'running' && <progress aria-label={`${j.title} 진행률`} value={j.total > 0 ? j.done : undefined} max={j.total || 1} />}
+      <div><span className="clip" title={j.title}>{j.title}</span><span>{where} {t(JOB[j.kind])} {j.status === 'queued' ? t('대기 중') : `${pct}%`}</span></div>
+      {j.status === 'running' && <progress aria-label={t('{0} 진행률', j.title)} value={j.total > 0 ? j.done : undefined} max={j.total || 1} />}
     </div>
   )
 }
@@ -505,7 +547,7 @@ function PopupMenu({ x, y, items, onClose }: { x: number; y: number; items: Menu
   }
   return (
     <div ref={ref} className="menu" role="menu" style={at} onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}>
-      {items.map((m, i) => m ? <button key={i} type="button" role="menuitem" disabled={m.off} onClick={() => { onClose(); m.run() }}><span>{m.label}</span><small>{m.keys}</small></button> : <hr key={i} />)}
+      {items.map((m, i) => m ? <button key={i} type="button" role="menuitem" disabled={m.off} onClick={() => { onClose(); m.run() }}><Icon name={m.icon} size={17} /><span>{m.label}</span><small>{m.keys}</small></button> : <hr key={i} />)}
     </div>
   )
 }

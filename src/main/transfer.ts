@@ -4,6 +4,7 @@ import { lstat, mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promise
 import { basename, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { removeEmpty } from '../nas/local.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
 import type { Policy } from '../shared/api.ts'
 import { listAll } from './connections.ts'
@@ -28,10 +29,14 @@ export function localName(name: string, platform: string = process.platform): st
   return n === '' || n === '.' || n === '..' ? '_' : n
 }
 
-export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Policy) {
+/** move: 모두 올린 뒤 이 컴퓨터의 원본을 지운다. 건너뛴 파일과 그사이 바뀐 파일은 남긴다 */
+export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Policy, move = false) {
   const finished = new Set<string>()
+  const sent: { from: string; size: number; mtime: number }[] = []
+  const folders = new Set<string>()
+  let uploaded = false
   let names: Map<string, string> | undefined
-  return async ({ signal, progress }: JobContext): Promise<void> => {
+  const run = async ({ signal, progress }: JobContext): Promise<void> => {
     const p = nas()
     const files: { from: string; dir: string; name: string; size: number }[] = []
     const dirs: { parent: string; name: string }[] = []
@@ -51,6 +56,7 @@ export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Po
       const s = await (top ? stat : lstat)(from)
       if (s.isDirectory()) {
         dirs.push({ parent: dir, name })
+        folders.add(from)
         for (const n of (await readdir(from)).sort()) await walk(join(from, n), `${dir}/${name}`, n.normalize('NFC'), false)
       } else if (s.isFile()) files.push({ from, dir, name, size: s.size })
       // 안쪽의 바로 가기(심볼릭 링크)는 폴더가 끝없이 이어질 수 있어 올리지 않는다
@@ -75,22 +81,36 @@ export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Po
     for (const f of files) {
       signal.throwIfAborted()
       const path = `${f.dir}/${f.name}`
-      if (!finished.has(path)) {
+      // NAS는 건너뛰어도 성공으로 답한다. 원본을 지울 때는 정말 올렸는지 알아야 한다
+      const skip = move && policy === 'skip' && !finished.has(path) && (await p.stat(path).then(() => true, () => false))
+      if (!finished.has(path) && !skip) {
         const s = await stat(f.from)
         await p.upload(f.dir, f.name, { size: s.size, mtime: s.mtimeMs, open: () => createReadStream(f.from, { highWaterMark: 1 << 18 }) },
-          policy === 'keep' ? 'error' : policy, { signal, onProgress: (n) => progress(done + Math.min(n, f.size), total) })
+          policy === 'keep' || (move && policy === 'skip') ? 'error' : policy, { signal, onProgress: (n) => progress(done + Math.min(n, f.size), total) })
         finished.add(path)
+        sent.push({ from: f.from, size: s.size, mtime: s.mtimeMs })
       }
       progress((done += f.size), total)
     }
+    uploaded = true
+  }
+  return async (c: JobContext): Promise<void> => {
+    if (!uploaded) await run(c)
+    if (!move) return
+    for (const f of sent) {
+      const s = await stat(f.from).catch(() => undefined)
+      if (s && s.size === f.size && s.mtimeMs === f.mtime) await rm(f.from)
+    }
+    for (const d of [...folders].reverse()) await removeEmpty(d)
   }
 }
 
-/** onSaved: 저장한 첫 항목의 위치 */
-export function downloadJob(nas: GetNas, items: FileItem[], folder: string, policy: Policy, onSaved?: (path: string) => void) {
-  const finished = new Set<string>()
+/** onSaved: 저장한 첫 항목의 위치. move: 모두 받은 뒤 NAS의 원본을 지운다 */
+export function downloadJob(nas: GetNas, items: FileItem[], folder: string, policy: Policy, onSaved?: (path: string) => void, move = false) {
+  const finished = new Map<string, FileItem>()
+  let received = false
   let names: Map<string, string> | undefined
-  return async ({ signal, progress }: JobContext): Promise<void> => {
+  const run = async ({ signal, progress }: JobContext): Promise<void> => {
     const p = nas()
     if (!names) {
       const found = new Map<string, string>()
@@ -143,9 +163,31 @@ export function downloadJob(nas: GetNas, items: FileItem[], folder: string, poli
           await rm(part, { force: true })
           throw e
         }
-        finished.add(item.path)
+        finished.set(item.path, item)
       }
       progress((done += item.size), total)
     }
+    received = true
   }
+  return async (c: JobContext): Promise<void> => {
+    if (!received) await run(c)
+    if (move) await removeSource(nas(), items, finished, c.signal)
+  }
+}
+
+/** 받는 동안 생기거나 바뀐 파일, 건너뛴 파일이 있으면 받은 파일만 지우고 폴더는 남긴다 */
+async function removeSource(p: NasProvider, items: FileItem[], got: Map<string, FileItem>, signal: AbortSignal): Promise<void> {
+  const safe: string[] = []
+  let clean = true
+  const look = async (i: FileItem): Promise<void> => {
+    if (i.isDir) for (const c of await listAll(p, i.path, signal)) await look(c)
+    else {
+      const g = got.get(i.path)
+      if (g && g.size === i.size && g.mtime === i.mtime) safe.push(i.path)
+      else clean = false
+    }
+  }
+  for (const i of items) await look(i.isDir ? i : await p.stat(i.path))
+  const paths = clean ? items.map((i) => i.path) : safe
+  for (let i = 0; i < paths.length; i += 200) await p.remove(paths.slice(i, i + 200), { signal })
 }

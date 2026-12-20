@@ -3,6 +3,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import type { NasProvider } from '../nas/types.ts'
 import { mimeOf } from '../shared/open.ts'
+import { tr } from '../shared/i18n.ts'
 import { message } from './errors.ts'
 
 export type Use = <T>(id: string, run: (nas: NasProvider) => Promise<T>) => Promise<T>
@@ -34,6 +35,6 @@ export async function serveFile(request: Request, use: Use): Promise<Response> {
       },
     })
   } catch (e) {
-    return new Response(message(e), { status: 502, headers: { ...plain, 'Access-Control-Allow-Origin': '*' } })
+    return new Response(tr(message(e)), { status: 502, headers: { ...plain, 'Access-Control-Allow-Origin': '*' } })
   }
 }

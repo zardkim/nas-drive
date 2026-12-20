@@ -1,9 +1,13 @@
-// 화면과 메인 프로세스가 주고받는 것. 비밀번호 원문, 세션, 내 컴퓨터의 파일 경로는 화면으로 보내지 않는다.
+// 화면과 메인 프로세스가 주고받는 것. 비밀번호 원문과 세션은 화면으로 보내지 않는다.
 import type { FileItem } from '../nas/types.ts'
+import type { Lang } from './i18n.ts'
 import type { Protocol } from './address.ts'
 export type { FileItem }
+/** 내 컴퓨터. NAS의 id와 같은 자리에 쓴다 */
+export const LOCAL = 'local'
 
 export type Settings = {
+  language: 'auto' | Lang
   skin: 'auto' | 'win' | 'mac'
   mode: 'system' | 'light' | 'dark'
   view: 'list' | 'tile'
@@ -18,8 +22,9 @@ export type Settings = {
   compact: boolean
   relativeDate: boolean
   infoPane: boolean
+  infoWidth: number
   openIn: 'app' | 'outside'
-  /** 비어 있으면 받을 때마다 묻는다. 이 값만 예외로 컴퓨터의 경로를 화면에 보인다 */
+  /** 비어 있으면 받을 때마다 묻는다 */
   downloadFolder: string
   confirmDelete: boolean
   warnExt: boolean
@@ -71,7 +76,7 @@ export type UpdateView = {
   /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
   manual: boolean
 }
-export type State = { settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView; /** 지원하지 않는 OS면 없다 */ autoStart?: boolean }
+export type State = { lang: Lang; settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView; /** 지원하지 않는 OS면 없다 */ autoStart?: boolean }
 
 export type Api = {
   state(): Promise<State>
@@ -87,10 +92,16 @@ export type Api = {
   pickDownload(id: string, items: FileItem[]): Promise<{ token: string; conflicts: string[] } | null>
   upload(token: string, id: string, dest: string, policy: Policy): Promise<void>
   download(token: string, policy: Policy): Promise<void>
-  transfer(id: string, paths: string[], dest: string, move: boolean, policy: Policy): Promise<void>
+  /** 한 NAS 안에서, 또는 NAS와 내 컴퓨터 사이에서 복사하거나 옮긴다 */
+  transfer(from: string, paths: string[], to: string, dest: string, move: boolean, policy: Policy): Promise<void>
   remove(id: string, paths: string[]): Promise<void>
   /** 읽기 전용 사본을 받아 컴퓨터의 기본 앱으로 연다 */
   openOutside(id: string, item: FileItem): Promise<void>
+  /** 내 컴퓨터의 파일을 탐색기나 Finder에서 보여 준다 */
+  reveal(path: string): Promise<void>
+  /** 내 컴퓨터의 실제 경로 (C:\\사진) */
+  realPath(path: string): Promise<string>
+  copyText(text: string): Promise<void>
   cancelJob(id: number): Promise<void>
   retryJob(id: number): Promise<void>
   /** 끝난 항목을 목록에서만 지운다 */
@@ -117,5 +128,7 @@ export type Api = {
 export type Bridge = Api & {
   platform: string
   stageFiles(files: File[]): Promise<Staged>
+  /** 메뉴 막대와 트레이에서 고른 것 */
+  onCommand(listener: (name: 'settings') => void): () => void
   onState(listener: (s: State) => void): () => void
 }

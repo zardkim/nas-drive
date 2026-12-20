@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { CertificateError, inspectCertificate, type Target } from '../nas/http.ts'
 import { resolve } from '../nas/quickconnect.ts'
 import { isDsm, SynologyError, SynologyProvider } from '../nas/synology.ts'
+import type { LocalProvider } from '../nas/local.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
+import { LOCAL } from '../shared/api.ts'
 import type { ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
 import { freeColor } from '../shared/themes.ts'
 import { message } from './errors.ts'
@@ -24,6 +26,8 @@ export class Connections {
   #connected: (id: string) => void
   #quick: (host: string) => Promise<Target>
   #live = new Map<string, Live>()
+  /** 내 컴퓨터도 NAS처럼 다룬다 */
+  local?: LocalProvider
 
   constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}, quick: (host: string) => Promise<Target> = resolve) {
     this.#store = store
@@ -166,6 +170,7 @@ export class Connections {
   }
 
   provider(id: string): NasProvider {
+    if (id === LOCAL && this.local) return this.local
     const l = this.#live.get(id)
     if (!l?.provider || l.status !== 'connected') throw new Error('NAS에 연결돼 있지 않습니다')
     return l.provider

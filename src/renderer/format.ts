@@ -1,4 +1,5 @@
 import type { FileItem } from '../shared/api.ts'
+import { t } from '../shared/i18n.ts'
 
 export function size(n: number): string {
   if (n < 1024) return `${n} B`
@@ -15,9 +16,9 @@ export function date(ms: number, relative = false, now = Date.now()): string {
   const yesterday = new Date(now)
   yesterday.setDate(yesterday.getDate() - 1)
   const [day, time] = full.split(' ')
-  return day === D.format(now).split(' ')[0] ? `오늘 ${time}` : day === D.format(yesterday).split(' ')[0] ? `어제 ${time}` : full
+  return day === D.format(now).split(' ')[0] ? t('오늘 {0}', time) : day === D.format(yesterday).split(' ')[0] ? t('어제 {0}', time) : full
 }
-export const isHidden = (name: string): boolean => /^(\..*|@eaDir|#snapshot)$/.test(name)
+export const isHidden = (name: string): boolean => /^(\..*|@eaDir|#snapshot|desktop\.ini|thumbs\.db|\$.*|system volume information|(page|hiber|swap)file\.sys|dumpstack\.log.*|ntuser\..*)$/i.test(name)
 export function shownName(i: FileItem, showExt: boolean): string {
   return showExt || i.isDir ? i.name : i.name.replace(/(?<=[^.])\.[^. ]{1,10}$/, '')
 }
@@ -27,10 +28,10 @@ const KINDS: [RegExp, string][] = [
   [/^(xlsx?|csv)$/, 'Excel 문서'], [/^docx?$/, 'Word 문서'], [/^pptx?$/, 'PowerPoint 문서'], [/^hwpx?$/, '한글 문서'], [/^(zip|7z|rar|tar|gz)$/, '압축 파일'], [/^txt$/, '텍스트'],
 ]
 export function kind(i: FileItem): string {
-  if (i.isDir) return '폴더'
+  if (i.isDir) return t('폴더')
   const dot = i.name.lastIndexOf('.')
   const ext = dot > 0 ? i.name.slice(dot + 1).toLowerCase() : ''
-  return KINDS.find(([r]) => r.test(ext))?.[1] ?? (ext ? `${ext.toUpperCase()} 파일` : '파일')
+  return t(KINDS.find(([r]) => r.test(ext))?.[1] ?? '') || (ext ? t('{0} 파일', ext.toUpperCase()) : t('파일'))
 }
 
 export type SortKey = 'name' | 'mtime' | 'kind' | 'size'

@@ -10,6 +10,7 @@ const P = {
   remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', chevron: 'M9 6l6 6-6 6',
   search: 'M4 10.500a6.500 6.500 0 1 0 13 0 6.500 6.500 0 1 0-13 0M15.500 15.500L20.500 20.500', open: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
   nas: 'M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2zM7 7.5h.01M7 16.5h.01',
+  cut: 'M4.500 6.500a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M4.500 17.500a2.500 2.500 0 1 0 5 0 2.500 2.500 0 1 0-5 0M9 8.300L20 18M9 15.700L20 6', computer: 'M4 4.500h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5.500a1 1 0 0 1 1-1zM12 16v3.500M8 19.500h8', link: 'M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3A4 4 0 0 0 11 18.700l1-1', globe: 'M3.500 12a8.500 8.500 0 1 0 17 0 8.500 8.500 0 1 0-17 0M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17', uploadFolder: 'M3 18V6a1 1 0 0 1 1-1h5l2 2.500h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 16v-5.500M9.500 12.700L12 10.300l2.500 2.400',
   play: 'M7 4.5v15l12-7.500z', pause: 'M8 5v14M16 5v14', volume: 'M4 9.500h3.500L12 5.500v13l-4.500-4H4zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11', mute: 'M4 9.500h3.500L12 5.500v13l-4.500-4H4zM16 9.500l5 5M21 9.500l-5 5', full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   check: 'M5 12.500l4.500 4.500L19 7.500', warn: 'M12 4L21.500 20h-19zM12 10v4.500M12 17.200h.01', folder: 'M3 18V6a1 1 0 0 1 1-1h5l2 2.500h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', files: 'M8 3h7l4 4v10H8zM15 3v4h4M5 7v14h10',
   power: 'M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0', tray: 'M4 13v6h16v-6M4 13l2.500-8h11L20 13M4 13h4.500l1.500 2.500h4l1.500-2.500H20', tabs: 'M3 19V6h7l1.500 3H21v10zM13 6h3.500M19 6h2', click: 'M9 9l10.500 4-4.500 2-2 4.500zM9 3v2.500M3 9h2.500M4.800 4.800l1.700 1.700M13.200 4.800l-1.700 1.700', tree: 'M5 4v13a2 2 0 0 0 2 2h4M5 9h6M14 6h6v6h-6zM14 16h6v5h-6z',
@@ -24,6 +25,7 @@ const TINT: Partial<Record<IconName, string>> = {
   upload: 'M4 15h16v4H4z', download: 'M4 15h16v4H4z', copy: 'M9 9h11v11H9z', paste: 'M5 5h14v15H5z', rename: 'M4 20h4L19 9l-4-4L4 16z', remove: 'M6 7h12l-1 13H7z',
   nas: 'M5 4h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM5 13h14a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2z',
   search: 'M4 10.500a6.500 6.500 0 1 0 13 0 6.500 6.500 0 1 0-13 0',
+  computer: 'M4 4.500h16a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5.500a1 1 0 0 1 1-1z', uploadFolder: 'M3 18V6a1 1 0 0 1 1-1h5l2 2.500h9a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
 }
 export function Icon({ name, size = 18, color }: { name: IconName; size?: number; color?: string }) {
   return <svg className={`icon i-${name}`} style={color ? { color } : undefined} aria-hidden="true" width={size} height={size} viewBox="0 0 24 24">{TINT[name] && <path className="tint" d={TINT[name]} />}<path d={P[name]} /></svg>

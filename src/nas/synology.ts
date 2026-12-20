@@ -282,7 +282,7 @@ export class SynologyProvider implements NasProvider {
     for (const way of WAYS) {
       for (const range of [undefined, { start: 1, end: 10 }]) {
         const stop = new AbortController()
-        const label = `${{ get: '주소로 요청', post: '본문으로 요청', cookie: '쿠키로 요청' }[way]}${range ? ', 일부만' : ''}`
+        const label = `${{ get: '주소로 요청', post: '본문으로 요청', cookie: '쿠키로 요청' }[way]}${range ? `, ${'일부만'}` : ''}`
         try {
           const path = file.path
           const line = await this.#withSession(async (sid) => {

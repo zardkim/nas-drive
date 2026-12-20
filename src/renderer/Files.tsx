@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'r
 import type { FileItem, Settings } from '../shared/api.ts'
 import { date, kind, shownName, size, type SortKey } from './format.ts'
 import { FileIcon } from './icons.tsx'
+import { t } from '../shared/i18n.ts'
 
 export type FilesProps = {
   items: FileItem[]; view: 'list' | 'tile'; rowHeight: number; selected: Set<string>; cursor: number; cut: Set<string>
@@ -39,7 +40,7 @@ export function Files(p: FilesProps) {
   const { openWith, checkboxes, showExt, relativeDate, sortKey, sortDesc } = p.settings
   const single = openWith === 'single'
   const check = (i: FileItem, index: number) => checkboxes && (
-    <input type="checkbox" tabIndex={-1} aria-label={`${i.name} 선택`} checked={p.selected.has(i.path)} readOnly
+    <input type="checkbox" tabIndex={-1} aria-label={t('{0} 선택', i.name)} checked={p.selected.has(i.path)} readOnly
       onMouseDown={(e) => { e.stopPropagation(); if (e.button === 0) p.onPick(index, { ctrl: true, shift: e.shiftKey }) }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} />
   )
   const cell = (i: FileItem, index: number) => ({
@@ -54,10 +55,10 @@ export function Files(p: FilesProps) {
     <>
       {!tile && (
         <div className="cols head">
-          {COLS.map(([k, label]) => <div key={k}><button type="button" onClick={() => p.onSort(k)} aria-label={`${label}순으로 정렬`}>{label}{sortKey === k ? (sortDesc ? ' ↓' : ' ↑') : ''}</button></div>)}
+          {COLS.map(([k, ko]) => [k, t(ko)] as const).map(([k, label]) => <div key={k}><button type="button" onClick={() => p.onSort(k)} aria-label={t('{0}순으로 정렬', label)}>{label}{sortKey === k ? (sortDesc ? ' ↓' : ' ↑') : ''}</button></div>)}
         </div>
       )}
-      <div ref={box} className="scroll" role="grid" aria-label="파일 목록" aria-multiselectable="true" aria-rowcount={p.items.length}>
+      <div ref={box} className="scroll" role="grid" aria-label={t('파일 목록')} aria-multiselectable="true" aria-rowcount={p.items.length}>
         <div className="inner" style={{ height: v.getTotalSize() }}>
           {v.getVirtualItems().flatMap((line) =>
             p.items.slice(line.index * columns, (line.index + 1) * columns).map((i, c) => {
@@ -74,7 +75,7 @@ export function Files(p: FilesProps) {
               return (
                 <div key={i.path} {...cell(i, index)} className={`tile${cls(i, index)}`} style={{ top: line.start, left: `calc(${c * w}% + ${(c * GAP) / columns}px)`, width: `calc(${w}% - ${(GAP * (columns - 1)) / columns}px)` }}>
                   {check(i, index)}<FileIcon name={i.name} isDir={i.isDir} size={44} />
-                  <div role="gridcell"><div className="clip">{shownName(i, showExt)}</div><small className="clip">{i.isDir ? '폴더' : `${kind(i)}, ${size(i.size)}`}</small></div>
+                  <div role="gridcell"><div className="clip">{shownName(i, showExt)}</div><small className="clip">{i.isDir ? t('폴더') : `${kind(i)}, ${size(i.size)}`}</small></div>
                 </div>
               )
             }),

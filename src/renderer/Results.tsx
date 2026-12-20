@@ -3,6 +3,7 @@ import type { ConnectionView, Found, Settings } from '../shared/api.ts'
 import { date, parentOf, shownName, size } from './format.ts'
 import { FileIcon, Icon } from './icons.tsx'
 import { nasColor } from './Sidebar.tsx'
+import { t } from '../shared/i18n.ts'
 
 type Props = {
   query: string; scope: ConnectionView[]; single?: string; settings: Settings; dark: boolean
@@ -23,11 +24,11 @@ export function Results({ query, scope, single, settings, dark, onFound, onOpen,
   const id = (i: Found) => `${i.conn}${i.path}`
   return (
     <>
-      {scope.map((c) => c.index.state === 'building' ? <p key={c.id} className="tip" role="status">{c.name}의 색인을 만드는 중입니다 ({c.index.count.toLocaleString('ko-KR')}개). 지금까지 모은 것에서 찾습니다</p>
-        : c.index.state === 'none' ? <p key={c.id} className="tip">{c.name}은(는) 아직 색인이 없습니다{c.index.error ? `: ${c.index.error}` : ''}<button type="button" disabled={c.status !== 'connected'} onClick={() => onBuild(c.id)}>색인 만들기</button></p> : null)}
-      {found?.more && <p className="tip">결과가 많아 {items.length}개만 보여 줍니다. 단어를 더 입력해 좁혀 보세요</p>}
-      {found && !items.length ? <div className="empty"><p>{found.error ?? `'${query.trim()}'이(가) 들어간 이름이 없습니다`}</p></div> : (
-        <div className="scroll results" role="grid" aria-label="검색 결과">
+      {scope.map((c) => c.index.state === 'building' ? <p key={c.id} className="tip" role="status">{t('{0}의 색인을 만드는 중입니다 ({1}개). 지금까지 모은 것에서 찾습니다', c.name, c.index.count.toLocaleString('ko-KR'))}</p>
+        : c.index.state === 'none' ? <p key={c.id} className="tip">{t('{0}은(는) 아직 색인이 없습니다{1}', c.name, c.index.error ? `: ${c.index.error}` : '')}<button type="button" disabled={c.status !== 'connected'} onClick={() => onBuild(c.id)}>{t('색인 만들기')}</button></p> : null)}
+      {found?.more && <p className="tip">{t('결과가 많아 {0}개만 보여 줍니다. 단어를 더 입력해 좁혀 보세요', items.length)}</p>}
+      {found && !items.length ? <div className="empty"><p>{found.error ?? t('\'{0}\'이(가) 들어간 이름이 없습니다', query.trim())}</p></div> : (
+        <div className="scroll results" role="grid" aria-label={t('검색 결과')}>
           {items.map((i) => {
             const c = scope.find((x) => x.id === i.conn)
             return (
@@ -36,8 +37,8 @@ export function Results({ query, scope, single, settings, dark, onFound, onOpen,
                 onKeyDown={(e: KeyboardEvent) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.stopPropagation(); onOpen(i, items) } }}>
                 <FileIcon name={i.name} isDir={i.isDir} size={26} />
                 <div role="gridcell" className="what"><div className="clip">{shownName(i, settings.showExt)}</div><small><Icon name="nas" size={13} color={picked === id(i) ? undefined : nasColor(c, dark)} /><span className="clip">{c?.name} {parentOf(i.path)}</span></small></div>
-                <small role="gridcell" className="more">{date(i.mtime, settings.relativeDate)}<br />{i.isDir ? '폴더' : size(i.size)}</small>
-                <button type="button" aria-label={`${i.name} 위치 열기`} onClick={(e) => { e.stopPropagation(); onPlace(i) }} onDoubleClick={(e) => e.stopPropagation()}><Icon name="folder" size={15} />위치 열기</button>
+                <small role="gridcell" className="more">{date(i.mtime, settings.relativeDate)}<br />{i.isDir ? t('폴더') : size(i.size)}</small>
+                <button type="button" aria-label={t('{0} 위치 열기', i.name)} onClick={(e) => { e.stopPropagation(); onPlace(i) }} onDoubleClick={(e) => e.stopPropagation()}><Icon name="folder" size={15} />{t('위치 열기')}</button>
               </div>
             )
           })}
