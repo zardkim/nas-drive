@@ -63,7 +63,8 @@ async function launch(): Promise<void> {
   page.setDefaultTimeout(10_000)
   page.on('pageerror', (e) => errors.push(String(e)))
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()) })
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 800))
+  // GitHub의 Mac은 화면이 작아 창도 작아진다. SIZE=1024x700으로 같은 조건을 만들 수 있다
+  await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]!.setContentSize(w!, h!), (process.env.SIZE ?? '1280x800').split('x').map(Number))
 }
 const choose = (...paths: string[]) => app.evaluate(({ dialog }, filePaths) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths })) as typeof dialog.showOpenDialog }, paths)
 const shot = async (n: string) => { if (shots) await page.screenshot({ path: join(shots, `${n}.png`) }) }
@@ -527,6 +528,14 @@ try {
     await page.getByRole('switch', { name: '정보 창 표시' }).check()
     await button('설정 닫기').click()
     const info = page.getByLabel('선택한 항목 정보')
+    // 좁은 창에서는 숨기는 것이 맞다. 너비를 시험하려고 화면만 넓은 것처럼 그리게 한다
+    const narrow = await page.evaluate(() => innerWidth <= 1080)
+    const cdp = await page.context().newCDPSession(page)
+    if (narrow) {
+      assert.ok(!(await info.isVisible()) && !(await page.getByRole('separator').isVisible()))
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: await page.evaluate(() => innerHeight), deviceScaleFactor: 0, mobile: false })
+      await info.waitFor()
+    }
     const width = async () => Math.round((await info.boundingBox())!.width)
     const before = await width()
     const grip = (await page.getByRole('separator').boundingBox())!
@@ -540,6 +549,8 @@ try {
     await page.getByRole('separator').focus()
     await page.keyboard.press('ArrowRight')
     assert.ok(Math.abs((await width()) - before - 120) <= 4)
+    if (narrow) await cdp.send('Emulation.clearDeviceMetricsOverride')
+    await cdp.detach()
     // 색인은 금방 끝나므로 만드는 중인 상태를 보내 그림을 확인한다
     const building = () => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.webContents.send('state', s), { ...now, connections: now.connections.map((c, i) => (i ? c : { ...c, index: { state: 'building' as const, count: 1234, at: 0 } })) })
     const now = await page.evaluate(() => window.nas.state())
