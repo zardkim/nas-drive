@@ -252,13 +252,12 @@ interface NasProvider {
 | 위치 | 역할 |
 |---|---|
 | Gitea `nuricom/nas-drive` (비공개) | 정본. 개발, 커밋, 확인은 모두 여기서 한다 |
-| GitHub `zardkim/nas-drive` (공개) | Mac 빌드와 배포. 릴리스는 **사용자가 정한 버전만** 만든다 |
+| GitHub `zardkim/nas-drive` (공개) | Mac 빌드와 배포. 앱의 업데이트가 여기를 본다 |
 
 - **확인용 빌드:** 이 서버에서 `scripts/dist.sh`로 Windows 설치 파일과 zip을 만든다. 공개 빌드 이미지(`electronuserland/builder`)를 다이제스트로 고정해 쓴다.
 - **GitHub으로 보내는 방법:** 로컬에 GitHub remote를 추가하지 않는다. Gitea의 push mirror를 쓰는 것이 원칙이지만 GitHub 토큰 등록이 필요해 아직 설정하지 않았다. 그전까지는 Gitea에 올린 커밋을 `git push https://github.com/zardkim/nas-drive.git main`으로 보낸다.
-- **릴리스 순서:** 사용자가 버전 결정 → `package.json` 버전을 올리고 빌드 → GitHub에 소스 올리기 → 사용자가 태그 `v<버전>`으로 GitHub 릴리스를 만들고 Windows 설치 파일 첨부 → Mac dmg와 zip 자동 빌드
+- **릴리스:** 새 버전은 GitHub와 Gitea 양쪽에 올린다 (2026-12-20 결정). `scripts/release.sh`가 Windows 빌드, GitHub 릴리스, Mac 파일 대기, 해시 확인, Gitea 릴리스를 차례로 한다.
 - **Mac 빌드:** GitHub Actions(`.github/workflows/mac.yml`)에서만 만든다. dmg와 업데이트용 zip(Intel, Apple Silicon)을 임시 서명하고, 실제 Mac에서 앱 조작 시험과 업데이트 교체를 확인한다.
-- **Gitea 릴리스:** 설치 파일을 내려받는 곳. `scripts/release-gitea.sh`가 Windows용과 Actions에서 받은 Mac용을 함께 올린다.
 - **Mac에서 미리 확인:** Actions에서 "Mac 빌드"를 태그 없이 직접 실행하면 시험 빌드를 내려받을 수 있다.
 - **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 직접 만들었다 (`src/main/update.ts`).
   - 시작할 때와 6시간마다 GitHub `zardkim/nas-drive`의 최신 릴리스를 확인한다. 초안과 시험판(pre-release)은 무시한다.

@@ -29,18 +29,12 @@ xattr -cr "/Applications/NAS Drive.app"
 
 ## 업데이트와 릴리스
 
-앱은 GitHub `zardkim/nas-drive`의 최신 릴리스를 확인한다. 저장소가 공개이고 아래 이름의 파일이 있어야 알림이 나온다.
+설치 파일은 [GitHub](https://github.com/zardkim/nas-drive/releases)와 [Gitea](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에 같은 것을 올린다. 앱의 업데이트 알림은 GitHub의 최신 릴리스를 본다.
 
-| 파일 | 만드는 곳 |
-|---|---|
-| `nas-drive-<버전>-x64.exe` | `scripts/dist.sh`. 릴리스에 직접 첨부 |
-| `nas-drive-<버전>-mac-x64.zip`, `-mac-arm64.zip` | GitHub Actions가 자동 첨부 |
+1. `package.json`의 버전을 올리고 커밋한다.
+2. 바뀐 점을 파일에 적고 `scripts/release.sh <파일>`을 실행한다.
 
-릴리스 태그는 `v<버전>`이며 `package.json`의 버전과 같아야 한다.
-
-**Gitea에서 내려받기:** 설치 파일은 [Gitea 릴리스](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에도 올린다 (로그인 필요). `scripts/release-gitea.sh "바뀐 점"`으로 만든다. 앱의 업데이트 알림은 GitHub 릴리스만 본다.
-
-Mac 앱은 GitHub Actions의 "Mac 빌드"에서만 만든다. 직접 실행하면 릴리스 없이 시험 빌드를 받을 수 있다.
+Windows 파일은 이 서버에서, Mac 파일은 GitHub Actions의 "Mac 빌드"에서 만든다. "Mac 빌드"를 직접 실행하면 릴리스 없이 시험 빌드를 받을 수 있다.
 
 ## 실제 NAS 확인 (`npm run probe`)
 
