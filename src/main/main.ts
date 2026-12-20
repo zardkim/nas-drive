@@ -1,0 +1,272 @@
+import { randomUUID } from 'node:crypto'
+import { readdir, stat } from 'node:fs/promises'
+import { hostname } from 'node:os'
+import { basename, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, safeStorage, session, Tray, type MenuItemConstructorOptions } from 'electron'
+import type { Api, FileItem, Policy, Settings, State } from '../shared/api.ts'
+import { THEMES, themeKey } from '../shared/themes.ts'
+import { Connections } from './connections.ts'
+import { message } from './errors.ts'
+import { Jobs } from './jobs.ts'
+import { Store } from './store.ts'
+import { downloadJob, localName, uploadJob } from './transfer.ts'
+
+const isMac = process.platform === 'darwin'
+const root = join(import.meta.dirname, '..')
+const page = join(root, 'renderer', 'index.html')
+const BAR = 42
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else void app.whenReady().then(start)
+
+let win: BrowserWindow | undefined
+let tray: Tray | undefined
+let quitting = false
+let store: Store
+let connections: Connections
+let jobs: Jobs
+const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string }>()
+
+// ---- 화면에 상태 보내기 ----
+
+const state = (): State => ({ settings: store.data.settings, connections: connections.views(), jobs: jobs.views() })
+let timer: NodeJS.Timeout | undefined
+/** 전송 중에는 변경이 잦아 0.1초에 한 번만 보낸다 */
+function changed(): void {
+  timer ??= setTimeout(() => {
+    timer = undefined
+    if (win && !win.isDestroyed()) win.webContents.send('state', state())
+  }, 100)
+}
+
+async function start(): Promise<void> {
+  store = new Store(join(app.getPath('userData'), 'config.json'))
+  await store.load()
+  const crypto = {
+    encrypt: async (s: string) => {
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('보안 저장소를 쓸 수 없습니다')
+      return (await safeStorage.encryptStringAsync(s)).toString('base64')
+    },
+    decrypt: async (s: string) => (await safeStorage.decryptStringAsync(Buffer.from(s, 'base64'))).result,
+  }
+  connections = new Connections(store, crypto, `NAS Drive (${hostname()})`, changed)
+  jobs = new Jobs(changed)
+
+  session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
+  nativeTheme.themeSource = store.data.settings.mode
+  nativeTheme.on('updated', paintWindow)
+  setMenu()
+  setTray()
+  ipcMain.handle('api', call)
+  openWindow()
+  void connections.startAll()
+
+  app.on('second-instance', openWindow)
+  app.on('activate', openWindow)
+  powerMonitor.on('resume', () => {
+    for (const c of connections.views()) if (c.status === 'offline') void connections.reconnect(c.id)
+  })
+}
+
+// ---- 창 ----
+
+function theme() {
+  return THEMES[themeKey(store.data.settings.skin, nativeTheme.shouldUseDarkColors, process.platform)]
+}
+function paintWindow(): void {
+  if (!win || win.isDestroyed()) return
+  const t = theme()
+  win.setBackgroundColor(t.surface)
+  if (!isMac) win.setTitleBarOverlay({ color: t.bar, symbolColor: t.text, height: BAR })
+}
+function openWindow(): void {
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    return
+  }
+  const t = theme()
+  win = new BrowserWindow({
+    width: 1280, height: 800, minWidth: 860, minHeight: 520, title: 'NAS Drive', backgroundColor: t.surface, show: false,
+    icon: isMac ? undefined : join(root, 'icons', 'icon.png'),
+    titleBarStyle: 'hidden',
+    ...(isMac ? { trafficLightPosition: { x: 16, y: 14 } } : { titleBarOverlay: { color: t.bar, symbolColor: t.text, height: BAR } }),
+    webPreferences: { preload: join(root, 'preload', 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged },
+  })
+  win.once('ready-to-show', () => win?.show())
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  win.on('close', (e) => {
+    if (quitting) return
+    if (isMac || store.data.settings.closeToTray) {
+      e.preventDefault()
+      win?.hide()
+    } else {
+      e.preventDefault()
+      app.quit()
+    }
+  })
+  void win.loadFile(page)
+}
+
+app.on('window-all-closed', () => {})
+let closed = false
+app.on('before-quit', (e) => {
+  if (closed) return
+  e.preventDefault()
+  if (quitting) return
+  if (jobs?.active) {
+    const stay = dialog.showMessageBoxSync({ type: 'question', message: `전송 ${jobs.active}개가 진행 중입니다`, detail: '지금 종료하면 중단됩니다.', buttons: ['종료', '계속 전송'], defaultId: 1, cancelId: 1 })
+    if (stay === 1) return
+  }
+  quitting = true
+  jobs?.cancelAll()
+  // 로그아웃이 늦어도 종료는 막지 않는다
+  void Promise.race([connections?.closeAll().catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))]).then(() => {
+    closed = true
+    app.quit()
+  })
+})
+
+function setTray(): void {
+  const image = nativeImage.createFromPath(join(root, 'icons', isMac ? 'trayTemplate.png' : 'tray.png'))
+  tray = new Tray(image)
+  tray.setToolTip('NAS Drive')
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'NAS Drive 열기', click: openWindow }, { type: 'separator' }, { label: '종료', click: () => app.quit() }]))
+  if (!isMac) tray.on('click', openWindow)
+}
+
+function setMenu(): void {
+  if (!isMac) return Menu.setApplicationMenu(null)
+  // 맥은 메뉴가 있어야 입력칸에서 ⌘C, ⌘V가 된다
+  const template: MenuItemConstructorOptions[] = [
+    { label: 'NAS Drive', submenu: [{ role: 'about', label: 'NAS Drive에 관하여' }, { type: 'separator' }, { role: 'hide', label: '가리기' }, { role: 'quit', label: '종료' }] },
+    { label: '편집', submenu: [{ role: 'undo', label: '실행 취소' }, { role: 'redo', label: '다시 실행' }, { type: 'separator' }, { role: 'cut', label: '잘라내기' }, { role: 'copy', label: '복사' }, { role: 'paste', label: '붙여넣기' }, { role: 'selectAll', label: '모두 선택' }] },
+    { label: '윈도우', submenu: [{ role: 'minimize', label: '최소화' }, { role: 'zoom', label: '확대/축소' }, { role: 'close', label: '닫기' }] },
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
+// ---- 화면의 요청 ----
+
+const text = (x: unknown): string => {
+  if (typeof x !== 'string' || x.length > 8192) throw new Error('잘못된 요청입니다')
+  return x
+}
+const texts = (x: unknown): string[] => {
+  if (!Array.isArray(x)) throw new Error('잘못된 요청입니다')
+  return x.map(text)
+}
+const oneOf = <T extends string>(x: unknown, ...all: T[]): T => {
+  if (!all.includes(x as T)) throw new Error('잘못된 요청입니다')
+  return x as T
+}
+const policyOf = (x: unknown): Policy => oneOf(x, 'error', 'overwrite', 'skip', 'keep')
+const title = (names: string[]): string => names.length > 1 ? `${names[0]} 외 ${names.length - 1}개` : (names[0] ?? '')
+const last = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+function stage(paths: string[]) {
+  if (!paths.length) throw new Error('올릴 파일이 없습니다')
+  const token = randomUUID()
+  staged.set(token, { kind: 'upload', paths })
+  return { token, names: paths.map((p) => basename(p).normalize('NFC')) }
+}
+
+const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: string[] }> } = {
+  state: async () => state(),
+  async setSettings(p) {
+    const s: Settings = store.data.settings
+    if (p.skin !== undefined) s.skin = oneOf(p.skin, 'auto', 'win', 'mac')
+    if (p.mode !== undefined) s.mode = oneOf(p.mode, 'system', 'light', 'dark')
+    if (p.view !== undefined) s.view = oneOf(p.view, 'list', 'tile')
+    if (p.closeToTray !== undefined) s.closeToTray = p.closeToTray === true
+    nativeTheme.themeSource = s.mode
+    paintWindow()
+    changed()
+    await store.save()
+  },
+  async connect(i) {
+    const host = text(i.host).trim().replace(/^https:\/\//i, '').replace(/\/.*$/, '')
+    if (!host || /[\s:@?#]/.test(host)) throw new Error('주소에는 이름이나 IP만 넣고, 포트는 따로 입력하세요')
+    if (!Number.isInteger(i.port) || i.port < 1 || i.port > 65535) throw new Error('포트는 1에서 65535 사이로 입력하세요')
+    if (!text(i.account).trim()) throw new Error('계정을 입력하세요')
+    return connections.connect({
+      ...(i.id ? { id: text(i.id) } : {}), name: text(i.name), host, port: i.port, account: i.account.trim(), password: i.password ? text(i.password) : undefined,
+      otp: i.otp ? text(i.otp).replace(/\s/g, '') : undefined, save: i.save === true, remember: i.remember === true, approve: i.approve ? text(i.approve) : undefined,
+    })
+  },
+  reconnect: (id) => connections.reconnect(text(id)),
+  async removeConnection(id) {
+    jobs.cancelAll(text(id))
+    await connections.remove(id)
+  },
+  list: (id, path) => connections.listAll(text(id), text(path)),
+  mkdir: (id, parent, name) => connections.use(text(id), (n) => n.mkdir(text(parent), text(name))),
+  rename: (id, path, name) => connections.use(text(id), (n) => n.rename(text(path), text(name))),
+  async existing(id, dest, names) {
+    const there = new Set((await connections.listAll(text(id), text(dest))).map((i) => i.name.toLowerCase()))
+    return texts(names).filter((n) => there.has(n.normalize('NFC').toLowerCase()))
+  },
+  async pickUpload(folder) {
+    const r = await dialog.showOpenDialog(win!, { title: '업로드할 항목', buttonLabel: '업로드', properties: [folder ? 'openDirectory' : 'openFile', 'multiSelections'] })
+    return r.canceled || !r.filePaths.length ? null : stage(r.filePaths)
+  },
+  async pickDownload(id, items) {
+    const list = items.map((i): FileItem => ({ path: text(i.path), name: text(i.name), isDir: i.isDir === true, size: Number(i.size) || 0, mtime: Number(i.mtime) || 0 }))
+    const r = await dialog.showOpenDialog(win!, { title: '저장할 폴더', buttonLabel: '여기에 저장', defaultPath: app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
+    const folder = r.filePaths[0]
+    if (r.canceled || !folder || !list.length) return null
+    const token = randomUUID()
+    staged.set(token, { kind: 'download', id: text(id), items: list, folder })
+    const there = new Set((await readdir(folder)).map((n) => n.normalize('NFC').toLowerCase()))
+    return { token, conflicts: list.map((i) => localName(i.name)).filter((n) => there.has(n.toLowerCase())) }
+  },
+  async upload(token, id, dest, policy) {
+    const s = staged.get(text(token))
+    staged.delete(token)
+    if (s?.kind !== 'upload') throw new Error('파일을 다시 선택하세요')
+    for (const p of s.paths) await stat(p)
+    connections.provider(text(id))
+    jobs.add('upload', id, title(s.paths.map((p) => basename(p).normalize('NFC'))), uploadJob(() => connections.provider(id), text(dest), s.paths, policyOf(policy)))
+  },
+  async download(token, policy) {
+    const s = staged.get(text(token))
+    staged.delete(token)
+    if (s?.kind !== 'download') throw new Error('저장할 폴더를 다시 선택하세요')
+    jobs.add('download', s.id, title(s.items.map((i) => i.name)), downloadJob(() => connections.provider(s.id), s.items, s.folder, policyOf(policy)))
+  },
+  async transfer(id, paths, dest, move, policy) {
+    const list = texts(paths)
+    const to = text(dest)
+    const p = policyOf(policy)
+    if (p === 'keep') throw new Error('잘못된 요청입니다')
+    for (const x of list) {
+      if (to === x || to.startsWith(`${x}/`)) throw new Error('폴더를 자기 안으로 옮기거나 복사할 수 없습니다')
+      if (x.slice(0, x.lastIndexOf('/')) === to) throw new Error('같은 폴더에는 붙여넣을 수 없습니다')
+    }
+    connections.provider(text(id))
+    jobs.add(move ? 'move' : 'copy', id, title(list.map(last)), ({ signal, progress }) => connections.provider(id).copyMove(list, to, move === true, p, { signal, onProgress: progress }))
+  },
+  async remove(id, paths) {
+    const list = texts(paths)
+    // 공유 폴더 자체는 지우지 않는다
+    if (!list.length || list.some((p) => !/^\/[^/]+\/./.test(p))) throw new Error('공유 폴더는 삭제할 수 없습니다')
+    connections.provider(text(id))
+    jobs.add('delete', id, title(list.map(last)), ({ signal, progress }) => connections.provider(id).remove(list, { signal, onProgress: progress }))
+  },
+  cancelJob: async (id) => jobs.cancel(id),
+  retryJob: async (id) => jobs.retry(id),
+  clearJobs: async () => jobs.clear(),
+  stagePaths: async (paths) => stage(texts(paths).filter(Boolean)),
+}
+
+async function call(e: Electron.IpcMainInvokeEvent, name: string, ...args: unknown[]): Promise<unknown> {
+  // 우리 화면에서 온 요청만 받는다
+  if (e.senderFrame?.url.split('#')[0] !== pathToFileURL(page).href || !Object.hasOwn(api, name)) return { error: '잘못된 요청입니다' }
+  try {
+    return { value: await (api[name as keyof typeof api] as (...a: unknown[]) => Promise<unknown>)(...args) }
+  } catch (err) {
+    return { error: message(err) }
+  }
+}

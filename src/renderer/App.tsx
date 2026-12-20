@@ -1,0 +1,420 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import type { ConnectionView, FileItem, JobView, Policy, Staged, State } from '../shared/api.ts'
+import { THEMES, themeKey } from '../shared/themes.ts'
+import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, SettingsDialog } from './dialogs.tsx'
+import { Files } from './Files.tsx'
+import { date, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
+import { FileIcon, Icon, type IconName } from './icons.tsx'
+import { Sidebar } from './Sidebar.tsx'
+
+const nas = window.nas
+const mac = nas.platform === 'darwin'
+type Place = { conn: string; path: string }
+type Tab = { key: number; at: Place; back: Place[]; next: Place[] }
+type Clip = { conn: string; paths: string[]; move: boolean }
+type MenuItem = { label: string; keys?: string; off?: boolean; run: () => void } | null
+const JOB = { upload: '업로드', download: '다운로드', copy: '복사', move: '이동', delete: '삭제' }
+const JOB_STATUS = { queued: '대기 중', running: '', done: '완료', error: '실패', canceled: '취소됨' }
+let nextTab = 1
+
+export function App({ first }: { first: State }) {
+  const [state, setState] = useState(first)
+  useEffect(() => nas.onState(setState), [])
+  const { settings, connections, jobs } = state
+
+  // ---- 테마 ----
+  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  useEffect(() => {
+    const m = matchMedia('(prefers-color-scheme: dark)')
+    const on = () => setDark(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  const key = themeKey(settings.skin, dark, nas.platform)
+  const theme = THEMES[key]
+  useEffect(() => {
+    const s = document.documentElement.style
+    for (const [k, v] of Object.entries(theme)) s.setProperty(`--${k}`, v)
+    s.colorScheme = key.endsWith('dark') ? 'dark' : 'light'
+  }, [theme, key])
+
+  // ---- 탭과 위치 ----
+  const [tabs, setTabs] = useState<Tab[]>(() => [{ key: nextTab++, at: { conn: first.connections[0]?.id ?? '', path: '/' }, back: [], next: [] }])
+  const [active, setActive] = useState(tabs[0]!.key)
+  const tab = tabs.find((t) => t.key === active) ?? tabs[0]!
+  const { conn, path } = tab.at
+  const connection = connections.find((c) => c.id === conn)
+  const online = connection?.status === 'connected'
+  const change = (f: (t: Tab) => Tab) => setTabs((l) => l.map((t) => (t.key === tab.key ? f(t) : t)))
+  const go = (at: Place) => change((t) => (t.at.conn === at.conn && t.at.path === at.path ? t : { ...t, at, back: [...t.back, t.at].slice(-100), next: [] }))
+  const goBack = () => change((t) => (t.back.length ? { ...t, at: t.back.at(-1)!, back: t.back.slice(0, -1), next: [t.at, ...t.next] } : t))
+  const goNext = () => change((t) => (t.next.length ? { ...t, at: t.next[0]!, next: t.next.slice(1), back: [...t.back, t.at] } : t))
+  const goUp = () => path !== '/' && go({ conn, path: parentOf(path) })
+  const addTab = () => {
+    const t: Tab = { key: nextTab++, at: tab.at, back: [], next: [] }
+    setTabs((l) => [...l, t])
+    setActive(t.key)
+  }
+  const closeTab = (k: number) => {
+    const i = tabs.findIndex((t) => t.key === k)
+    setTabs((l) => l.filter((t) => t.key !== k))
+    if (k === tab.key) setActive((tabs[i + 1] ?? tabs[i - 1])!.key)
+  }
+  // 지운 NAS를 보던 탭은 남은 NAS로 옮긴다
+  useEffect(() => {
+    if (!connections.length || tabs.every((t) => connections.some((c) => c.id === t.at.conn))) return
+    const at = { conn: connections[0]!.id, path: '/' }
+    setTabs((l) => l.map((t) => (connections.some((c) => c.id === t.at.conn) ? t : { ...t, at, back: [], next: [] })))
+  }, [connections, tabs])
+
+  // ---- 목록 ----
+  const [version, setVersion] = useState(0)
+  const refresh = useCallback(() => setVersion((v) => v + 1), [])
+  const [loaded, setLoaded] = useState<{ at: string; items: FileItem[]; error?: string }>()
+  const here = `${conn}:${path}`
+  useEffect(() => {
+    if (!online) return
+    let on = true
+    nas.list(conn, path).then((items) => on && setLoaded({ at: `${conn}:${path}`, items }), (e: Error) => on && setLoaded({ at: `${conn}:${path}`, items: [], error: e.message }))
+    return () => void (on = false)
+  }, [conn, path, online, version])
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
+  const [filter, setFilter] = useState('')
+  const [selected, setSelected] = useState(new Set<string>())
+  const [cursor, setCursor] = useState(-1)
+  const anchor = useRef(0)
+  const columns = useRef(1)
+  const onColumns = useCallback((n: number) => void (columns.current = n), [])
+  useEffect(() => {
+    setFilter('')
+    setSelected(new Set())
+    setCursor(-1)
+  }, [here, tab.key])
+  const ready = loaded?.at === here && online
+  const items = useMemo(() => {
+    if (!ready) return []
+    const f = filter.trim().normalize('NFC').toLowerCase()
+    return sorted(f ? loaded!.items.filter((i) => i.name.normalize('NFC').toLowerCase().includes(f)) : loaded!.items, sort.key, sort.desc)
+  }, [ready, loaded, filter, sort])
+  // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
+  const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
+
+  // 끝난 작업이 있으면 목록을 새로 읽는다
+  const ended = jobs.filter((j) => j.kind !== 'download' && (j.status === 'done' || j.status === 'error' || j.status === 'canceled')).map((j) => `${j.id}${j.status}`).join()
+  useEffect(() => { if (ended) refresh() }, [ended, refresh])
+
+  // ---- 알림과 대화상자 ----
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(''), 8000)
+    return () => clearTimeout(t)
+  }, [notice])
+  const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => setNotice(e.message))
+  const [dialog, setDialog] = useState<ReactNode>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const close = () => setDialog(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] }>()
+  const [panel, setPanel] = useState(false)
+  const main = useRef<HTMLElement>(null)
+
+  const openConnect = (edit?: ConnectionView) => setDialog(<ConnectDialog edit={edit} onClose={close} onDone={(id) => attempt(async () => {
+    // 새 NAS가 목록에 들어온 뒤에 이동해야 한다. 먼저 이동하면 없는 NAS로 보고 되돌린다
+    setState(await nas.state())
+    close()
+    if (id !== conn) go({ conn: id, path: '/' })
+    refresh()
+  })} />)
+  const confirm = (title: string, text: string, action: string, onYes: () => void) => setDialog(<ConfirmDialog title={title} text={text} action={action} danger onYes={onYes} onClose={close} />)
+  const askPolicy = (names: string[], keep: boolean, run: (p: Policy) => void) => names.length ? setDialog(<ConflictDialog names={names} keep={keep} onPick={run} onClose={close} />) : run('error')
+
+  // ---- 작업 ----
+  const [clip, setClip] = useState<Clip>()
+  const writable = online && path !== '/'
+  const uploadStaged = async (s: Staged | null) => {
+    if (!s) return
+    askPolicy(await nas.existing(conn, path, s.names), true, (p) => attempt(() => nas.upload(s.token, conn, path, p)))
+  }
+  const act = {
+    newFolder: () => setDialog(<NameDialog title="새 폴더" initial="새 폴더" action="만들기" isDir onClose={close} onSubmit={async (n) => { await nas.mkdir(conn, path, n); refresh() }} />),
+    upload: () => attempt(async () => uploadStaged(await nas.pickUpload(false))),
+    uploadFolder: () => attempt(async () => uploadStaged(await nas.pickUpload(true))),
+    download: () => attempt(async () => {
+      const s = await nas.pickDownload(conn, picked)
+      if (s) askPolicy(s.conflicts, true, (p) => attempt(() => nas.download(s.token, p)))
+    }),
+    copy: (move: boolean) => setClip({ conn, paths: picked.map((i) => i.path), move }),
+    paste: () => attempt(async () => {
+      if (!clip) return
+      if (clip.conn !== conn) throw new Error('다른 NAS로 복사하는 기능은 아직 없습니다. 내려받은 뒤 올려 주세요')
+      askPolicy(await nas.existing(conn, path, clip.paths.map(nameOf)), false, (p) => attempt(async () => {
+        await nas.transfer(conn, clip.paths, path, clip.move, p)
+        if (clip.move) setClip(undefined)
+      }))
+    }),
+    rename: () => {
+      const i = picked[0]
+      if (i) setDialog(<NameDialog title="이름 변경" initial={i.name} action="변경" isDir={i.isDir} onClose={close} onSubmit={async (n) => { await nas.rename(conn, i.path, n); refresh() }} />)
+    },
+    remove: () => {
+      const list = picked.map((i) => i.path)
+      const what = picked.length === 1 ? `'${picked[0]!.name}'을(를)` : `${picked.length}개 항목을`
+      confirm('삭제할까요?', `${what} ${connection!.name}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.`, '삭제', () => attempt(() => nas.remove(conn, list)))
+    },
+    open: (i: FileItem) => (i.isDir ? go({ conn, path: i.path }) : act.download()),
+  }
+  const can = { one: writable && picked.length === 1, some: writable && picked.length > 0, paste: writable && !!clip }
+  const K = (win: string, m: string) => (mac ? m : win)
+  const commands: [string, IconName, boolean, () => void][] = [
+    ['새 폴더', 'newFolder', writable, act.newFolder], ['업로드', 'upload', writable, act.upload], ['다운로드', 'download', can.some, act.download], ['복사', 'copy', can.some, () => act.copy(false)],
+    ['붙여넣기', 'paste', can.paste, act.paste], ['이름 변경', 'rename', can.one, act.rename], ['삭제', 'remove', can.some, act.remove],
+  ]
+
+  // ---- 선택과 키보드 ----
+  const pick = (index: number, { ctrl, shift }: { ctrl: boolean; shift: boolean }) => {
+    const i = items[index]
+    if (!i) return
+    if (shift) {
+      const [a, b] = [Math.min(anchor.current, index), Math.max(anchor.current, index)]
+      setSelected(new Set(items.slice(a, b + 1).map((x) => x.path)))
+    } else {
+      anchor.current = index
+      setSelected((s) => {
+        if (!ctrl) return new Set([i.path])
+        const n = new Set(s)
+        if (!n.delete(i.path)) n.add(i.path)
+        return n
+      })
+    }
+    setCursor(index)
+  }
+  const onKey = (e: globalThis.KeyboardEvent) => {
+    if (dialog || settingsOpen || menu || (e.target as HTMLElement).closest('input')) return
+    const mod = mac ? e.metaKey : e.ctrlKey
+    const k = e.key.toLowerCase()
+    const done = (run: () => void) => { e.preventDefault(); run() }
+    if (mod && k === 'a') return done(() => setSelected(new Set(items.map((i) => i.path))))
+    if (mod && k === 'c' && can.some) return done(() => act.copy(false))
+    if (mod && k === 'x' && can.some) return done(() => act.copy(true))
+    if (mod && k === 'v' && can.paste) return done(act.paste)
+    if (mod && k === 't') return done(addTab)
+    if (mod && k === 'w' && tabs.length > 1) return done(() => closeTab(tab.key))
+    if (e.key === 'F5' || (mod && k === 'r')) return done(refresh)
+    if ((e.altKey && k === 'arrowleft') || (mac && mod && k === '[')) return done(goBack)
+    if ((e.altKey && k === 'arrowright') || (mac && mod && k === ']')) return done(goNext)
+    if (e.key === 'Escape') return done(() => setSelected(new Set()))
+    if ((e.altKey || (mac && mod)) && k === 'arrowup') return done(goUp)
+    if (e.key === 'F2' && can.one) return done(act.rename)
+    if ((e.key === 'Delete' || (mac && mod && k === 'backspace')) && can.some) return done(act.remove)
+    if (e.key === 'Backspace' && !mod) return done(goUp)
+    // 버튼에 초점이 있으면 Enter는 그 버튼을 누르는 키다
+    if (e.key === 'Enter' && picked.length && !(e.target as HTMLElement).closest('button')) return done(() => (picked.length === 1 ? act.open(picked[0]!) : act.download()))
+    const step = { ArrowDown: columns.current, ArrowUp: -columns.current, ArrowRight: settings.view === 'tile' ? 1 : 0, ArrowLeft: settings.view === 'tile' ? -1 : 0, PageDown: columns.current * 10, PageUp: -columns.current * 10, Home: -Infinity, End: Infinity }[e.key]
+    if (step && items.length) done(() => pick(cursor < 0 ? 0 : Math.max(0, Math.min(items.length - 1, cursor + step)), { ctrl: false, shift: e.shiftKey }))
+  }
+
+  // 누른 버튼이 비활성화되면 초점이 사라지므로 창 전체에서 받는다
+  const keyHandler = useRef(onKey)
+  keyHandler.current = onKey
+  useEffect(() => {
+    const on = (e: globalThis.KeyboardEvent) => keyHandler.current(e)
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
+
+  const fileMenu = (e: MouseEvent, index: number) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const i = items[index]!
+    const many = selected.has(i.path) && picked.length > 1
+    if (!selected.has(i.path)) pick(index, { ctrl: false, shift: false })
+    // 선택이 바뀐 뒤의 동작을 쓰도록 실행은 다음 렌더의 act로 한다
+    setMenu({ x: e.clientX, y: e.clientY, items: [
+      { label: i.isDir && !many ? '열기' : '다운로드', keys: 'Enter', run: () => (i.isDir && !many ? latest.current.act.open(i) : latest.current.act.download()) },
+      ...(i.isDir && !many ? [{ label: '다운로드', off: path === '/', run: () => latest.current.act.download() }] : []), null,
+      { label: '복사', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: '잘라내기', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) }, null,
+      { label: '이름 변경', keys: 'F2', off: !writable || many, run: () => latest.current.act.rename() }, { label: '삭제', keys: K('Delete', '⌘⌫'), off: !writable, run: () => latest.current.act.remove() },
+    ] })
+  }
+  const latest = useRef({ act })
+  latest.current = { act }
+  const blankMenu = (e: MouseEvent) => {
+    e.preventDefault()
+    setSelected(new Set())
+    setMenu({ x: e.clientX, y: e.clientY, items: [
+      { label: '새 폴더', off: !writable, run: act.newFolder }, { label: '파일 업로드', off: !writable, run: act.upload }, { label: '폴더 업로드', off: !writable, run: act.uploadFolder }, null,
+      { label: '붙여넣기', keys: K('Ctrl+V', '⌘V'), off: !can.paste, run: act.paste }, { label: '새로 고침', keys: 'F5', run: refresh },
+    ] })
+  }
+  const nasMenu = (e: MouseEvent, c: ConnectionView) => {
+    e.preventDefault()
+    setMenu({ x: e.clientX, y: e.clientY, items: [
+      { label: '다시 연결', off: c.status !== 'offline', run: () => attempt(() => nas.reconnect(c.id)) }, { label: '연결 정보 수정', run: () => openConnect(c) }, null,
+      { label: '목록에서 제거', run: () => confirm('목록에서 제거할까요?', `${c.name}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.`, '제거', () => attempt(() => nas.removeConnection(c.id))) },
+    ] })
+  }
+
+  // ---- 끌어 놓기 ----
+  const [dragging, setDragging] = useState(false)
+  const onDrag = (e: DragEvent) => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = writable ? 'copy' : 'none'
+    if (writable && e.dataTransfer.types.includes('Files')) setDragging(true)
+  }
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    const files = [...e.dataTransfer.files]
+    if (writable && files.length) attempt(async () => uploadStaged(await nas.stageFiles(files)))
+  }
+
+  const crumbs = path === '/' ? [] : path.slice(1).split('/')
+  const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
+  const failed = jobs.filter((j) => j.status === 'error').length
+  const sel = picked.length === 1 ? picked[0]! : undefined
+  const total = picked.reduce((n, i) => n + i.size, 0)
+
+  let content: ReactNode
+  if (!connections.length) content = <Empty title="NAS를 추가하세요" text="여러 대를 추가하면 왼쪽에 나란히 표시됩니다."><button type="button" className="primary" onClick={() => openConnect()}>NAS 추가</button></Empty>
+  else if (!connection || connection.status === 'connecting') content = <Empty title="연결하는 중입니다" text={connection?.name ?? ''} />
+  else if (connection.status === 'login') content = <Empty title="로그인이 필요합니다" text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>로그인</button></Empty>
+  else if (connection.status === 'offline') {
+    content = (
+      <Empty title={`${connection.name}에 연결할 수 없습니다`} text={`${connection.error ?? ''}. 다른 NAS의 작업은 계속됩니다.`}>
+        <div className="actions"><button type="button" onClick={() => openConnect(connection)}>연결 정보 수정</button><button type="button" className="primary" onClick={() => attempt(() => nas.reconnect(conn))}>다시 연결</button></div>
+      </Empty>
+    )
+  } else if (!ready) content = <Empty title="" text="불러오는 중입니다" />
+  else if (loaded!.error) content = <Empty title="폴더를 열 수 없습니다" text={loaded!.error}><button type="button" onClick={refresh}>다시 시도</button></Empty>
+  else if (!items.length) content = filter ? <Empty title="" text={`'${filter}'이(가) 들어간 이름이 없습니다`} /> : <Empty title="" text="빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다." />
+  else {
+    content = (
+      <Files items={items} view={settings.view} rowHeight={parseInt(theme.rowH)} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])} sort={sort.key} desc={sort.desc}
+        onSort={(k) => setSort((s) => ({ key: k, desc: s.key === k ? !s.desc : false }))} onPick={pick} onOpen={act.open} onMenu={fileMenu} onColumns={onColumns} />
+    )
+  }
+
+  return (
+    <div className={`app ${key}`} onDragOver={(e) => { e.preventDefault(); if (!(e.target as HTMLElement).closest('main')) e.dataTransfer.dropEffect = 'none' }} onDrop={(e) => e.preventDefault()}>
+      <header className="titlebar">
+        {!mac && <div className="brand"><Icon name="nas" /><span>NAS Drive</span></div>}
+        <div className="tabs">
+          {tabs.map((t) => (
+            <div key={t.key} className={`tab${t.key === tab.key ? ' on' : ''}`}>
+              <button type="button" className="go" aria-pressed={t.key === tab.key} onClick={() => setActive(t.key)}>
+                <b className="clip">{t.at.path === '/' ? '공유 폴더' : nameOf(t.at.path)}</b><small>{connections.find((c) => c.id === t.at.conn)?.name}</small>
+              </button>
+              {tabs.length > 1 && <button type="button" className="x" aria-label="탭 닫기" onClick={() => closeTab(t.key)}><Icon name="close" size={12} /></button>}
+            </div>
+          ))}
+        </div>
+        {connections.length > 0 && <button type="button" className="plain add" aria-label="새 탭" title="새 탭" onClick={addTab}><Icon name="plus" size={14} /></button>}
+      </header>
+      <div className="address">
+        {([['뒤로', 'back', tab.back.length > 0, goBack], ['앞으로', 'forward', tab.next.length > 0, goNext], ['위로', 'up', path !== '/', goUp], ['새로 고침', 'refresh', online, refresh]] as [string, IconName, boolean, () => void][]).map(([label, icon, on, run]) => (
+          <button key={label} type="button" className="plain square" aria-label={label} title={label} disabled={!on} onClick={run}><Icon name={icon} /></button>
+        ))}
+        <nav className="crumbs" aria-label="현재 위치">
+          {connection && <button type="button" onClick={() => go({ conn, path: '/' })}>{connection.name}</button>}
+          {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
+        </nav>
+        <input type="search" aria-label="현재 폴더에서 찾기" placeholder="현재 폴더에서 찾기" value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
+        <button type="button" className="plain square" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
+      </div>
+      <div className="body">
+        <Sidebar connections={connections} place={tab.at} version={version} go={go} onMenu={nasMenu} onAdd={() => openConnect()} />
+        <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); main.current!.focus() } }}
+          onDragOver={onDrag} onDragLeave={(e) => { if (!main.current!.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
+          <div className="commands">
+            {commands.map(([label, icon, on, run]) => <button key={label} type="button" className="plain" disabled={!on} onClick={run}><Icon name={icon} size={17} />{label}</button>)}
+            <div className="seg" role="group" aria-label="보기 방식">
+              {([['list', '자세히'], ['tile', '타일']] as const).map(([v, label]) => <button key={v} type="button" aria-pressed={settings.view === v} onClick={() => attempt(() => nas.setSettings({ view: v }))}>{label}</button>)}
+            </div>
+          </div>
+          {content}
+          {dragging && <div className="drop">{crumbs.at(-1)}에 업로드</div>}
+        </main>
+        <aside className="info" aria-label="선택한 항목 정보">
+          {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <Icon name="nas" size={72} />}
+          <h2>{sel ? sel.name : picked.length ? `${picked.length}개 선택` : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
+          <dl>
+            {sel ? <><dt>종류</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>크기</dt><dd>{size(sel.size)}</dd></>}<dt>수정</dt><dd>{date(sel.mtime)}</dd></>
+              : picked.length ? <><dt>파일 합계</dt><dd>{size(total)}</dd></>
+              : path === '/' && connection ? <><dt>주소</dt><dd>{connection.host}:{connection.port}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
+            {path !== '/' && <><dt>위치</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
+          </dl>
+        </aside>
+      </div>
+      <footer>
+        <span className="count" role="status">{ready ? `${items.length.toLocaleString('ko-KR')}개 항목${picked.length ? `, ${picked.length.toLocaleString('ko-KR')}개 선택` : ''}` : ''}</span>
+        <div className="jobs">{running.slice(0, 2).map((j) => <JobLine key={j.id} job={j} connections={connections} />)}</div>
+        <button type="button" aria-expanded={panel} onClick={() => setPanel(!panel)}>전송 목록{running.length ? ` ${running.length}` : ''}{failed ? `, 실패 ${failed}` : ''}</button>
+      </footer>
+      {panel && (
+        <section className="panel" aria-label="전송 목록">
+          <header><h2>전송 목록</h2><button type="button" className="plain" disabled={jobs.length === running.length} onClick={() => void nas.clearJobs()}>끝난 항목 지우기</button></header>
+          <ul>
+            {!jobs.length && <li className="sub">전송한 항목이 없습니다</li>}
+            {[...jobs].reverse().map((j) => (
+              <li key={j.id}>
+                <div className="job" style={{ flex: 1 }}><JobLine job={j} connections={connections} />{j.error && <div className="fail">{j.error}</div>}</div>
+                {(j.status === 'running' || j.status === 'queued') && <button type="button" onClick={() => void nas.cancelJob(j.id)}>취소</button>}
+                {(j.status === 'error' || j.status === 'canceled') && <button type="button" onClick={() => void nas.retryJob(j.id)}>다시 시도</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {notice && <div className="notice" role="alert"><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></div>}
+      {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
+      {settingsOpen && <SettingsDialog settings={settings} dark={dark} onClose={() => setSettingsOpen(false)} />}
+      {dialog}
+    </div>
+  )
+}
+
+function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return <div className="empty">{title && <h2>{title}</h2>}<p>{text}</p>{children}</div>
+}
+
+function JobLine({ job: j, connections }: { job: JobView; connections: ConnectionView[] }) {
+  const pct = j.total > 0 ? Math.floor((j.done / j.total) * 100) : 0
+  const where = connections.find((c) => c.id === j.connection)?.name ?? ''
+  return (
+    <div className="job">
+      <div><span className="clip" title={j.title}>{j.title}</span><span>{where} {JOB[j.kind]} {JOB_STATUS[j.status] || `${pct}%`}</span></div>
+      {j.status === 'running' && <progress aria-label={`${j.title} 진행률`} value={j.total > 0 ? j.done : undefined} max={j.total || 1} />}
+    </div>
+  )
+}
+
+function PopupMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<CSSProperties>({ left: x, top: y, visibility: 'hidden' })
+  useEffect(() => {
+    const r = ref.current!.getBoundingClientRect()
+    setAt({ left: Math.max(4, Math.min(x, innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, innerHeight - r.height - 4)) })
+    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
+    document.addEventListener('mousedown', out, true)
+    addEventListener('blur', onClose)
+    return () => {
+      document.removeEventListener('mousedown', out, true)
+      removeEventListener('blur', onClose)
+    }
+  }, [])
+  useEffect(() => { if (!at.visibility) ref.current!.querySelector<HTMLElement>('button:not(:disabled)')?.focus() }, [at])
+  const onKey = (e: KeyboardEvent) => {
+    e.stopPropagation()
+    if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); return onClose() }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    const all = [...ref.current!.querySelectorAll<HTMLElement>('button:not(:disabled)')]
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
+  }
+  return (
+    <div ref={ref} className="menu" role="menu" style={at} onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}>
+      {items.map((m, i) => m ? <button key={i} type="button" role="menuitem" disabled={m.off} onClick={() => { onClose(); m.run() }}><span>{m.label}</span><small>{m.keys}</small></button> : <hr key={i} />)}
+    </div>
+  )
+}

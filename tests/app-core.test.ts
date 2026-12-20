@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { Connections, type Crypto } from '../src/main/connections.ts'
+import { Jobs, type JobContext } from '../src/main/jobs.ts'
+import { Store } from '../src/main/store.ts'
+import { downloadJob, freeName, localName, uploadJob } from '../src/main/transfer.ts'
+import type { ConnectionInput } from '../src/shared/api.ts'
+import { startMock, type MockDsm, type MockOptions } from './mock-dsm.ts'
+
+const crypto: Crypto = { encrypt: async (s) => Buffer.from(s).reverse().toString('base64'), decrypt: async (s) => Buffer.from(s, 'base64').reverse().toString() }
+const ctx = (signal = new AbortController().signal): JobContext => ({ signal, progress: () => {} })
+async function dir(t: TestContext) {
+  const d = await mkdtemp(join(tmpdir(), 'nas-drive-test-'))
+  t.after(() => rm(d, { recursive: true, force: true }))
+  return d
+}
+async function mockFor(t: TestContext, o: MockOptions = {}) {
+  const m = await startMock(o)
+  t.after(() => m.stop())
+  return m
+}
+const input = (m: MockDsm, o: Partial<ConnectionInput> = {}): ConnectionInput => ({ name: '집', host: m.host, port: m.port, account: m.account, password: m.password, save: true, remember: true, ...o })
+async function add(c: Connections, i: ConnectionInput): Promise<string> {
+  const first = await c.connect(i)
+  assert.ok(!first.ok && first.reason === 'certificate')
+  const r = await c.connect({ ...i, approve: first.certificate.fingerprint })
+  assert.ok(r.ok, JSON.stringify(r))
+  return r.id
+}
+async function manager(t: TestContext, file?: string) {
+  const path = file ?? join(await dir(t), 'config.json')
+  const store = new Store(path)
+  await store.load()
+  const c = new Connections(store, crypto, 'test', () => {})
+  t.after(() => c.closeAll())
+  return { c, store, path }
+}
+
+test('인증서를 승인해야 연결하고, 다시 켜면 OTP 없이 연결된다', async (t) => {
+  const m = await mockFor(t, { otp: '123456' })
+  const { c, path } = await manager(t)
+  const cert = await c.connect(input(m))
+  assert.ok(!cert.ok && cert.reason === 'certificate')
+  assert.equal(m.seen.requests, 0)
+  const approve = cert.certificate.fingerprint
+  const otp = await c.connect(input(m, { approve }))
+  assert.ok(!otp.ok && otp.reason === 'otp')
+  assert.deepEqual(c.views(), [])
+  assert.ok((await c.connect(input(m, { approve, otp: '123456' }))).ok)
+  const text = await readFile(path, 'utf8')
+  assert.ok(!text.includes(m.password) && !text.includes('123456'))
+
+  const again = await manager(t, path)
+  await again.c.startAll()
+  assert.equal(again.c.views()[0]!.status, 'connected')
+})
+
+test('저장하지 않으면 다시 켰을 때 비밀번호를 묻는다', async (t) => {
+  const m = await mockFor(t)
+  const { c, path } = await manager(t)
+  await add(c, input(m, { save: false }))
+  assert.ok(!(await readFile(path, 'utf8')).includes('"secret"'))
+  const again = await manager(t, path)
+  await again.c.startAll()
+  assert.equal(again.c.views()[0]!.status, 'login')
+})
+
+test('주소를 바꾸면 저장된 비밀번호를 새 주소로 보내지 않는다', async (t) => {
+  const [a, b] = [await mockFor(t), await mockFor(t)]
+  const { c } = await manager(t)
+  const id = await add(c, input(a))
+  const r = await c.connect(input(b, { id, password: undefined }))
+  assert.ok(!r.ok && r.reason === 'login')
+  assert.equal(b.seen.requests, 0)
+})
+
+test('인증서가 바뀌면 다시 승인받는다', async (t) => {
+  const a = await startMock()
+  const { c } = await manager(t)
+  const id = await add(c, input(a))
+  await a.stop()
+  const b = await mockFor(t, { port: a.port })
+  await assert.rejects(c.listAll(id, '/'))
+  assert.equal(c.views()[0]!.status, 'offline')
+  await c.reconnect(id)
+  assert.equal(b.seen.requests, 0)
+  const r = await c.connect(input(b, { id }))
+  assert.ok(!r.ok && r.reason === 'certificate' && r.certificate.changed)
+})
+
+test('NAS 한 대가 꺼져도 다른 NAS의 목록과 전송은 계속된다', async (t) => {
+  const a = await startMock()
+  const b = await mockFor(t)
+  const { c } = await manager(t)
+  const [ia, ib] = [await add(c, input(a)), await add(c, input(b, { name: '사무실' }))]
+  const src = await dir(t)
+  await writeFile(join(src, 'x.bin'), Buffer.alloc(3 << 20, 1))
+  await a.stop()
+  const ended = new Map<string, string>()
+  await new Promise<void>((ok) => {
+    const jobs = new Jobs((f) => {
+      if (f) ended.set(f.connection, f.status)
+      if (ended.size === 2) ok()
+    })
+    for (const id of [ia, ib]) jobs.add('upload', id, 'x.bin', uploadJob(() => c.provider(id), '/test', [join(src, 'x.bin')], 'error'))
+  })
+  assert.deepEqual([ended.get(ia), ended.get(ib)], ['error', 'done'])
+  await assert.rejects(c.listAll(ia, '/'))
+  assert.deepEqual(c.views().map((v) => v.status), ['offline', 'connected'])
+  assert.equal((await c.listAll(ib, '/test')).length, 1)
+})
+
+test('폴더 업로드와 다운로드: 구조 유지, 합치기, 둘 다 유지, 재시도', async (t) => {
+  const m = await mockFor(t)
+  const { c } = await manager(t)
+  const id = await add(c, input(m))
+  const nas = () => c.provider(id)
+  const src = await dir(t)
+  await mkdir(join(src, '여행', '1일차'), { recursive: true })
+  await writeFile(join(src, '여행', 'a.txt'), 'A')
+  await writeFile(join(src, '여행', '1일차', 'b.txt'), 'BB')
+  await symlink(join(src, '여행'), join(src, '여행', 'loop'))
+  const root = [join(src, '여행')]
+  await uploadJob(nas, '/test', root, 'error')(ctx())
+  assert.deepEqual((await readdir(join(m.root, 'test'), { recursive: true })).sort(), ['여행', '여행/1일차', '여행/1일차/b.txt', '여행/a.txt'])
+  await assert.rejects(uploadJob(nas, '/test', root, 'error')(ctx()), /이미 있습니다/)
+  await uploadJob(nas, '/test', root, 'keep')(ctx())
+  assert.equal(await readFile(join(m.root, 'test', '여행 (2)', '1일차', 'b.txt'), 'utf8'), 'BB')
+
+  const out = await dir(t)
+  const items = (await c.listAll(id, '/test')).filter((i) => i.name === '여행')
+  await downloadJob(nas, items, out, 'error')(ctx())
+  assert.equal(await readFile(join(out, '여행', '1일차', 'b.txt'), 'utf8'), 'BB')
+  await writeFile(join(out, '여행', 'a.txt'), '내 수정본')
+  await assert.rejects(downloadJob(nas, items, out, 'error')(ctx()))
+  await downloadJob(nas, items, out, 'skip')(ctx())
+  assert.equal(await readFile(join(out, '여행', 'a.txt'), 'utf8'), '내 수정본')
+  await downloadJob(nas, items, out, 'overwrite')(ctx())
+  assert.equal(await readFile(join(out, '여행', 'a.txt'), 'utf8'), 'A')
+  assert.ok((await readdir(out, { recursive: true })).every((n) => !n.endsWith('part')))
+
+  // 중간에 실패한 뒤 다시 시도: 이미 올린 파일 때문에 멈추지 않는다
+  await writeFile(join(src, 'ok.txt'), '1')
+  const job = uploadJob(nas, '/test', [join(src, 'ok.txt'), join(src, 'late.txt')], 'error')
+  await writeFile(join(src, 'late.txt'), '2')
+  await writeFile(join(m.root, 'test', 'late.txt'), '먼저 있던 파일')
+  await assert.rejects(job(ctx()))
+  await rm(join(m.root, 'test', 'late.txt'))
+  await job(ctx())
+  assert.equal(await readFile(join(m.root, 'test', 'late.txt'), 'utf8'), '2')
+})
+
+test('1만 개가 있는 폴더를 빠짐없이 불러온다', async (t) => {
+  const m = await mockFor(t)
+  const { c } = await manager(t)
+  const id = await add(c, input(m))
+  for (let i = 0; i < 10_000; i += 500) await Promise.all(Array.from({ length: 500 }, (_, k) => writeFile(join(m.root, 'photo', `${i + k}`), '')))
+  assert.equal((await c.listAll(id, '/photo')).length, 10_000)
+})
+
+test('작업 목록: NAS마다 2개씩, 취소와 재시도', async () => {
+  let running = 0, top = 0
+  const jobs = new Jobs(() => {})
+  const gates: (() => void)[] = []
+  const run = ({ signal }: JobContext) => new Promise<void>((ok, no) => {
+    top = Math.max(top, ++running)
+    const end = (f: () => void) => () => { running--; f() }
+    gates.push(end(ok))
+    signal.addEventListener('abort', end(() => no(signal.reason)))
+  })
+  const ids = [1, 2, 3].map((n) => jobs.add('copy', 'a', `${n}`, run))
+  assert.deepEqual(jobs.views().map((v) => v.status), ['running', 'running', 'queued'])
+  jobs.cancel(ids[2]!)
+  jobs.cancel(ids[0]!)
+  await new Promise(setImmediate)
+  assert.deepEqual(jobs.views().map((v) => v.status), ['canceled', 'running', 'canceled'])
+  jobs.retry(ids[2]!)
+  gates[1]!()
+  gates[2]!()
+  await new Promise(setImmediate)
+  assert.deepEqual(jobs.views().map((v) => v.status), ['canceled', 'done', 'done'])
+  assert.equal(top, 2)
+})
+
+test('이름 처리', () => {
+  assert.equal(freeName('a.tar.gz', new Set(['a.tar.gz', 'a.tar (2).gz']), false), 'a.tar (3).gz')
+  assert.equal(freeName('v1.0', new Set(['v1.0']), true), 'v1.0 (2)')
+  assert.equal(localName('a:b?.txt', 'win32'), 'a_b_.txt')
+  assert.equal(localName('..\\..\\x', 'win32'), '.._.._x')
+  assert.equal(localName('con.txt', 'win32'), '_con.txt')
+  assert.equal(localName('끝. ', 'win32'), '끝__')
+  assert.equal(localName('..', 'darwin'), '_')
+  assert.equal(localName('a:b', 'darwin'), 'a:b')
+})
+
+test('깨진 설정 파일은 지우지 않고 옆에 남긴다', async (t) => {
+  const d = await dir(t)
+  await writeFile(join(d, 'config.json'), '{깨짐')
+  await manager(t, join(d, 'config.json'))
+  assert.ok((await readdir(d)).some((n) => n.includes('broken')))
+})

@@ -1,0 +1,62 @@
+// 화면과 메인 프로세스가 주고받는 것. 비밀번호 원문, 세션, 내 컴퓨터의 파일 경로는 화면으로 보내지 않는다.
+import type { FileItem } from '../nas/types.ts'
+export type { FileItem }
+
+export type Settings = {
+  skin: 'auto' | 'win' | 'mac'
+  mode: 'system' | 'light' | 'dark'
+  view: 'list' | 'tile'
+  closeToTray: boolean
+}
+export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
+export type ConnectionView = {
+  id: string; name: string; host: string; port: number; account: string
+  save: boolean; remember: boolean; status: ConnectionStatus; error?: string
+}
+export type ConnectionInput = {
+  id?: string; name: string; host: string; port: number; account: string
+  /** 비워 두면 저장된 비밀번호를 쓴다 */
+  password?: string; otp?: string; save: boolean; remember: boolean
+  /** 사용자가 승인한 인증서 지문 */
+  approve?: string
+}
+export type Certificate = { fingerprint: string; subject: string; validTo: string; changed: boolean }
+export type ConnectResult =
+  | { ok: true; id: string }
+  | { ok: false; reason: 'otp' | 'login' | 'error'; message: string }
+  | { ok: false; reason: 'certificate'; message: string; certificate: Certificate }
+
+export type Policy = 'error' | 'overwrite' | 'skip' | 'keep'
+export type JobKind = 'upload' | 'download' | 'copy' | 'move' | 'delete'
+export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'canceled'
+export type JobView = { id: number; kind: JobKind; connection: string; title: string; status: JobStatus; done: number; total: number; error?: string }
+/** 고른 파일은 번호로만 가리킨다 */
+export type Staged = { token: string; names: string[] }
+export type State = { settings: Settings; connections: ConnectionView[]; jobs: JobView[] }
+
+export type Api = {
+  state(): Promise<State>
+  setSettings(patch: Partial<Settings>): Promise<void>
+  connect(input: ConnectionInput): Promise<ConnectResult>
+  reconnect(id: string): Promise<void>
+  removeConnection(id: string): Promise<void>
+  list(id: string, path: string): Promise<FileItem[]>
+  mkdir(id: string, parent: string, name: string): Promise<void>
+  rename(id: string, path: string, name: string): Promise<void>
+  existing(id: string, dest: string, names: string[]): Promise<string[]>
+  pickUpload(folder: boolean): Promise<Staged | null>
+  pickDownload(id: string, items: FileItem[]): Promise<{ token: string; conflicts: string[] } | null>
+  upload(token: string, id: string, dest: string, policy: Policy): Promise<void>
+  download(token: string, policy: Policy): Promise<void>
+  transfer(id: string, paths: string[], dest: string, move: boolean, policy: Policy): Promise<void>
+  remove(id: string, paths: string[]): Promise<void>
+  cancelJob(id: number): Promise<void>
+  retryJob(id: number): Promise<void>
+  clearJobs(): Promise<void>
+}
+/** preload가 화면에 내주는 것 */
+export type Bridge = Api & {
+  platform: string
+  stageFiles(files: File[]): Promise<Staged>
+  onState(listener: (s: State) => void): () => void
+}

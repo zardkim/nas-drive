@@ -1,0 +1,201 @@
+import { randomUUID } from 'node:crypto'
+import { CertificateError, inspectCertificate } from '../nas/http.ts'
+import { SynologyError, SynologyProvider } from '../nas/synology.ts'
+import type { FileItem, NasProvider } from '../nas/types.ts'
+import type { ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
+import { message } from './errors.ts'
+import type { Saved, Store } from './store.ts'
+
+export type Crypto = { encrypt(text: string): Promise<string>; decrypt(data: string): Promise<string> }
+type Secret = { password: string; deviceId?: string }
+type Live = { status: ConnectionStatus; error?: string; provider?: SynologyProvider; secret?: Secret }
+
+const PAGE = 2000
+const NETWORK = /^(E[A-Z]+|ERR_(SSL|TLS)_\w+)$/
+
+export class Connections {
+  #store: Store
+  #crypto: Crypto
+  #device: string
+  #changed: () => void
+  #live = new Map<string, Live>()
+
+  constructor(store: Store, crypto: Crypto, device: string, changed: () => void) {
+    this.#store = store
+    this.#crypto = crypto
+    this.#device = device
+    this.#changed = changed
+  }
+
+  views(): ConnectionView[] {
+    return this.#store.data.connections.map(({ id, name, host, port, account, save, remember }) => {
+      const l = this.#live.get(id)
+      return { id, name, host, port, account, save, remember, status: l?.status ?? 'connecting', error: l?.error }
+    })
+  }
+
+  /** 앱을 켤 때. 한 NAS가 느려도 다른 NAS는 기다리지 않는다 */
+  async startAll(): Promise<void> {
+    await Promise.all(this.#store.data.connections.map((c) => this.reconnect(c.id)))
+  }
+
+  async reconnect(id: string): Promise<void> {
+    const saved = this.#saved(id)
+    if (this.#live.get(id)?.provider && this.#live.get(id)?.status === 'connected') return
+    const secret = await this.#secret(saved)
+    if (!secret) return this.#set(id, { status: 'login', error: '비밀번호를 입력하세요' })
+    await this.#open(saved, secret)
+  }
+
+  async connect(input: ConnectionInput): Promise<ConnectResult> {
+    const old = input.id ? this.#saved(input.id) : undefined
+    // 주소나 계정을 바꾸면 저장된 비밀번호를 새 주소로 보내지 않는다
+    const same = old && old.host === input.host && old.port === input.port && old.account === input.account
+    const kept = same ? await this.#secret(old) : undefined
+    const password = input.password || kept?.password
+    if (!password) return { ok: false, reason: 'login', message: '비밀번호를 입력하세요' }
+
+    let fingerprint = same ? old.fingerprint : undefined
+    try {
+      const cert = await inspectCertificate({ host: input.host, port: input.port })
+      if (input.approve) fingerprint = input.approve
+      const known = fingerprint ? fingerprint === cert.fingerprint : cert.trusted
+      if (!known) {
+        return {
+          ok: false, reason: 'certificate', message: fingerprint ? 'NAS의 인증서가 바뀌었습니다' : '공인 인증서가 아닙니다',
+          certificate: { fingerprint: cert.fingerprint, subject: cert.subject, validTo: cert.validTo, changed: fingerprint !== undefined },
+        }
+      }
+    } catch (e) {
+      return { ok: false, reason: 'error', message: message(e) }
+    }
+
+    const saved: Saved = {
+      id: old?.id ?? randomUUID(), name: input.name.trim() || input.host, host: input.host, port: input.port, account: input.account,
+      save: input.save, remember: input.save && input.remember, ...(fingerprint ? { fingerprint } : {}),
+    }
+    const provider = this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.otp)
+    try {
+      await provider.connect()
+    } catch (e) {
+      await provider.close()
+      if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') return { ok: false, reason: e.code === 403 || e.code === 404 ? 'otp' : 'login', message: e.message }
+      return { ok: false, reason: 'error', message: message(e) }
+    }
+    const secret: Secret = { password, deviceId: saved.remember ? provider.deviceId : undefined }
+    let error: string | undefined
+    if (saved.save) {
+      try {
+        saved.secret = await this.#crypto.encrypt(JSON.stringify(secret))
+      } catch {
+        error = '이 컴퓨터에 로그인 정보를 저장하지 못했습니다'
+      }
+    }
+    const list = this.#store.data.connections
+    const at = list.findIndex((c) => c.id === saved.id)
+    if (at >= 0) list[at] = saved
+    else list.push(saved)
+    const before = this.#live.get(saved.id)?.provider
+    this.#set(saved.id, { status: 'connected', provider, secret, error })
+    await this.#store.save()
+    void before?.close()
+    return { ok: true, id: saved.id }
+  }
+
+  async remove(id: string): Promise<void> {
+    const provider = this.#live.get(id)?.provider
+    this.#store.data.connections = this.#store.data.connections.filter((c) => c.id !== id)
+    this.#live.delete(id)
+    this.#changed()
+    await this.#store.save()
+    await provider?.close()
+  }
+
+  async closeAll(): Promise<void> {
+    await Promise.all([...this.#live.values()].map((l) => l.provider?.close()))
+  }
+
+  provider(id: string): NasProvider {
+    const l = this.#live.get(id)
+    if (!l?.provider || l.status !== 'connected') throw new Error('NAS에 연결돼 있지 않습니다')
+    return l.provider
+  }
+
+  async listAll(id: string, path: string): Promise<FileItem[]> {
+    return this.use(id, (nas) => listAll(nas, path))
+  }
+
+  /** 네트워크나 로그인 문제면 그 NAS만 끊김으로 표시한다 */
+  async use<T>(id: string, run: (nas: NasProvider) => Promise<T>): Promise<T> {
+    const provider = this.provider(id)
+    try {
+      return await run(provider)
+    } catch (e) {
+      const live = this.#live.get(id)
+      // 그사이 다시 연결됐다면 옛 연결의 오류로 새 연결을 끊지 않는다
+      if (live && live.provider === provider) {
+        if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') this.#set(id, { ...live, status: 'login', error: e.message })
+        else if (e instanceof CertificateError || NETWORK.test(String((e as { code?: unknown }).code)) || /응답이 없습니다|시간이 초과/.test((e as Error).message)) this.#set(id, { ...live, status: 'offline', error: message(e) })
+      }
+      throw e
+    }
+  }
+
+  #saved(id: string): Saved {
+    const s = this.#store.data.connections.find((c) => c.id === id)
+    if (!s) throw new Error('목록에 없는 NAS입니다')
+    return s
+  }
+
+  #set(id: string, live: Live): void {
+    this.#live.set(id, live)
+    this.#changed()
+  }
+
+  #make(s: Saved, secret: Secret, otp?: string): SynologyProvider {
+    return new SynologyProvider({ host: s.host, port: s.port, fingerprint: s.fingerprint }, {
+      account: s.account, password: secret.password, ...(otp ? { otp } : {}),
+      ...(s.remember ? { deviceName: this.#device, ...(secret.deviceId ? { deviceId: secret.deviceId } : {}) } : {}),
+    })
+  }
+
+  async #secret(s: Saved): Promise<Secret | undefined> {
+    const live = this.#live.get(s.id)?.secret
+    if (live || !s.secret) return live
+    try {
+      return JSON.parse(await this.#crypto.decrypt(s.secret)) as Secret
+    } catch {
+      // Mac에서 앱 서명이 바뀌는 등 풀 수 없으면 다시 입력받는다
+      return undefined
+    }
+  }
+
+  async #open(s: Saved, secret: Secret): Promise<void> {
+    if (this.#live.get(s.id)?.status === 'connecting') return
+    const before = this.#live.get(s.id)?.provider
+    this.#set(s.id, { status: 'connecting', secret })
+    void before?.close()
+    const provider = this.#make(s, secret)
+    let next: Live
+    try {
+      await provider.connect()
+      next = { status: 'connected', provider, secret }
+    } catch (e) {
+      void provider.close()
+      next = { status: e instanceof SynologyError && e.api === 'SYNO.API.Auth' ? 'login' : 'offline', error: message(e), secret }
+    }
+    // 연결하는 동안 목록에서 지웠을 수 있다
+    if (this.#store.data.connections.some((c) => c.id === s.id) && this.#live.get(s.id)?.status === 'connecting') this.#set(s.id, next)
+    else void provider.close()
+  }
+}
+
+export async function listAll(nas: NasProvider, path: string, signal?: AbortSignal): Promise<FileItem[]> {
+  const found = new Map<string, FileItem>()
+  for (let offset = 0; ; offset += PAGE) {
+    signal?.throwIfAborted()
+    const { total, items } = await nas.list(path, { offset, limit: PAGE })
+    for (const i of items) found.set(i.path, i)
+    if (!items.length || offset + items.length >= total) return [...found.values()]
+  }
+}
