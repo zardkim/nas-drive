@@ -237,6 +237,8 @@ interface NasProvider {
 | GitHub | 배포용. **사용자가 정한 버전만** 올려 릴리스한다. 자동으로 올리지 않는다 |
 
 - **확인용 빌드:** 이 서버에서 `electronuserland/builder:wine` 이미지로 Windows 설치 파일과 zip을 만든다.
+- **GitHub으로 보내는 방법:** Gitea의 저장소 미러(push mirror)를 쓴다. 주기 동기화와 커밋 시 동기화를 끄고, 사용자가 릴리스를 정했을 때만 수동으로 동기화한다. 로컬에 GitHub remote를 추가하지 않는다.
+- **릴리스 순서:** 사용자가 버전 결정 → 미러 수동 동기화 → 사용자가 GitHub 릴리스 생성 → Mac dmg 자동 빌드 → 이 서버에서 만든 Windows 설치 파일 첨부
 - **Mac 빌드:** GitHub의 macOS 빌드 서버에서 dmg(Intel, Apple Silicon)를 만들고 임시 서명한다. `muzplayer-windows`의 `mac-dmg.yml`을 가져온다. 이 빌드에는 GitHub에 해당 버전의 소스가 있어야 한다.
 - **Mac에서 미리 확인:** 릴리스 전에 확인하려면 GitHub에서 시험판(pre-release)을 만들거나, 이 서버에서 만든 서명 없는 zip에 터미널 명령을 적용한다.
 - **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 `muzplayer-windows`의 파일 교체 방식을 가져온다. 새 버전은 GitHub 릴리스에서 확인한다. GitHub 저장소가 비공개면 앱이 토큰 없이 받을 수 없어 이 기능을 뺀다.
@@ -262,7 +264,7 @@ Electron 문서에 따르면 서명이 일정하지 않을 때 macOS가 새 버�
 | 4 | 소스와 릴리스 | 개발과 확인은 Gitea, 릴리스는 사용자가 정해 GitHub에서 |
 | 5 | 테마 | Windows 11, Mac 스타일과 라이트, 다크 |
 
-**남은 결정:** GitHub 저장소를 공개로 할지 비공개로 할지. 첫 릴리스 전에 정하면 된다.
+**남은 결정:** GitHub 저장소를 공개로 할지 비공개로 할지. 첫 릴리스 전에 정하면 된다. 공개로 하면 앱 내 업데이트를 쓸 수 있지만, 릴리스한 버전뿐 아니라 커밋 기록 전체가 공개된다.
 
 ## 10. 주요 위험
 
