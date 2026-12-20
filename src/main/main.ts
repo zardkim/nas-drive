@@ -25,6 +25,7 @@ import { downloadJob, localName, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
 import { serveFile } from './viewer.ts'
 import { getLang, pickLang, setLang, t, tr } from '../shared/i18n.ts'
+import { FFMPEG } from '../shared/ffmpeg.ts'
 
 const isMac = process.platform === 'darwin'
 const root = join(import.meta.dirname, '..')
@@ -559,7 +560,7 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const licenses = JSON.parse(await readFile(join(root, 'licenses.json'), 'utf8')) as License[]
     const text = await readFile(join(ffmpeg, 'LICENSE.txt'), 'utf8').catch(() => '')
     const os = isMac ? `macOS ${process.getSystemVersion()}` : process.platform === 'win32' ? `Windows ${Number(release().split('.')[2]) >= 22000 ? 11 : 10} (${release()})` : `Linux ${release()}`
-    return { os: `${os}, ${arch()}`, electron: process.versions.electron!, chromium: process.versions.chrome!, licenses: [...licenses, { name: 'FFmpeg', version: '6.1.1', license: 'GPL', text }] }
+    return { os: `${os}, ${arch()}`, electron: process.versions.electron!, chromium: process.versions.chrome!, licenses: [...licenses, { name: 'FFmpeg', version: FFMPEG, license: 'GPL', text }] }
   },
   async openLink(to) {
     const site = 'https://github.com/zardkim/nas-drive'

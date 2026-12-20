@@ -43,4 +43,5 @@ GitHub의 Actions > 릴리스 > Run workflow에서 `publish`를 켜도 릴리스
 ## 포함한 프로그램
 
 - npm 패키지의 라이선스는 빌드할 때 모아 `dist/licenses.json`에 넣습니다. 라이선스 파일이 없는 패키지가 들어가면 빌드가 멈춥니다.
-- FFmpeg는 `scripts/ffmpeg.ts`가 버전과 해시를 고정해 받습니다.
+- FFmpeg는 공식 소스에서 직접 빌드합니다(`scripts/build-ffmpeg.sh`, Actions의 **FFmpeg 빌드**). 서명을 확인한 소스의 해시를 고정하고, 각 OS의 실제 컴퓨터에서 확인한 뒤 사전 릴리스 `ffmpeg-<버전>-<번호>`에 빌드에 쓴 소스와 함께 올립니다. 앱을 빌드할 때는 `scripts/ffmpeg.ts`가 그 파일을 해시를 확인해 받습니다.
+- FFmpeg를 올릴 때: `build-ffmpeg.sh`의 버전과 해시를 바꾸고 워크플로를 publish로 실행한 뒤, `src/shared/ffmpeg.ts`의 버전과 `scripts/ffmpeg.ts`의 번호, 해시를 바꿉니다.

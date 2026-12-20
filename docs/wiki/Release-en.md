@@ -43,4 +43,5 @@ There is no paid certificate. Windows files are unsigned and the Mac app has onl
 ## Included software
 
 - Licenses of npm packages are collected into `dist/licenses.json` during the build. The build stops if a package has no license file.
-- `scripts/ffmpeg.ts` downloads FFmpeg with a fixed version and hash.
+- FFmpeg is built from official sources (`scripts/build-ffmpeg.sh`, the **FFmpeg 빌드** workflow). Source hashes are pinned after checking their signatures. Each build is checked on a real computer for each OS, then published with the sources as the prerelease `ffmpeg-<version>-<number>`. When the app is built, `scripts/ffmpeg.ts` downloads those files and checks their hashes.
+- To update FFmpeg: change the version and hashes in `build-ffmpeg.sh`, run the workflow with publish, then update the version in `src/shared/ffmpeg.ts` and the number and hashes in `scripts/ffmpeg.ts`.

@@ -64,6 +64,7 @@ Help is in `src/renderer/Help.tsx`. If you add a toolbar button, describe it the
 - Passwords and device tokens are encrypted with a key from the operating system's secure storage. They are never sent to the interface.
 - If a certificate isn't publicly trusted, the app connects only when its fingerprint matches the one the user approved.
 - Passwords in exported settings are locked with scrypt and AES-256-GCM.
+- FFmpeg is built from official sources with only what the app needs. It supports only file, pipe, http and tcp, and contains no libraries that can't be redistributed.
 - FFmpeg gets a one-time address that opens only the file being played. It reads real video, music and image formats, not playlist formats.
 - The installed app can't be used as a Node runtime or debugger, and won't start if `app.asar` was changed (`electronFuses` in `electron-builder.yml`).
 - On Windows, copies opened in a default app are marked as coming from the internet, so Office blocks their macros.
