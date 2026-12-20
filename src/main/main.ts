@@ -55,7 +55,9 @@ const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'do
 // ---- 화면에 상태 보내기 ----
 
 const said = <T extends { error?: string }>(x: T): T => (x.error ? { ...x, error: tr(x.error) } : x)
-const state = (): State => ({ lang: getLang(), settings: store.data.settings, connections: connections.views().map((c) => said({ ...c, index: said(search.view(c.id)) })), jobs: jobs.views().map(said), update: said(updater.view), autoStart: autoStart() })
+const state = (): State => ({ lang: getLang(), settings: store.data.settings, connections: connections.views().map((c) => said({ ...c, index: said(search.view(c.id)) })), jobs: jobs.views().map(said), update: said(updater.view), autoStart: autoStart(), downloads: downloads() })
+/** OS가 정한 다운로드 폴더. 사용자가 다른 곳으로 옮겨 놓았으면 그곳이다 */
+const downloads = (): string => { try { return app.getPath('downloads') } catch { return '' } }
 const readLang = () => setLang(pickLang(store.data.settings.language, app.getPreferredSystemLanguages()[0] ?? app.getLocale()))
 let local: LocalProvider
 let timer: NodeJS.Timeout | undefined
@@ -319,8 +321,8 @@ const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   skin: (x) => oneOf(x, 'auto', 'win', 'mac'), mode: (x) => oneOf(x, 'system', 'light', 'dark'), view: (x) => oneOf(x, 'list', 'tile'), closeToTray: bool,
   startTabs: (x) => oneOf(x, 'first', 'last'), openWith: (x) => oneOf(x, 'double', 'single'), treeFollow: bool, showExt: bool, showHidden: bool, foldersFirst: bool, checkboxes: bool, compact: bool,
   relativeDate: bool, infoPane: bool, openIn: (x) => oneOf(x, 'app', 'outside'), confirmDelete: bool, warnExt: bool, autoUpdate: bool, sortKey: (x) => oneOf(x, 'name', 'mtime', 'kind', 'size'), sortDesc: bool, searchIn: (x) => oneOf(x, 'folder', 'nas', 'all'), autoIndex: bool,
-  // 폴더는 고르는 창으로만 정한다. 화면에서는 비우기만 할 수 있다
-  downloadFolder: (x) => { if (x !== '') throw new Error('잘못된 요청입니다'); return '' },
+  // 폴더는 고르는 창으로만 정한다. 화면에서는 기본 폴더나 매번 묻기로만 바꿀 수 있다
+  downloadFolder: (x) => oneOf(x, '', 'ask'),
   lastTabs: (x) => spots(x, 50), favorites: (x) => spots(x, 200),
 }
 let peek: AbortController | undefined
@@ -334,8 +336,10 @@ function stage(paths: string[]) {
   return { token, names: paths.map((p) => basename(p).normalize('NFC')) }
 }
 
+/** 받을 폴더. 매번 묻기로 했으면 빈 글자 */
+const chosenFolder = () => { const f = store.data.settings.downloadFolder; return f === 'ask' ? '' : f || downloads() }
 async function pickFolder(title: string, buttonLabel: string): Promise<string | undefined> {
-  const r = await dialog.showOpenDialog(win!, { title, buttonLabel, defaultPath: store.data.settings.downloadFolder || app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] })
+  const r = await dialog.showOpenDialog(win!, { title, buttonLabel, defaultPath: chosenFolder() || downloads(), properties: ['openDirectory', 'createDirectory'] })
   return r.canceled ? undefined : r.filePaths[0]
 }
 
@@ -405,8 +409,8 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   },
   async pickDownload(id, items) {
     const list = items.map((i): FileItem => ({ path: text(i.path), name: text(i.name), isDir: i.isDir === true, size: Number(i.size) || 0, mtime: Number(i.mtime) || 0 }))
-    const set = store.data.settings.downloadFolder
-    // 정해 둔 폴더가 없어졌으면(빼 놓은 디스크 등) 다시 묻는다
+    const set = chosenFolder()
+    // 그 폴더가 없으면(빼 놓은 디스크 등) 다시 묻는다
     const folder = set && (await stat(set).catch(() => undefined))?.isDirectory() ? set : await pickFolder(t('저장할 폴더'), t('여기에 저장'))
     if (!folder || !list.length) return null
     const token = randomUUID()

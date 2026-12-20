@@ -63,7 +63,7 @@ await new Promise<void>((ok) => updates.listen(0, '127.0.0.1', ok))
 
 // 시험 컴퓨터의 언어와 상관없이 한국어로 시작한다. 내 컴퓨터의 폴더도 시험용으로 바꾼다
 await mkdir(join(work, 'profile'))
-await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings: { language: 'ko' } }))
+await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings: { language: 'ko', downloadFolder: 'ask' } }))
 const mine = join(work, '내 폴더')
 await mkdir(join(mine, '보낼 것'), { recursive: true })
 await writeFile(join(mine, '보낼 것', '편지.txt'), '안녕')
@@ -256,8 +256,8 @@ try {
       for (const mode of ['라이트', '다크']) {
         await button('설정').click()
         await button('모양').click()
-        await page.getByLabel(skin, { exact: true }).check()
-        await page.getByLabel(mode, { exact: true }).check()
+        await page.getByRole('radio', { name: skin, exact: true }).check()
+        await page.getByRole('radio', { name: mode, exact: true }).check()
         const key = `${skin === 'Mac' ? 'mac' : 'win'}-${mode === '다크' ? 'dark' : 'light'}`
         await page.locator(`.app.${key}`).waitFor()
         if (key === 'win-light') await shot('설정')
@@ -397,14 +397,17 @@ try {
       await page.getByLabel('앱을 열 때').selectOption('last')
     })
     await set('보기', async () => {
-      await on('숨김 항목 표시', true)
-      await on('파일 확장명 표시', false)
+      assert.equal(await page.getByRole('switch', { name: '숨김 항목 표시' }).count(), 0) // 위쪽 도구 줄로 옮겼다
       await on('항목 확인란 사용', true)
       await on('항목 간격 줄이기', true)
       await on('최근 날짜를', true)
       await on('정보 창 표시', false)
       await shot('설정-보기')
     })
+    await button('숨김 항목 표시').click()
+    await page.getByRole('button', { name: '숨김 항목 표시', pressed: true }).waitFor()
+    await button('파일 확장명 표시').click()
+    await page.getByRole('button', { name: '파일 확장명 표시', pressed: false }).waitFor()
     await button('자세히').click()
     await row('.숨김').waitFor()
     await page.getByText('메모', { exact: true }).waitFor()
@@ -436,7 +439,24 @@ try {
     await until(async () => existsSync(join(work, 'down', '메모.md')))
     await button('삭제').click()
     await until(async () => !existsSync(join(at, '메모.md')))
-    await set('보기', async () => { await on('파일 확장명 표시', true); await on('항목 확인란 사용', false) })
+    // 정하지 않으면 묻지 않고 OS의 다운로드 폴더에 받는다
+    const own = join(work, 'OS 다운로드')
+    await mkdir(own)
+    await app.evaluate(({ app }, p) => app.setPath('downloads', p), own)
+    await writeFile(join(at, '기본.txt'), '기본')
+    await button('새로 고침').click()
+    await set('파일 작업', async () => {
+      await button('기본 폴더로').click()
+      await page.getByText(`${own} (컴퓨터의 기본 폴더)`).waitFor()
+    })
+    await page.getByLabel('기본.txt 선택').click()
+    await button('다운로드').click()
+    await until(async () => existsSync(join(own, '기본.txt')))
+    await button('파일 확장명 표시').click()
+    await page.getByRole('button', { name: '파일 확장명 표시', pressed: true }).waitFor()
+    await set('파일 작업', async () => { await choose(join(work, 'down')); await button('폴더 지정').click(); await page.getByText(join(work, 'down')).waitFor() })
+    await choose()
+    await set('보기', async () => { await on('항목 확인란 사용', false) })
     await set('일반', async () => { await page.getByLabel('항목 여는 방법').selectOption('double') })
   })
   await step('검색: 하위 폴더와 모든 NAS에서 바로 찾고 그 위치로 간다', async () => {
@@ -463,6 +483,18 @@ try {
     await button('검색').click()
     await page.getByText('에 완료').first().waitFor()
     await shot('설정-검색')
+    // 스타일 미리보기는 앱과 같은 값으로 그린다. 그림을 눌러도 골라진다
+    await button('모양').click()
+    const looks = page.locator('.option')
+    await until(async () => (await looks.count()) === 6)
+    const colors = (q: string) => page.locator(q).first().evaluate((e) => { const c = getComputedStyle(e); return [c.backgroundColor, c.fontFamily, c.color].join() })
+    const pic = (await looks.nth(2).locator('.preview').boundingBox())!
+    await page.mouse.click(pic.x + pic.width / 2, pic.y + pic.height / 2)
+    await page.locator('.app.mac-light,.app.mac-dark').waitFor()
+    for (const x of ['.side', 'main', '.titlebar', '.address', '.tab.on']) assert.equal(await colors(`.option:has([name=skin]:checked) .scene ${x}`), await colors(`.app>${x.startsWith('.side') || x === 'main' ? '.body>' : x === '.tab.on' ? '.titlebar ' : ''}${x}`), x)
+    await shot('설정-모양')
+    await page.getByRole('radio', { name: '다크' }).check()
+    await shot('설정-모양-다크')
     await button('설정 닫기').click()
   })
   await step('전송 목록: 취소, 다시 시도, 다시 다운로드, 지우기', async () => {
@@ -776,6 +808,8 @@ try {
     await office.stop()
     await page.getByLabel('NAS 목록').getByRole('button', { name: '사무실 NAS' }).click()
     await page.getByText('사무실 NAS에 연결할 수 없습니다').waitFor()
+    await page.locator('.status.offline .i-offline').waitFor()
+    assert.ok((await page.locator('.status.connected .i-online').count()) >= 1)
     await shot('끊김')
     await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
     await row('성산일출봉_10.jpg').waitFor() // 복원한 탭은 보던 폴더에서 열린다

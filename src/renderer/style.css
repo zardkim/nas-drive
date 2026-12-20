@@ -28,6 +28,8 @@ input[type=checkbox],input[type=radio]{margin:0;accent-color:var(--accent)}
 .tabs{display:flex;align-items:flex-end;gap:4px;min-width:0;padding-top:6px;overflow-x:auto;scrollbar-width:none}
 .tab{display:flex;flex:none;align-items:center;height:36px;border-radius:8px 8px 0 0;color:var(--sub);-webkit-app-region:no-drag}
 .tab.on{background:var(--surface);color:var(--text)}
+/* NAS마다 탭의 배경색이 다르다. 지금 탭은 더 진하고 위에 선이 있다 */
+.tab[style]{background:color-mix(in srgb,var(--nas) 15%,var(--bar));color:var(--text)}.tab[style].on{background:color-mix(in srgb,var(--nas) 30%,var(--surface));box-shadow:inset 0 3px var(--nas)}
 .tab button{height:36px;min-width:0;border:0;background:none}.tab button:hover{background:none}
 .tab .go{justify-content:flex-start;padding:0 4px 0 14px}.tab b{font-weight:600}.tab small{font-size:12px;flex:none}
 .tab .x{width:26px;height:26px;margin-right:4px;padding:0}.tab .x:hover{background:var(--soft)}
@@ -38,7 +40,7 @@ input[type=checkbox],input[type=radio]{margin:0;accent-color:var(--accent)}
 .crumbs{display:flex;flex:1;align-items:center;min-width:0;height:34px;padding:0 4px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r);background:var(--field)}
 .crumbs button{height:26px;padding:0 7px;border:0;min-width:0;background:none;color:var(--sub)}.crumbs .crumb:last-of-type button{color:var(--text);font-weight:600}
 .crumbs button{gap:6px}.search{position:relative;display:flex;flex:none;width:330px}.search .icon{position:absolute;left:10px;top:8px;color:var(--link);pointer-events:none}.address .search input{padding-left:34px;border-right:0;border-radius:var(--r) 0 0 var(--r)}.address .search select{flex:none;width:96px;border-radius:0 var(--r) var(--r) 0;font-size:12px}
-.address>button .icon{color:var(--link)}
+.address>button .icon{color:var(--link)}.address .toggle[aria-pressed=false] .icon{color:var(--sub)}.address .toggle[aria-pressed=true]{background:var(--soft)}
 .crumbs button.copypath{flex:none;width:30px;margin-left:auto;padding:0;color:var(--link)}.crumbs button.copypath:hover{background:var(--soft)}
 .address .search.busy input{padding-right:30px}.search .indexing{position:absolute;right:102px;top:0;display:grid;place-items:center;width:20px;height:34px}.search .indexing .icon{position:static;pointer-events:auto;animation:turn 1.6s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.search .indexing .icon{animation:none}}
 .crumbs button.star{margin-left:auto}.crumbs button.star+.copypath{margin-left:0}.i-starred{fill:currentColor}.crumbs .i-starred,.favorites .i-starred,.menu .i-starred{color:#e8a200}
@@ -54,6 +56,7 @@ input[type=checkbox],input[type=radio]{margin:0;accent-color:var(--accent)}
 .node .open{width:20px;padding:0;flex:none;justify-content:center;color:var(--sub)}.node .open.down .icon{transform:rotate(90deg)}
 .node .go{flex:1;min-width:0;padding:0 6px 0 2px}.node.on .go{font-weight:600}
 .nas{min-height:36px}.nas .go{font-weight:600;padding-left:8px}.nas .i-chevron{color:var(--sub)}.nas .down .i-chevron{transform:rotate(90deg)}.nas.off .icon{opacity:.55}
+.nas .status{display:flex;align-items:center;gap:4px}.nas .status .icon{opacity:1;stroke-width:2.2}.status.connected .icon{color:light-dark(#1a7f37,#5fd08a)}.status.offline .icon{color:var(--danger)}.status.login .icon{color:light-dark(#b25b00,#ffb066)}
 .nas small{padding-right:8px;color:var(--sub);font-size:11px;flex:none}
 
 main{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;background:var(--surface);outline:none}
@@ -109,8 +112,11 @@ dialog.viewer{flex-direction:column;width:calc(100vw - 48px);height:calc(100vh -
 .check{display:flex;align-items:center;gap:8px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}form .actions{margin-top:4px}
 .names{margin:10px 0;padding-left:20px;overflow-wrap:anywhere}.cert{margin-top:14px}.mono{font-family:ui-monospace,Consolas,monospace}
 fieldset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 18px;padding:0;border:0}legend{margin-bottom:8px;padding:0;font-weight:600}
-.option{display:flex;flex-direction:column;gap:9px;padding:9px;border:2px solid transparent;border-radius:var(--rl)}.option:has(:checked){border-color:var(--link)}.option>span:last-child{display:flex;align-items:center;gap:7px}
-.preview{display:flex;height:62px;overflow:hidden;border:1px solid var(--line)}.pv{display:flex;flex:1;min-width:0}.pv>span:first-child{width:32%}.pv>span:last-child{display:flex;flex:1;flex-direction:column;gap:6px;padding:10px 8px}.pv i{height:6px}.pv i+i{width:80%;border-radius:3px}
+.option{display:flex;flex-direction:column;gap:9px;padding:9px;border:2px solid transparent;border-radius:var(--rl)}.option:has(input:checked){border-color:var(--link)}.option>span:last-child{display:flex;align-items:center;gap:7px}
+.preview{position:relative;aspect-ratio:1120/715;overflow:hidden;container-type:inline-size;border:1px solid var(--line);border-radius:var(--r);pointer-events:none}
+.scene{position:absolute;top:0;left:0;display:flex;flex-direction:column;width:1120px;height:715px;transform:scale(tan(atan2(100cqw,1120px)));transform-origin:0 0;overflow:hidden;font:13px/1.4 var(--font);color:var(--text);background:var(--bg)}.scene+.scene{clip-path:inset(0 0 0 50%)}
+.scene *{-webkit-app-region:no-drag!important}.scene .titlebar{position:relative;padding-right:178px}.darwin .scene .titlebar{padding-right:40px}.scene .search{width:280px}.scene .scroll,.scene .info{overflow:hidden}.scene .info{display:flex;width:220px}
+.scene .window{position:absolute;right:0;top:0}.scene .lights{position:absolute;left:16px;top:14px;display:flex;gap:8px}.scene .lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.scene .lights i+i{background:#febc2e}.scene .lights i+i+i{background:#28c840}
 
 dialog.settings{width:min(920px,calc(100vw - 40px));height:min(680px,calc(100vh - 40px));max-width:none;max-height:none;padding:0;overflow:hidden;background:var(--bg)}dialog.settings[open]{display:flex}
 .settings nav{display:flex;flex:none;flex-direction:column;gap:3px;width:190px;padding:22px 10px;border-right:1px solid var(--line);background:var(--side)}.settings nav h2{padding:0 10px;margin-bottom:12px}.settings nav button{justify-content:flex-start}.settings nav button[aria-current]{background:var(--soft);font-weight:600}

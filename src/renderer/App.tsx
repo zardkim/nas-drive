@@ -11,7 +11,7 @@ import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
 import { FileInfo } from './Preview.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
-import { localView, PlaceIcon, Sidebar } from './Sidebar.tsx'
+import { localView, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
 import { percent, Transfers } from './Transfers.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
 import { setLang, t } from '../shared/i18n.ts'
@@ -426,7 +426,7 @@ export function App({ first }: { first: State }) {
     )
   } else if (!ready) content = <Empty title="" text={t('불러오는 중입니다')} />
   else if (loaded!.error) content = <Empty title={t('폴더를 열 수 없습니다')} text={loaded!.error}><button type="button" onClick={refresh}>{t('다시 시도')}</button></Empty>
-  else if (!items.length && loaded!.items.length && !filter) content = <Empty title="" text={t('숨김 항목 {0}개만 있습니다. 설정의 보기에서 표시할 수 있습니다', loaded!.items.length)} />
+  else if (!items.length && loaded!.items.length && !filter) content = <Empty title="" text={t('숨김 항목 {0}개만 있습니다', loaded!.items.length)}><button type="button" onClick={() => setSettings({ showHidden: true })}>{t('숨김 항목 표시')}</button></Empty>
   else if (!items.length) content = filter ? <Empty title="" text={t('\'{0}\'이(가) 들어간 이름이 없습니다', filter)} /> : <Empty title="" text={isLocal ? t('빈 폴더입니다') : t('빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.')} />
   else {
     content = (
@@ -441,7 +441,7 @@ export function App({ first }: { first: State }) {
         {!mac && <div className="brand"><Logo /><span>NAS Drive</span></div>}
         <TabStrip watch={`${tab.key}${lastTabs}`}>
           {tabs.map((x) => { const c = places.find((y) => y.id === x.at.conn); const top = x.at.path === '/'; return (
-            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}`} title={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
+            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}`} style={tabTint(c, dark)} title={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
               <button type="button" className="go" aria-pressed={x.key === tab.key} onClick={() => setActive(x.key)}>
                 <PlaceIcon of={c} size={15} dark={dark} /><b>{!top ? nameOf(x.at.path) : c?.id === LOCAL ? c.name : t('공유 폴더')}</b>{!(top && c?.id === LOCAL) && <small>{c?.name}</small>}
               </button>
@@ -464,6 +464,9 @@ export function App({ first }: { first: State }) {
         <div className={`search${building.length ? ' busy' : ''}`}><Icon name="search" size={17} /><input type="search" aria-label={t('찾기')} placeholder={searchIn === 'folder' ? t('현재 폴더에서 찾기') : searchIn === 'nas' ? t('{0}에서 찾기', connection?.name ?? 'NAS') : t('모든 NAS에서 찾기')} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
           {building.length > 0 && <span className="indexing" role="status" aria-label={t('색인 만드는 중')} title={building.map((c) => t('{0}의 색인을 만드는 중입니다 ({1}개)', c.name, c.index.count.toLocaleString('ko-KR'))).join('\n')}><Icon name="update" size={16} /></span>}
           <select aria-label={t('찾을 범위')} title={t('찾을 범위')} value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">{t('이 폴더')}</option><option value="nas">{t('이 NAS')}</option><option value="all">{t('모든 NAS')}</option></select></div>
+        {([['showHidden', t('숨김 항목 표시'), settings.showHidden ? 'eye' : 'hidden'], ['showExt', t('파일 확장명 표시'), 'ext']] as const).map(([k, label, icon]) => (
+          <button key={k} type="button" className="plain square toggle" aria-pressed={settings[k]} aria-label={label} title={label} onClick={() => setSettings({ [k]: !settings[k] })}><Icon name={icon} /></button>
+        ))}
         <UpdateButton update={update} />
         <button type="button" className="plain square" aria-label={t('설정')} title={t('설정')} onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>

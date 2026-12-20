@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { LOCAL } from '../shared/api.ts'
-import type { ConnectionView, FileItem } from '../shared/api.ts'
+import type { ConnectionStatus, ConnectionView, FileItem } from '../shared/api.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
 import { isHidden, nameOf, sorted } from './format.ts'
-import { FileIcon, Icon } from './icons.tsx'
+import { FileIcon, Icon, type IconName } from './icons.tsx'
 import { t } from '../shared/i18n.ts'
 
 export const STATUS = { connecting: '연결 중', connected: '연결됨', offline: '연결 끊김', login: '로그인 필요' }
+const STATUS_ICON: Record<ConnectionStatus, IconName> = { connecting: 'update', connected: 'online', offline: 'offline', login: 'lock' }
+export const Status = ({ status: s }: { status: ConnectionStatus }) => <small className={`status ${s}`}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
 type Place = { conn: string; path: string }
 type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; favorites: Place[]; onFavorite: (e: React.MouseEvent, index: number) => void; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void }
 
 export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']
+
+/** 탭의 배경에 섞을 NAS의 색. 내 컴퓨터는 색이 없다 */
+export const tabTint = (c: ConnectionView | undefined, dark: boolean) => (c && c.id !== LOCAL ? { '--nas': nasColor(c, dark) } as CSSProperties : undefined)
 
 /** 목록에 함께 보이는 내 컴퓨터 */
 export const localView = (): ConnectionView => ({ id: LOCAL, name: t('내 컴퓨터'), protocol: 'https', host: '', port: 0, account: '', save: false, useOtp: false, remember: false, color: 0, status: 'connected', index: { state: 'none', count: 0, at: 0 } })
@@ -48,7 +53,7 @@ export function Sidebar(p: Props) {
               <button type="button" className={`go${open ? ' down' : ''}`} aria-expanded={on ? open : undefined} onClick={() => click(c.id)}>
                 {on && <Icon name="chevron" size={12} />}<PlaceIcon of={c} size={20} dark={p.dark} /><span className="clip">{c.name}</span>
               </button>
-              {c.id !== LOCAL && <small>{t(STATUS[c.status])}</small>}
+              {c.id !== LOCAL && <Status status={c.status} />}
             </div>
             {on && <div hidden={!open}><Branch {...p} conn={c.id} path="/" depth={0} /></div>}
           </div>

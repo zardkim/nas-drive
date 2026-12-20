@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { fullAddress } from '../shared/address.ts'
 import type { About, ConnectionView, Link, Settings, State } from '../shared/api.ts'
-import { THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
+import { themeKey, type ThemeKey } from '../shared/themes.ts'
 import { UpdateButton } from './dialogs.tsx'
 import { date } from './format.ts'
 import { Icon, Logo, type IconName } from './icons.tsx'
+import { Preview } from './Scene.tsx'
 import { nasColor, STATUS } from './Sidebar.tsx'
 import { t } from '../shared/i18n.ts'
 
@@ -14,24 +15,18 @@ const SECTION_ICON: Record<Section, IconName> = { general: 'settings', look: 'pa
 /** 설정마다 앞에 붙는 그림 */
 const ICONS: Record<Flag | 'startTabs' | 'openWith' | 'openIn' | 'searchIn' | 'language', IconName> = {
   language: 'globe',
-  closeToTray: 'tray', startTabs: 'tabs', openWith: 'click', treeFollow: 'tree', showExt: 'ext', showHidden: 'hidden', foldersFirst: 'foldersFirst', checkboxes: 'checkbox', compact: 'compact', relativeDate: 'clock', infoPane: 'info',
+  closeToTray: 'tray', startTabs: 'tabs', openWith: 'click', treeFollow: 'tree', foldersFirst: 'foldersFirst', checkboxes: 'checkbox', compact: 'compact', relativeDate: 'clock', infoPane: 'info',
   openIn: 'play', confirmDelete: 'shield', warnExt: 'warn', autoUpdate: 'update', autoIndex: 'database', searchIn: 'search', sortDesc: 'compact',
 }
-type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
-
-function Preview({ k, split }: { k: ThemeKey; split?: ThemeKey }) {
-  const one = (t: (typeof THEMES)[ThemeKey]) => (
-    <span className="pv" style={{ background: t.surface }}><span style={{ background: t.side }} /><span><i style={{ background: t.sel, borderRadius: t.r }} /><i style={{ background: t.track }} /><i style={{ background: t.track }} /></span></span>
-  )
-  return <span className="preview" aria-hidden="true" style={{ borderRadius: THEMES[k].rl }}>{one(THEMES[k])}{split && one(THEMES[split])}</span>
-}
+/** showExt와 showHidden은 위쪽 도구 줄에 있다 */
+type Flag = Exclude<{ [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings], 'showExt' | 'showHidden'>
 
 type Props = {
   state: State; dark: boolean; set: (p: Partial<Settings>) => void; attempt: (run: () => Promise<unknown>) => void; notify: (text: string) => void
   onAdd: () => void; onEdit: (c: ConnectionView) => void; onRemove: (c: ConnectionView) => void; onClose: () => void
 }
 export function SettingsPage(p: Props) {
-  const { state: { settings: s, connections, update, autoStart }, dark, set } = p
+  const { state: { settings: s, connections, update, autoStart, downloads }, dark, set } = p
   const ref = useRef<HTMLDialogElement>(null)
   const [section, setSection] = useState<Section>('general')
   useEffect(() => {
@@ -41,6 +36,10 @@ export function SettingsPage(p: Props) {
   }, [])
   const platform = window.nas.platform
   const now = themeKey(s.skin, dark, platform)
+  const radio = useId()
+  const look = (id: string, label: string, name: string, on: boolean, pick: () => void, k: ThemeKey, split?: ThemeKey) => (
+    <label key={id} className="option" htmlFor={`${radio}${id}`}><Preview k={k} split={split} settings={s} connections={connections} /><span><input type="radio" id={`${radio}${id}`} name={name} checked={on} onChange={pick} />{label}</span></label>
+  )
   const flip = (k: ThemeKey, to: 'light' | 'dark') => k.replace(/light|dark/, to) as ThemeKey
 
   const flag = (key: Flag, label: string, hint?: string) => <Toggle key={key} icon={ICONS[key]} label={label} hint={hint} on={s[key]} onChange={(v) => set({ [key]: v })} />
@@ -52,7 +51,7 @@ export function SettingsPage(p: Props) {
 
   const content: Record<Section, ReactNode> = {
     general: <>
-      {choice('language', t('언어'), [['auto', t('컴퓨터와 같게')], ['ko', '한국어'], ['en', 'English']])}
+      {choice('language', t('언어'), [['auto', t('자동')], ['ko', '한국어'], ['en', 'English']])}
       {autoStart !== undefined && <Toggle icon="power" label={t('Windows를 시작할 때 자동으로 실행')} hint={t('창은 열지 않고 트레이에서 시작해 NAS에 미리 연결합니다')} on={autoStart} onChange={(v) => p.attempt(() => window.nas.setAutoStart(v))} />}
       {platform !== 'darwin' && flag('closeToTray', t('창을 닫으면 트레이로 보내기'), t('끄면 창을 닫을 때 앱을 종료합니다'))}
       {choice('startTabs', t('앱을 열 때'), [['first', t('첫 번째 NAS 보기')], ['last', t('지난번에 열었던 탭 복원')]])}
@@ -61,15 +60,13 @@ export function SettingsPage(p: Props) {
     </>,
     look: <>
       <fieldset><legend><Icon name="palette" size={16} />{t('스타일')}</legend>
-        {([['auto', t('자동')], ['win', 'Windows 11'], ['mac', 'Mac']] as const).map(([v, label]) => <label key={v} className="option"><Preview k={themeKey(v, dark, platform)} /><span><input type="radio" name="skin" checked={s.skin === v} onChange={() => set({ skin: v })} />{label}</span></label>)}
+        {([['auto', t('자동')], ['win', 'Windows 11'], ['mac', 'Mac']] as const).map(([v, label]) => look(v, label, 'skin', s.skin === v, () => set({ skin: v }), themeKey(v, dark, platform)))}
       </fieldset>
       <fieldset><legend><Icon name="eye" size={16} />{t('밝기')}</legend>
-        {([['system', t('시스템 설정')], ['light', t('라이트')], ['dark', t('다크')]] as const).map(([v, label]) => <label key={v} className="option">{v === 'system' ? <Preview k={flip(now, 'light')} split={flip(now, 'dark')} /> : <Preview k={flip(now, v)} />}<span><input type="radio" name="mode" checked={s.mode === v} onChange={() => set({ mode: v })} />{label}</span></label>)}
+        {([['system', t('시스템 설정')], ['light', t('라이트')], ['dark', t('다크')]] as const).map(([v, label]) => v === 'system' ? look(v, label, 'mode', s.mode === v, () => set({ mode: v }), flip(now, 'light'), flip(now, 'dark')) : look(v, label, 'mode', s.mode === v, () => set({ mode: v }), flip(now, v)))}
       </fieldset>
     </>,
     view: <>
-      {flag('showExt', t('파일 확장명 표시'))}
-      {flag('showHidden', t('숨김 항목 표시'), t('점(.)으로 시작하는 이름과 @eaDir, #snapshot'))}
       {flag('foldersFirst', t('폴더를 항상 먼저 표시'))}
       {flag('checkboxes', t('항목 확인란 사용'), t('확인란을 눌러 여러 개를 고릅니다'))}
       {flag('compact', t('항목 간격 줄이기'))}
@@ -78,8 +75,9 @@ export function SettingsPage(p: Props) {
     </>,
     files: <>
       {choice('openIn', t('영상, 음악, 이미지, PDF 열기'), [['app', t('NAS Drive에서 보기')], ['outside', t('컴퓨터의 기본 앱으로 열기')]], s.openIn === 'outside' ? t('파일을 모두 받은 뒤 읽기 전용 사본으로 엽니다') : undefined)}
-      <Row icon="download" label={t('다운로드 위치')} hint={s.downloadFolder || t('받을 때마다 폴더를 고릅니다')}>
-        {s.downloadFolder && <button type="button" onClick={() => set({ downloadFolder: '' })}>{t('매번 묻기')}</button>}
+      <Row icon="download" label={t('다운로드 위치')} hint={s.downloadFolder === 'ask' || !(s.downloadFolder || downloads) ? t('받을 때마다 폴더를 고릅니다') : s.downloadFolder || t('{0} (컴퓨터의 기본 폴더)', downloads)}>
+        {s.downloadFolder && <button type="button" onClick={() => set({ downloadFolder: '' })}>{t('기본 폴더로')}</button>}
+        {s.downloadFolder !== 'ask' && <button type="button" onClick={() => set({ downloadFolder: 'ask' })}>{t('매번 묻기')}</button>}
         <button type="button" onClick={() => p.attempt(() => window.nas.pickDownloadFolder())}>{t('폴더 지정')}</button>
       </Row>
       {flag('confirmDelete', t('삭제하기 전에 확인'), s.confirmDelete ? undefined : t('NAS의 휴지통이 꺼져 있으면 바로 사라집니다'))}

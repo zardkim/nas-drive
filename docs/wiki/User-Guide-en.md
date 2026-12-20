@@ -27,6 +27,10 @@ If the certificate isn't publicly trusted, the app asks you to check it. Approve
 - Copying directly from one NAS to another isn't supported yet. Copy to this computer first.
 - Files deleted from a NAS can be recovered only if that shared folder's recycle bin is on.
 
+Downloads go to the computer's default download folder. In Settings > Files you can choose another folder or be asked each time.
+
+Use the eye and document buttons in the top toolbar to show or hide hidden items and file extensions.
+
 Open **Transfers** at the bottom right to see progress, cancel or try again.
 
 ## Favorites

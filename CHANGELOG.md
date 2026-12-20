@@ -2,6 +2,28 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.9
+
+**바뀐 점**
+- 왼쪽 목록의 NAS 연결 상태에 온라인, 오프라인 아이콘이 함께 보입니다
+- 탭의 배경색이 NAS마다 다릅니다. 색은 NAS 수정에서 고른 색을 씁니다
+- 숨김 항목 표시와 파일 확장명 표시를 설정에서 위쪽 도구 줄로 옮겼습니다
+- 다운로드 폴더를 정하지 않으면 묻지 않고 컴퓨터의 기본 다운로드 폴더에 받습니다. 설정 > 파일 작업에서 "매번 묻기"로 바꿀 수 있습니다
+- 설정 > 모양의 미리보기가 실제 화면과 같은 모양으로 나옵니다
+- 설정 > 언어의 "컴퓨터와 같게"를 "자동"으로 바꿨습니다
+
+**Changed**
+- NAS status in the sidebar now has online and offline icons
+- Each NAS has its own tab background color, taken from the color you chose for it
+- "Show hidden items" and "Show file extensions" moved from Settings to the top toolbar
+- Downloads go to the computer's default download folder without asking. Choose "Always ask" in Settings > Files to be asked each time
+- Previews in Settings > Appearance now look like the real window
+- The language option "Same as this computer" is now "Automatic"
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.8
 
 **새 기능**

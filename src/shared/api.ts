@@ -24,7 +24,7 @@ export type Settings = {
   infoPane: boolean
   infoWidth: number
   openIn: 'app' | 'outside'
-  /** 비어 있으면 받을 때마다 묻는다 */
+  /** 비어 있으면 OS의 다운로드 폴더, ask면 받을 때마다 묻는다 */
   downloadFolder: string
   confirmDelete: boolean
   warnExt: boolean
@@ -87,7 +87,7 @@ export type UpdateView = {
   /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
   manual: boolean
 }
-export type State = { lang: Lang; settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView; /** 지원하지 않는 OS면 없다 */ autoStart?: boolean }
+export type State = { lang: Lang; settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView; /** 지원하지 않는 OS면 없다 */ autoStart?: boolean; /** OS의 다운로드 폴더 */ downloads: string }
 
 /** 설정 > 정보 */
 export type License = { name: string; version: string; license: string; text: string }
