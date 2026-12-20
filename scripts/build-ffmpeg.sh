@@ -64,7 +64,7 @@ fi
 
 # ---- x264 (H.264로 바꿀 때) ----
 cd "$W/x264"
-CC="$CC" ./configure --prefix="$P" --enable-static --disable-cli --enable-pic --disable-lavf --disable-swscale --disable-ffms --disable-gpac --disable-lsmash "${X264_ARGS[@]}" >/dev/null
+CC="$CC" ./configure --prefix="$P" --enable-static --disable-cli --enable-pic --disable-lavf --disable-swscale --disable-ffms --disable-gpac --disable-lsmash ${X264_ARGS[@]+"${X264_ARGS[@]}"} >/dev/null
 make -s -j"$JOBS" install-lib-static >/dev/null
 
 # ---- dav1d (AV1 영상의 장면 꺼내기) ----
