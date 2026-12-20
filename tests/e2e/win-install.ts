@@ -53,9 +53,9 @@ assert.equal((await page.evaluate(() => window.nas.state())).autoStart, false)
 await setLogin(true)
 console.log(`     ${spawnSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run', '/v', 'NAS Drive']).stdout.toString().trim().split('\n').at(-1)}`)
 console.log('ok   실행, 드라이브, 자동 시작')
-// 트레이로 보내지 않게 하고 창을 닫으면 앱이 끝난다
+// 트레이로 보내지 않게 하고 X와 같은 닫기 신호를 보내면 앱이 끝난다 (/F가 없으면 창에 WM_CLOSE를 보낸다)
 await page.evaluate(() => window.nas.setSettings({ closeToTray: false }))
-await page.evaluate(() => window.close()).catch(() => {})
+console.log(`     ${spawnSync('taskkill', ['/IM', 'NAS Drive.exe'], { encoding: 'utf8' }).stdout.trim()}`)
 await until('종료', () => !running())
 
 // 앱 안의 업데이트가 쓰는 것과 같은 방식. 끝나면 앱이 다시 켜져야 하고 자동 시작도 남아야 한다
