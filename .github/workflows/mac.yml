@@ -48,7 +48,9 @@ jobs:
             mnt=$(hdiutil attach -nobrowse -readonly "$f" | tail -1 | cut -f3-)
             codesign --verify --deep --strict "$mnt/NAS Drive.app"
             test -L "$mnt/Applications"
-            test -x "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg"
+            case "$f" in *arm64*) cpu=arm64 ;; *) cpu=x86_64 ;; esac
+            test "$(lipo -archs "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg")" = "$cpu"
+            if [ "$cpu" = "$(uname -m)" ]; then "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg" -version | head -1; fi
             hdiutil detach -quiet "$mnt"
             echo "정상: $f"
           done

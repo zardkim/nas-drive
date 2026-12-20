@@ -5,9 +5,10 @@ copyright: nuricom
 directories: { output: release, buildResources: build }
 files: [dist/**/*, package.json]
 asar: true
-extraResources: [{ from: 'vendor/ffmpeg/${platform}-${arch}', to: ffmpeg }] # scripts/ffmpeg.ts가 받는다
 publish: null
+# FFmpeg는 scripts/ffmpeg.ts가 받는다. ${platform}은 빌드하는 컴퓨터의 OS라서 쓰지 않는다
 win:
+  extraResources: [{ from: vendor/ffmpeg/win32-x64, to: ffmpeg }]
   icon: build/icon.ico
   target: [{ target: nsis, arch: [x64] }, { target: zip, arch: [x64] }]
   artifactName: nas-drive-${version}-${arch}.${ext}
@@ -23,6 +24,7 @@ nsis:
   language: "1042"
   deleteAppDataOnUninstall: false
 mac:
+  extraResources: [{ from: 'vendor/ffmpeg/darwin-${arch}', to: ffmpeg }]
   icon: build/icon.png
   category: public.app-category.utilities
   target: [{ target: dmg }, { target: zip }]

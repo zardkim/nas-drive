@@ -10,3 +10,5 @@ npm run build
 docker run --rm -v "$PWD":/project -w /project -v nas-drive-build-cache:/root/.cache -e OWNER="$(id -u):$(id -g)" "$IMAGE" bash -c '
   trap "chown -R $OWNER release" EXIT
   npx electron-builder --win --x64 --publish never'
+# 다른 OS의 FFmpeg가 들어가면 설치본에서만 재생이 안 되므로 꼭 확인한다
+cmp vendor/ffmpeg/win32-x64/ffmpeg.exe release/win-unpacked/resources/ffmpeg/ffmpeg.exe
