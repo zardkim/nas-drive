@@ -683,9 +683,11 @@ try {
     // 색인은 금방 끝나므로 만드는 중인 상태를 보내 그림을 확인한다
     const building = () => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0]!.webContents.send('state', s), { ...now, connections: now.connections.map((c, i) => (i ? c : { ...c, index: { state: 'building' as const, count: 1234, at: 0 } })) })
     const now = await page.evaluate(() => window.nas.state())
-    await building()
-    await page.getByLabel('색인 만드는 중').waitFor()
-    assert.match((await page.getByLabel('색인 만드는 중').getAttribute('title'))!, /1,234개/)
+    // 앞에서 바꾼 너비가 저장되면 앱이 진짜 상태를 보내 덮어쓴다. 보일 때까지 다시 보낸다
+    await until(async () => {
+      await building()
+      return page.getByLabel('색인 만드는 중').and(page.getByTitle(/1,234개/)).isVisible()
+    })
     await shot('색인 표시와 넓힌 정보 창')
     await button('설정').click()
     await button('일반').click()
