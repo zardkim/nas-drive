@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { ConnectionView, FileItem, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
-import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, SettingsDialog } from './dialogs.tsx'
+import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, SettingsDialog, UpdateButton } from './dialogs.tsx'
 import { Files } from './Files.tsx'
 import { date, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
 import { FileIcon, Icon, type IconName } from './icons.tsx'
@@ -20,7 +20,7 @@ let nextTab = 1
 export function App({ first }: { first: State }) {
   const [state, setState] = useState(first)
   useEffect(() => nas.onState(setState), [])
-  const { settings, connections, jobs } = state
+  const { settings, connections, jobs, update } = state
 
   // ---- 테마 ----
   const [systemDark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -111,6 +111,7 @@ export function App({ first }: { first: State }) {
     const t = setTimeout(() => setNotice(''), 8000)
     return () => clearTimeout(t)
   }, [notice])
+  useEffect(() => { if (update.error) setNotice(update.error) }, [update.error])
   const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => setNotice(e.message))
   /** 누른 즉시 바뀌어 보이도록 화면을 먼저 바꾸고 저장한다 */
   const setSettings = (p: Partial<Settings>) => {
@@ -325,6 +326,7 @@ export function App({ first }: { first: State }) {
           {crumbs.map((c, i) => <span key={i} className="crumb" style={{ display: 'contents' }}><span aria-hidden="true" className="sub">›</span><button type="button" onClick={() => go({ conn, path: `/${crumbs.slice(0, i + 1).join('/')}` })}><span className="clip">{c}</span></button></span>)}
         </nav>
         <input type="search" aria-label="현재 폴더에서 찾기" placeholder="현재 폴더에서 찾기" value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
+        <UpdateButton update={update} />
         <button type="button" className="plain square" aria-label="설정" title="설정" onClick={() => setSettingsOpen(true)}><Icon name="settings" /></button>
       </div>
       <div className="body">
@@ -373,7 +375,7 @@ export function App({ first }: { first: State }) {
       )}
       {notice && <div className="notice" role="alert"><span>{notice}</span><button type="button" className="plain square" aria-label="알림 닫기" onClick={() => setNotice('')}><Icon name="close" size={14} /></button></div>}
       {menu && <PopupMenu {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
-      {settingsOpen && <SettingsDialog settings={settings} dark={dark} set={setSettings} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsDialog settings={settings} update={update} dark={dark} set={setSettings} onClose={() => setSettingsOpen(false)} />}
       {dialog}
     </div>
   )

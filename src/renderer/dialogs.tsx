@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { Certificate, ConnectionView, Policy, Settings } from '../shared/api.ts'
+import type { Certificate, ConnectionView, Policy, Settings, UpdateView } from '../shared/api.ts'
 import { THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
 
 export function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
@@ -165,7 +165,14 @@ function Preview({ k, split }: { k: ThemeKey; split?: ThemeKey }) {
   )
   return <span className="preview" aria-hidden="true" style={{ borderRadius: THEMES[k].rl }}>{one(THEMES[k])}{split && one(THEMES[split])}</span>
 }
-export function SettingsDialog({ settings, dark, set, onClose }: { settings: Settings; dark: boolean; set: (p: Partial<Settings>) => void; onClose: () => void }) {
+/** 눌러서 받고 다시 시작하는 버튼. 새 버전이 없으면 보이지 않는다 */
+export function UpdateButton({ update: u }: { update: UpdateView }) {
+  if (!['available', 'downloading', 'ready', 'installing'].includes(u.phase)) return null
+  const label = u.phase === 'downloading' ? `업데이트 받는 중 ${u.progress ?? 0}%` : u.phase === 'installing' ? '다시 시작하는 중' : u.phase === 'ready' ? '다시 시작해 업데이트' : `${u.next} 버전으로 업데이트`
+  return <button type="button" className="primary" disabled={u.phase === 'downloading' || u.phase === 'installing'} onClick={() => void window.nas.runUpdate()}>{label}</button>
+}
+
+export function SettingsDialog({ settings, update, dark, set, onClose }: { settings: Settings; update: UpdateView; dark: boolean; set: (p: Partial<Settings>) => void; onClose: () => void }) {
   const platform = window.nas.platform
   const now = themeKey(settings.skin, dark, platform)
   const flip = (k: ThemeKey, to: 'light' | 'dark') => k.replace(/light|dark/, to) as ThemeKey
@@ -180,6 +187,11 @@ export function SettingsDialog({ settings, dark, set, onClose }: { settings: Set
         {modes.map(([v, label]) => <label key={v} className="option">{v === 'system' ? <Preview k={flip(now, 'light')} split={flip(now, 'dark')} /> : <Preview k={flip(now, v)} />}<span><input type="radio" name="mode" checked={settings.mode === v} onChange={() => set({ mode: v })} />{label}</span></label>)}
       </fieldset>
       {platform !== 'darwin' && <label className="check"><input type="checkbox" checked={settings.closeToTray} onChange={(e) => set({ closeToTray: e.target.checked })} />창을 닫으면 종료하지 않고 트레이로 보내기</label>}
+      <div className="version">
+        <span>버전 {update.current}</span>
+        <span className={update.error ? 'error' : 'sub'} role="status">{update.error ?? (update.phase === 'latest' ? '최신 버전입니다' : update.phase === 'checking' ? '확인하는 중' : update.manual && update.phase === 'available' ? '내려받는 페이지를 엽니다' : '')}</span>
+        {['idle', 'latest', 'checking'].includes(update.phase) ? <button type="button" disabled={update.phase === 'checking'} onClick={() => void window.nas.checkUpdate()}>업데이트 확인</button> : <UpdateButton update={update} />}
+      </div>
       <div className="actions"><button type="button" className="primary" onClick={onClose}>완료</button></div>
     </Modal>
   )

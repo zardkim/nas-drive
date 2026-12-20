@@ -27,6 +27,17 @@ scripts/dist.sh                   # release/ 에 설치 파일 만들기 (Docker
 xattr -cr "/Applications/NAS Drive.app" && codesign --force --deep -s - "/Applications/NAS Drive.app"
 ```
 
+## 업데이트와 릴리스
+
+앱은 GitHub `zardkim/nas-drive`의 최신 릴리스를 확인한다. 저장소가 공개이고 아래 이름의 파일이 있어야 알림이 나온다.
+
+| 파일 | 만드는 곳 |
+|---|---|
+| `nas-drive-<버전>-x64.exe` | `scripts/dist.sh`. 릴리스에 직접 첨부 |
+| `nas-drive-<버전>-mac-x64.zip`, `-mac-arm64.zip` | GitHub Actions가 자동 첨부 |
+
+릴리스 태그는 `v<버전>`이며 `package.json`의 버전과 같아야 한다.
+
 ## 실제 NAS 확인 (`npm run probe`)
 
 DSM 7 이상에서 로그인, OTP 생략, 파일 작업, 이어받기, 대용량 전송이 되는지 확인한다.

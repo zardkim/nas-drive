@@ -215,7 +215,7 @@ interface NasProvider {
 - 검색, 이미지 썸네일과 미리보기
 - 텍스트 편집, 외부 프로그램으로 편집 후 업로드
 - 끌어서 내리기, 즐겨찾기
-- 앱 내 업데이트
+- 앱 내 업데이트 (0.0.2에서 앞당겨 만듦. 8장)
 
 ### 3단계: 이후 검토
 
@@ -242,10 +242,15 @@ interface NasProvider {
 
 - **확인용 빌드:** 이 서버에서 `scripts/dist.sh`로 Windows 설치 파일과 zip을 만든다. 공개 빌드 이미지(`electronuserland/builder`)를 다이제스트로 고정해 쓴다.
 - **GitHub으로 보내는 방법:** Gitea의 저장소 미러(push mirror)를 쓴다. 주기 동기화와 커밋 시 동기화를 끄고, 사용자가 릴리스를 정했을 때만 수동으로 동기화한다. 로컬에 GitHub remote를 추가하지 않는다.
-- **릴리스 순서:** 사용자가 버전 결정 → 미러 수동 동기화 → 사용자가 GitHub 릴리스 생성 → Mac dmg 자동 빌드 → 이 서버에서 만든 Windows 설치 파일 첨부
+- **릴리스 순서:** 사용자가 버전 결정 → `package.json` 버전을 올리고 빌드 → 미러 수동 동기화 → 사용자가 태그 `v<버전>`으로 GitHub 릴리스를 만들고 Windows 설치 파일 첨부 → Mac dmg와 zip 자동 빌드
 - **Mac 빌드:** GitHub의 macOS 빌드 서버에서 dmg(Intel, Apple Silicon)를 만들고 임시 서명한다. `muzplayer-windows`의 `mac-dmg.yml`을 가져온다. 이 빌드에는 GitHub에 해당 버전의 소스가 있어야 한다.
 - **Mac에서 미리 확인:** 릴리스 전에 확인하려면 GitHub에서 시험판(pre-release)을 만들거나, 이 서버에서 만든 서명 없는 zip에 터미널 명령을 적용한다.
-- **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 `muzplayer-windows`의 파일 교체 방식을 가져온다. 새 버전은 GitHub 릴리스에서 확인한다. GitHub 저장소가 비공개면 앱이 토큰 없이 받을 수 없어 이 기능을 뺀다.
+- **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 직접 만들었다 (`src/main/update.ts`).
+  - 시작할 때와 6시간마다 GitHub `zardkim/nas-drive`의 최신 릴리스를 확인한다. 초안과 시험판(pre-release)은 무시한다.
+  - 이 컴퓨터용 파일이 릴리스에 올라온 뒤에만 알린다. 파일 이름은 빌드가 만든 그대로 둔다.
+  - 버튼을 누르면 받아서 SHA-256을 확인하고, 앱을 끈 뒤 바꾸고 다시 켠다. 전송 중이면 먼저 묻는다.
+  - SHA-256은 GitHub가 알려 주는 값이라 손상은 막지만, GitHub 계정이 탈취된 경우는 막지 못한다.
+  - **GitHub 저장소가 공개여야 동작한다.** 비공개면 새 버전이 없는 것으로 보인다. 저장소는 아직 만들지 않았다.
 - **Harbor는 쓰지 않는다.** 이 앱은 컨테이너로 배포하지 않는다. 서버에서 도는 구성 요소가 생기면 그때 다시 쓴다.
 
 ### Mac 서명이 로그인 저장에 주는 영향

@@ -94,6 +94,7 @@ dialog label:not(.check,.option){display:flex;flex-direction:column;gap:5px;font
 .fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .check{display:flex;align-items:center;gap:8px}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}form .actions{margin-top:4px}
 .names{margin:10px 0;padding-left:20px;overflow-wrap:anywhere}.cert{margin-top:14px}.mono{font-family:ui-monospace,Consolas,monospace}
+.version{display:flex;align-items:center;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}.version [role=status]{flex:1}.version .error{color:var(--danger)}
 fieldset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0 18px;padding:0;border:0}legend{margin-bottom:8px;padding:0;font-weight:600}
 .option{display:flex;flex-direction:column;gap:9px;padding:9px;border:2px solid transparent;border-radius:var(--rl)}.option:has(:checked){border-color:var(--link)}.option>span:last-child{display:flex;align-items:center;gap:7px}
 .preview{display:flex;height:62px;overflow:hidden;border:1px solid var(--line)}.pv{display:flex;flex:1;min-width:0}.pv>span:first-child{width:32%}.pv>span:last-child{display:flex;flex:1;flex-direction:column;gap:6px;padding:10px 8px}.pv i{height:6px}.pv i+i{width:80%;border-radius:3px}

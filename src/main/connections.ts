@@ -112,7 +112,13 @@ export class Connections {
   }
 
   async closeAll(): Promise<void> {
-    await Promise.all([...this.#live.values()].map((l) => l.provider?.close()))
+    await Promise.all([...this.#live.values()].map((l) => {
+      const p = l.provider
+      // 닫은 연결이 '연결됨'으로 남으면 다시 연결하지 않는다
+      l.provider = undefined
+      if (l.status === 'connected') l.status = 'offline'
+      return p?.close()
+    }))
   }
 
   provider(id: string): NasProvider {

@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { readdir, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, safeStorage, session, Tray, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import type { Api, FileItem, Policy, Settings, State } from '../shared/api.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { Connections } from './connections.ts'
@@ -11,6 +13,7 @@ import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
 import { Store } from './store.ts'
 import { downloadJob, localName, uploadJob } from './transfer.ts'
+import { GITHUB, target, Updater } from './update.ts'
 
 const isMac = process.platform === 'darwin'
 const root = join(import.meta.dirname, '..')
@@ -26,11 +29,12 @@ let quitting = false
 let store: Store
 let connections: Connections
 let jobs: Jobs
+let updater: Updater
 const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string }>()
 
 // ---- 화면에 상태 보내기 ----
 
-const state = (): State => ({ settings: store.data.settings, connections: connections.views(), jobs: jobs.views() })
+const state = (): State => ({ settings: store.data.settings, connections: connections.views(), jobs: jobs.views(), update: updater.view })
 let timer: NodeJS.Timeout | undefined
 /** 전송 중에는 변경이 잦아 0.1초에 한 번만 보낸다 */
 function changed(): void {
@@ -52,6 +56,18 @@ async function start(): Promise<void> {
   }
   connections = new Connections(store, crypto, `NAS Drive (${hostname()})`, changed)
   jobs = new Jobs(changed)
+  // 개발 중에만 시험용 주소로 바꿀 수 있다. 설치본은 항상 GitHub를 본다
+  const test = app.isPackaged ? undefined : process.env.NAS_DRIVE_TEST_UPDATE
+  updater = new Updater({
+    current: app.getVersion(), platform: process.platform, arch: process.arch, folder: join(app.getPath('userData'), 'update'),
+    source: test ? { latest: `${test}/latest`, downloads: `${test}/`, page: test } : GITHUB,
+    fetch: (url, init) => net.fetch(url, init),
+    target: test ? app.getPath('exe') : app.isPackaged ? target(process.platform, app.getPath('exe')) : undefined,
+    changed: () => {
+      changed()
+      trayMenu()
+    },
+  })
 
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   nativeTheme.themeSource = store.data.settings.mode
@@ -61,6 +77,12 @@ async function start(): Promise<void> {
   ipcMain.handle('api', call)
   openWindow()
   void connections.startAll()
+
+  void updater.clean().then(() => {
+    if (!app.isPackaged && !test) return
+    void updater.check(true)
+    setInterval(() => void updater.check(true), 6 * 3600_000)
+  })
 
   app.on('second-instance', openWindow)
   app.on('activate', openWindow)
@@ -123,19 +145,71 @@ app.on('before-quit', (e) => {
   }
   quitting = true
   jobs?.cancelAll()
-  // 로그아웃이 늦어도 종료는 막지 않는다
-  void Promise.race([connections?.closeAll().catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))]).then(() => {
+  void logout().then(() => {
     closed = true
     app.quit()
   })
 })
 
+/** 로그아웃이 늦어도 종료는 막지 않는다 */
+const logout = () => Promise.race([connections?.closeAll().catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))])
+
+// ---- 업데이트 ----
+
+/** 받기부터 다시 시작까지. 받는 동안 전송이 시작됐으면 멈추고 한 번 더 묻는다 */
+async function runUpdate(): Promise<void> {
+  const { phase, manual } = updater.view
+  if (manual) return phase === 'available' ? shell.openExternal(GITHUB.page) : undefined
+  if (phase === 'available') {
+    await updater.download()
+    if (updater.view.phase === 'ready' && !jobs.active) await installUpdate()
+  } else if (phase === 'ready') {
+    if (jobs.active) {
+      const r = await dialog.showMessageBox({ type: 'question', message: `전송 ${jobs.active}개가 진행 중입니다`, detail: '지금 업데이트하면 중단됩니다.', buttons: ['업데이트', '계속 전송'], defaultId: 1, cancelId: 1 })
+      if (r.response === 1) return
+    }
+    await installUpdate()
+  }
+}
+async function installUpdate(): Promise<void> {
+  if (quitting || updater.view.phase !== 'ready') return
+  quitting = true
+  updater.installing()
+  jobs.cancelAll()
+  await logout()
+  try {
+    const [file, args] = await updater.command(process.pid)
+    const child = spawn(file, args, { detached: true, stdio: 'ignore' })
+    await once(child, 'spawn') // 실행하지 못하면 여기서 오류가 난다
+    child.unref()
+    closed = true
+    app.quit()
+  } catch {
+    quitting = false
+    updater.failed()
+    void connections.startAll()
+  }
+}
+
 function setTray(): void {
   const image = nativeImage.createFromPath(join(root, 'icons', isMac ? 'trayTemplate.png' : 'tray.png'))
   tray = new Tray(image)
   tray.setToolTip('NAS Drive')
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'NAS Drive 열기', click: openWindow }, { type: 'separator' }, { label: '종료', click: () => app.quit() }]))
+  trayMenu()
   if (!isMac) tray.on('click', openWindow)
+}
+
+let trayShown: string | undefined
+function trayMenu(): void {
+  const { phase, next } = updater.view
+  const key = phase === 'available' || phase === 'ready' ? `${phase}${next}` : ''
+  if (!tray || trayShown === key) return
+  trayShown = key
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'NAS Drive 열기', click: openWindow },
+    ...(key ? [{ label: `${next} 버전으로 업데이트`, click: () => { openWindow(); void runUpdate() } }] : []),
+    { type: 'separator' }, { label: '종료', click: () => app.quit() },
+  ]))
 }
 
 function setMenu(): void {
@@ -258,6 +332,8 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   cancelJob: async (id) => jobs.cancel(id),
   retryJob: async (id) => jobs.retry(id),
   clearJobs: async () => jobs.clear(),
+  checkUpdate: () => updater.check(false),
+  runUpdate,
   stagePaths: async (paths) => stage(texts(paths).filter(Boolean)),
 }
 

@@ -32,7 +32,15 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'error' | 'canceled'
 export type JobView = { id: number; kind: JobKind; connection: string; title: string; status: JobStatus; done: number; total: number; error?: string }
 /** 고른 파일은 번호로만 가리킨다 */
 export type Staged = { token: string; names: string[] }
-export type State = { settings: Settings; connections: ConnectionView[]; jobs: JobView[] }
+export type UpdateView = {
+  current: string
+  /** ready: 다 받았고 진행 중인 전송 때문에 기다린다 */
+  phase: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'installing'
+  next?: string; progress?: number; error?: string
+  /** 스스로 바꿀 수 없어 내려받는 페이지를 연다 */
+  manual: boolean
+}
+export type State = { settings: Settings; connections: ConnectionView[]; jobs: JobView[]; update: UpdateView }
 
 export type Api = {
   state(): Promise<State>
@@ -53,6 +61,8 @@ export type Api = {
   cancelJob(id: number): Promise<void>
   retryJob(id: number): Promise<void>
   clearJobs(): Promise<void>
+  checkUpdate(): Promise<void>
+  runUpdate(): Promise<void>
 }
 /** preload가 화면에 내주는 것 */
 export type Bridge = Api & {

@@ -1,6 +1,10 @@
 // 빌드한 앱을 실제로 띄워 조작한다. scripts/e2e.sh 로 실행한다 (가상 화면과 컨테이너 사용).
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
@@ -17,11 +21,23 @@ for (let i = 0; i < 10_000; i += 500) await Promise.all(Array.from({ length: 500
 await mkdir(join(work, 'down'))
 await writeFile(join(work, '견적서.xlsx'), '새 내용')
 
+// 가짜 업데이트 서버. 설치 파일 대신 실행되면 표시를 남기는 스크립트를 준다
+const mark = join(work, '설치됨')
+const setup = Buffer.from(`#!/bin/sh\necho "$@" > '${mark}'\n#${'x'.repeat(3_000_000)}\n`)
+let release = '0.0.1'
+let broken = true
+const updates = createServer((q, r) => {
+  const base = `http://127.0.0.1:${(updates.address() as AddressInfo).port}`
+  if (q.url !== '/latest') return void r.end(broken ? Buffer.alloc(setup.length) : setup)
+  r.end(JSON.stringify({ tag_name: `v${release}`, assets: [{ name: `nas-drive-${release}-x64.exe`, size: setup.length, digest: `sha256:${createHash('sha256').update(setup).digest('hex')}`, browser_download_url: `${base}/v/setup.exe` }] }))
+})
+await new Promise<void>((ok) => updates.listen(0, '127.0.0.1', ok))
+
 const errors: string[] = []
 let app: ElectronApplication
 let page: Page
 async function launch(): Promise<void> {
-  app = await _electron.launch({ args: ['--no-sandbox', `--user-data-dir=${join(work, 'profile')}`, '.'] })
+  app = await _electron.launch({ args: ['--no-sandbox', `--user-data-dir=${join(work, 'profile')}`, '.'], env: { ...process.env as Record<string, string>, NAS_DRIVE_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
   page = await app.firstWindow()
   page.setDefaultTimeout(10_000)
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -198,10 +214,32 @@ try {
     await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
     await row('photo').waitFor()
   })
+  await step('업데이트: 감지, 손상된 파일 거부, 눌러서 설치하고 종료', async () => {
+    await button('설정').click()
+    await button('업데이트 확인').click()
+    await page.getByText('최신 버전입니다').waitFor()
+    release = '99.0.0'
+    await button('업데이트 확인').click()
+    const go = page.getByRole('dialog').getByRole('button', { name: '99.0.0 버전으로 업데이트' })
+    await go.waitFor()
+    await shot('업데이트-설정')
+    await button('완료').click()
+    await shot('업데이트')
+    await button('99.0.0 버전으로 업데이트').click()
+    await page.getByText('받은 파일이 올바르지 않아').waitFor()
+    assert.ok(!existsSync(mark))
+    broken = false
+    const gone = new Promise((ok) => app.process().once('exit', ok))
+    await button('99.0.0 버전으로 업데이트').click()
+    await gone
+    await until(async () => existsSync(mark))
+    assert.equal((await readFile(mark, 'utf8')).trim(), '/S --updated --force-run')
+  })
   assert.deepEqual(errors, [])
   console.log('모두 통과')
 } finally {
   await app!?.close().catch(() => {})
+  updates.close()
   await home.stop()
   await office.stop().catch(() => {})
 }
