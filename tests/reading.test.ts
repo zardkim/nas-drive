@@ -129,13 +129,15 @@ test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜
 test('색인: 깨진 파일은 버리고 다시 만들고, 목록에 없는 NAS의 색인은 지운다', async (t) => {
   const { m, nas } = await start(t)
   const dir = await mkdtemp(join(tmpdir(), 'idx-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
+  const opened: Search[] = []
+  // 정리는 등록한 순서대로 하므로 한곳에서 닫고 나서 지운다. Windows는 열린 파일을 지우지 못한다
+  t.after(async () => { for (const x of opened) await x.close(); await rm(dir, { recursive: true, force: true }) })
   await writeFile(join(m.root, 'photo', '찾을 것.txt'), '')
   await writeFile(join(dir, 'n.db'), '데이터베이스가 아님'.repeat(500))
   await writeFile(join(dir, '지운NAS.db'), '')
   await writeFile(join(dir, '지운NAS.db-wal'), '')
   const s = new Search(dir, () => nas, () => {})
-  t.after(() => s.close())
+  opened.push(s)
   await s.tidy(['n'])
   assert.ok(!(await readdir(dir)).some((n) => n.startsWith('지운NAS')))
   await s.build('n')
@@ -148,7 +150,7 @@ test('색인: 깨진 파일은 버리고 다시 만들고, 목록에 없는 NAS�
   await f.write(Buffer.alloc((await f.stat()).size - 4096, 0xff), 0, undefined, 4096)
   await f.close()
   const again = new Search(dir, () => nas, () => {})
-  t.after(() => again.close())
+  opened.push(again)
   for (let i = 0; i < 2; i++) await again.build('n').catch(() => {})
   assert.deepEqual((await again.find('찾을', ['n'], false)).items.map((i) => i.name), ['찾을 것.txt'])
 })
