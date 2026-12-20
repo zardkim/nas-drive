@@ -179,7 +179,9 @@ interface NasProvider {
 
 ### 0단계: 실제 NAS로 확인
 
-결과에 따라 설계가 바뀌므로 화면보다 먼저 한다. 짧은 확인용 스크립트로 진행한다.
+결과에 따라 설계가 바뀌므로 화면보다 먼저 한다. `npm run probe`로 진행한다 (방법은 README).
+
+**진행 상황 (2026-12-20):** 연결 코드(`src/nas/`)와 확인 도구를 만들었고, 공식 명세로 만든 가짜 DSM에서는 전부 통과했다. 가짜 DSM은 실제 동작을 증명하지 않으므로 아래 항목은 실제 NAS에서 확인한 뒤 표시한다.
 
 - [ ] `SYNO.API.Info`로 실제 API 목록과 버전 확인
 - [ ] OTP 로그인과 "이 기기 기억"(`enable_device_token`, `device_id`) 동작. 안 되면 참조 앱처럼 시작할 때 OTP를 입력받는다
@@ -236,13 +238,13 @@ interface NasProvider {
 | Gitea `nuricom/nas-drive` (비공개) | 정본. 개발, 커밋, 확인은 모두 여기서 한다 |
 | GitHub | 배포용. **사용자가 정한 버전만** 올려 릴리스한다. 자동으로 올리지 않는다 |
 
-- **확인용 빌드:** 이 서버에서 `electronuserland/builder:wine` 이미지로 Windows 설치 파일과 zip을 만든다.
+- **확인용 빌드:** 이 서버에서 Harbor의 `nasdrive/builder` 이미지로 Windows 설치 파일과 zip을 만든다.
 - **GitHub으로 보내는 방법:** Gitea의 저장소 미러(push mirror)를 쓴다. 주기 동기화와 커밋 시 동기화를 끄고, 사용자가 릴리스를 정했을 때만 수동으로 동기화한다. 로컬에 GitHub remote를 추가하지 않는다.
 - **릴리스 순서:** 사용자가 버전 결정 → 미러 수동 동기화 → 사용자가 GitHub 릴리스 생성 → Mac dmg 자동 빌드 → 이 서버에서 만든 Windows 설치 파일 첨부
 - **Mac 빌드:** GitHub의 macOS 빌드 서버에서 dmg(Intel, Apple Silicon)를 만들고 임시 서명한다. `muzplayer-windows`의 `mac-dmg.yml`을 가져온다. 이 빌드에는 GitHub에 해당 버전의 소스가 있어야 한다.
 - **Mac에서 미리 확인:** 릴리스 전에 확인하려면 GitHub에서 시험판(pre-release)을 만들거나, 이 서버에서 만든 서명 없는 zip에 터미널 명령을 적용한다.
 - **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 `muzplayer-windows`의 파일 교체 방식을 가져온다. 새 버전은 GitHub 릴리스에서 확인한다. GitHub 저장소가 비공개면 앱이 토큰 없이 받을 수 없어 이 기능을 뺀다.
-- 데스크톱 앱이라 Harbor는 쓰지 않는다.
+- **Harbor:** 프로젝트 `nasdrive`. 앱은 컨테이너로 돌지 않으므로 설치 파일을 만드는 빌드 이미지(`nasdrive/builder`)만 보관한다.
 
 ### Mac 서명이 로그인 저장에 주는 영향
 

@@ -1,0 +1,20 @@
+{
+  "name": "nas-drive",
+  "version": "0.0.1",
+  "description": "여러 NAS를 탐색기처럼 쓰는 Windows·Mac 앱",
+  "author": "nuricom",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc",
+    "test": "node --test tests/*.test.ts",
+    "probe": "node tools/probe.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}
