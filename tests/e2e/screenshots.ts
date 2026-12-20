@@ -1,5 +1,6 @@
 // README와 위키에 쓰는 화면을 찍는다. 자료는 모두 지어낸 것이다. 실행: npm run screenshots (docs/images에 저장)
-import { cp, mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
@@ -21,7 +22,6 @@ for (const lang of ['ko', 'en'] as const) {
   for (const d of w.work) await mkdir(join(office.root, w.project, d), { recursive: true })
   await writeFile(join(office.root, w.project, w.report), Buffer.alloc(184_000))
   for (const [n, size] of [[w.cost, 42_000], [w.plan, 86_000], [w.memo, 3000]] as const) await writeFile(join(trip, n), Buffer.alloc(size))
-  await cp(join(import.meta.dirname, 'fixtures', '영상.mp4'), join(trip, w.movie))
   await mkdir(join(work, 'profile'))
   await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings: { language: lang, skin: 'win', mode: 'light', infoWidth: 260 } }))
   await mkdir(join(work, lang === 'ko' ? '문서' : 'Documents'))
@@ -58,6 +58,7 @@ for (const lang of ['ko', 'en'] as const) {
       return c.toDataURL('image/jpeg', 0.92).split(',')[1]!
     }))
     for (const [i, a] of art.entries()) await writeFile(join(trip, `${w.photo}_0${i + 1}.jpg`), Buffer.from(a, 'base64'))
+    execFileSync(join('vendor', 'ffmpeg', `${process.platform}-${process.arch}`, 'ffmpeg'), ['-loglevel', 'error', '-loop', '1', '-framerate', '30', '-i', join(trip, `${w.photo}_02.jpg`), '-f', 'lavfi', '-i', 'sine=220:r=48000', '-t', '42', '-vf', 'scale=1920:1280,crop=1920:1080', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', join(trip, w.movie)])
     for (const [i, n] of [w.cost, w.plan, w.memo, w.movie, ...w.days, ...art.map((_, k) => `${w.photo}_0${k + 1}.jpg`)].entries()) { const t = new Date(2026, 4, 3 + (i % 5), 9 + i, 7 * i); await utimes(join(trip, n), t, t) }
     for (const [name, m, color] of [[w.home, home, 0], [w.office, office, 1]] as const) {
       const r = await page.evaluate((i) => window.nas.connect(i), { name, protocol: 'http' as const, host: m.host, port: m.port, account: m.account, password: m.password, save: false, useOtp: false, remember: false, color })
@@ -90,7 +91,7 @@ for (const lang of ['ko', 'en'] as const) {
     await page.locator('.app.mac-dark').waitFor()
     await page.getByRole('button', { name: w.tile, exact: true }).click()
     await page.locator('[role=row],.tile').filter({ hasText: w.movie }).first().click()
-    await page.locator('.info').getByText('480×').or(page.locator('.info').getByText('H.264')).first().waitFor()
+    await page.locator('.info').getByText('H.264').waitFor()
     await page.locator('.thumb img').waitFor()
     await shot('mac-dark')
     await page.getByRole('button', { name: w.list, exact: true }).click()

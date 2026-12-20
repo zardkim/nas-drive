@@ -262,7 +262,9 @@ export async function startMock(o: MockOptions = {}) {
       if (q.get('api') === 'SYNO.FileStation.Thumb') {
         session(q)
         if (!/\.(jpe?g|heic)$/i.test(must(param(q, 'path')))) throw new Fail(400)
-        return void res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(await readFile(join(import.meta.dirname, 'e2e', 'fixtures', '사진.jpg')))
+        // 진짜 JPEG면 그 그림을, 시험용으로 만든 가짜 파일이면 정해 둔 그림을 준다
+        const own = await readFile(must(param(q, 'path')))
+        return void res.writeHead(200, { 'Content-Type': 'image/jpeg' }).end(own.length > 1000 && own.readUInt16BE(0) === 0xffd8 ? own : await readFile(join(import.meta.dirname, 'e2e', 'fixtures', '사진.jpg')))
       }
       answer({ success: true, data: await handle(q) })
     } catch (e) {
