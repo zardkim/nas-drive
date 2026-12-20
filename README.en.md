@@ -30,7 +30,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 
 ## Install
 
-Download from [GitHub Releases](https://github.com/zardkim/nas-drive/releases/latest) or [Gitea Releases](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases). The files are identical.
+Download from the [release page](https://github.com/zardkim/nas-drive/releases/latest).
 
 | Computer | File |
 |---|---|
@@ -57,7 +57,7 @@ The app tells you when a new version is out and updates when you click.
 
 ## Documentation
 
-- User guide and developer docs: [GitHub wiki](https://github.com/zardkim/nas-drive/wiki), [Gitea wiki](https://gitea.nurilab.pe.kr/nuricom/nas-drive/wiki)
+- User guide and developer docs: [Wiki](https://github.com/zardkim/nas-drive/wiki)
 - [Changelog](CHANGELOG.md) (Korean and English)
 - [Report a problem](https://github.com/zardkim/nas-drive/issues)
 

@@ -28,7 +28,7 @@ npm start
 | `scripts/e2e.sh [폴더]` | 빌드한 앱을 조작해 시험 (Docker). 폴더를 주면 화면을 저장 |
 | `npm run screenshots` | README의 화면을 다시 찍기 (Docker) |
 | `npm run probe` | 실제 NAS에서 확인 |
-| `scripts/wiki.sh` | `docs/wiki`를 GitHub와 Gitea 위키에 올리기 |
+| `scripts/wiki.sh` | `docs/wiki`를 위키에 올리기 |
 
 ## 기술
 
@@ -46,4 +46,4 @@ Electron, TypeScript, React, Vite. 실행할 때 쓰는 npm 패키지는 React�
 
 ## 저장소
 
-정본은 [Gitea](https://gitea.nurilab.pe.kr/nuricom/nas-drive)입니다. GitHub에는 빌드와 배포를 위해 같은 커밋을 올립니다. 설계와 결정의 이유는 저장소의 [PLAN.md](https://github.com/zardkim/nas-drive/blob/main/PLAN.md)에 있습니다.
+소스는 [GitHub](https://github.com/zardkim/nas-drive)에 있습니다. 설계와 결정의 이유는 저장소의 [PLAN.md](https://github.com/zardkim/nas-drive/blob/main/PLAN.md)에 있습니다.

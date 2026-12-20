@@ -30,7 +30,7 @@
 
 ## 설치
 
-[GitHub 릴리스](https://github.com/zardkim/nas-drive/releases/latest)나 [Gitea 릴리스](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에서 받습니다. 두 곳의 파일은 같습니다.
+[릴리스 페이지](https://github.com/zardkim/nas-drive/releases/latest)에서 받습니다.
 
 | 컴퓨터 | 파일 |
 |---|---|
@@ -57,7 +57,7 @@ xattr -cr "/Applications/NAS Drive.app"
 
 ## 문서
 
-- 사용 설명서와 개발 문서: [GitHub 위키](https://github.com/zardkim/nas-drive/wiki), [Gitea 위키](https://gitea.nurilab.pe.kr/nuricom/nas-drive/wiki)
+- 사용 설명서와 개발 문서: [위키](https://github.com/zardkim/nas-drive/wiki)
 - [바뀐 점](CHANGELOG.md)
 - [문제 알리기](https://github.com/zardkim/nas-drive/issues)
 

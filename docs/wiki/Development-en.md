@@ -28,7 +28,7 @@ npm start
 | `scripts/e2e.sh [folder]` | Drive the built app (Docker). Saves screenshots if you give a folder |
 | `npm run screenshots` | Retake the README screenshots (Docker) |
 | `npm run probe` | Check against a real NAS |
-| `scripts/wiki.sh` | Upload `docs/wiki` to the GitHub and Gitea wikis |
+| `scripts/wiki.sh` | Upload `docs/wiki` to the wiki |
 
 ## Technology
 
@@ -44,6 +44,6 @@ Korean sentences are the translation keys.
 
 `npm test` fails if an English text is missing or unused.
 
-## Repositories
+## Repository
 
-[Gitea](https://gitea.nurilab.pe.kr/nuricom/nas-drive) is the main repository. The same commits are pushed to GitHub for builds and releases. Design decisions and their reasons are in [PLAN.md](https://github.com/zardkim/nas-drive/blob/main/PLAN.md) (Korean).
+The source is on [GitHub](https://github.com/zardkim/nas-drive). Design decisions and their reasons are in [PLAN.md](https://github.com/zardkim/nas-drive/blob/main/PLAN.md) (Korean).

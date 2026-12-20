@@ -230,7 +230,7 @@ interface NasProvider {
 - **설정 > 정보:** 소개, 버전, 링크, 오픈 소스 라이선스 전문. 라이선스는 빌드할 때 실제로 들어간 패키지에서 모은다.
 - **정보 창 미리보기:** 이미지와 영상은 NAS의 미리보기를 먼저 쓰고, 없으면 원본이나 FFmpeg로 만든다. 문서는 글자와 표만 꺼낸다 (`src/main/docs.ts`). hwp는 파일에 든 미리보기(PrvText, PrvImage)를 쓴다. doc, xls, ppt는 아직 안 된다. 빠르게 지나가는 파일은 읽지 않는다.
 - **릴리스 시점:** 사용자가 릴리스하라고 할 때만 한다 (2026-12-20 결정).
-- **배포:** 시험, 빌드, 릴리스를 모두 GitHub Actions에서 한다. Gitea 릴리스는 GitHub에 공개된 파일을 내려받아 올린다.
+- **배포:** 시험, 빌드, 릴리스를 모두 GitHub Actions에서 한다.
 - **문서:** README는 소개와 화면, 개발 문서는 위키. 둘 다 한글과 영문이다. 위키의 원본은 `docs/wiki`이고 `scripts/wiki.sh`로 올린다.
 
 ### 0.0.7에서 바꾼 것 (사용자 요청)
@@ -284,12 +284,9 @@ interface NasProvider {
 
 | 위치 | 역할 |
 |---|---|
-| Gitea `nuricom/nas-drive` (공개) | 정본. 개발과 커밋. 릴리스에는 GitHub과 같은 파일을 올린다 |
 | GitHub `zardkim/nas-drive` (공개) | 시험, 빌드, 배포, 문제 접수. 앱의 업데이트가 여기를 본다 |
 
-- **GitHub으로 보내는 방법:** 로컬에 GitHub remote를 추가하지 않는다. Gitea의 push mirror를 쓰는 것이 원칙이지만 GitHub 토큰 등록이 필요해 아직 설정하지 않았다. 그전까지는 `scripts/release.sh`가 같은 커밋을 양쪽에 올린다.
 - **빌드와 릴리스 (2026-12-20 변경):** GitHub Actions(`.github/workflows/release.yml`)가 실제 Windows와 Mac에서 시험하고 빌드한 뒤, 모두 통과하면 파일 6개를 한 번에 공개한다. 이 서버에서는 빌드하지 않는다.
-- **Gitea 릴리스:** `scripts/release.sh`가 GitHub에 공개된 파일을 내려받아 해시를 확인하고 그대로 올린다.
 - **미리 확인:** `ci/`로 시작하는 브랜치를 GitHub에 올리면 공개하지 않고 시험과 빌드만 한다.
 - **업데이트:** `electron-updater`는 Mac에서 코드 서명을 요구하므로 직접 만들었다 (`src/main/update.ts`).
   - 시작할 때와 6시간마다 GitHub `zardkim/nas-drive`의 최신 릴리스를 확인한다. 초안과 시험판(pre-release)은 무시한다.
@@ -297,7 +294,6 @@ interface NasProvider {
   - 버튼을 누르면 받아서 SHA-256을 확인하고, 앱을 끈 뒤 바꾸고 다시 켠다. 전송 중이면 먼저 묻는다.
   - SHA-256은 GitHub가 알려 주는 값이라 손상은 막지만, GitHub 계정이 탈취된 경우는 막지 못한다.
   - **GitHub 저장소가 공개여야 동작한다.** 비공개면 새 버전이 없는 것으로 보인다.
-- **Harbor는 쓰지 않는다.** 이 앱은 컨테이너로 배포하지 않는다. 서버에서 도는 구성 요소가 생기면 그때 다시 쓴다.
 
 ### Mac 서명이 로그인 저장에 주는 영향
 
@@ -316,7 +312,7 @@ Electron 문서에 따르면 서명이 일정하지 않을 때 macOS가 새 버�
 | 1 | 지원 NAS | Synology DSM 7 이상. 다른 NAS는 나중에 추가 |
 | 2 | 사용 범위 | 개인용 |
 | 3 | Mac 빌드 | GitHub |
-| 4 | 소스와 릴리스 | 개발과 확인은 Gitea, 릴리스는 사용자가 정해 GitHub에서 |
+| 4 | 소스와 릴리스 | 소스는 GitHub에 공개하고, 릴리스는 사용자가 정할 때만 |
 | 5 | 테마 | Windows 11, Mac 스타일과 라이트, 다크 |
 
 **남은 결정:** GitHub 저장소를 공개로 할지 비공개로 할지. 첫 릴리스 전에 정하면 된다. 공개로 하면 앱 내 업데이트를 쓸 수 있지만, 릴리스한 버전뿐 아니라 커밋 기록 전체가 공개된다.

@@ -2,14 +2,13 @@
 
 [한국어](Release-ko)
 
-GitHub Actions does all the testing, building and releasing. For Gitea, the files published on GitHub are downloaded and uploaded unchanged.
+GitHub Actions does all the testing, building and releasing.
 
 ```text
 scripts/release.sh
-  1. Push the commit to Gitea and GitHub
+  1. Push the commit to GitHub
   2. GitHub Actions: test and build on Windows and Mac
   3. If both pass, publish all 6 files at once as a GitHub release
-  4. Download the files, check their SHA-256, and create a Gitea release with them
 ```
 
 If anything fails, nothing is published.
@@ -20,7 +19,7 @@ If anything fails, nothing is published.
 2. Describe the changes in `CHANGELOG.md` under a `## version` heading. This becomes the release description.
 3. Commit and run `scripts/release.sh`. If it stops partway, run it again to continue.
 
-You can also publish on GitHub with Actions > 릴리스 > Run workflow and `publish` turned on. Running `scripts/release.sh` afterwards only adds the Gitea release.
+You can also publish with Actions > 릴리스 > Run workflow and `publish` turned on.
 
 ## Test builds
 

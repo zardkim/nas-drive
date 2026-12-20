@@ -2,14 +2,13 @@
 
 [English](Release-en)
 
-시험, 빌드, 릴리스는 모두 GitHub Actions가 합니다. Gitea에는 GitHub에 공개된 파일을 내려받아 그대로 올립니다.
+시험, 빌드, 릴리스는 모두 GitHub Actions가 합니다.
 
 ```text
 scripts/release.sh
-  1. 커밋을 Gitea와 GitHub에 올린다
+  1. 커밋을 GitHub에 올린다
   2. GitHub Actions: Windows와 Mac에서 시험하고 빌드한다
   3. 둘 다 통과하면 파일 6개를 한 번에 GitHub 릴리스로 공개한다
-  4. 파일을 내려받아 SHA-256을 확인하고 같은 파일로 Gitea 릴리스를 만든다
 ```
 
 하나라도 실패하면 아무것도 공개되지 않습니다.
@@ -20,7 +19,7 @@ scripts/release.sh
 2. `CHANGELOG.md`에 `## 버전` 제목으로 바뀐 점을 적습니다. 릴리스 설명으로 쓰입니다.
 3. 커밋하고 `scripts/release.sh`를 실행합니다. 중간에 멈추면 다시 실행하면 이어서 합니다.
 
-GitHub의 Actions > 릴리스 > Run workflow에서 `publish`를 켜도 GitHub 릴리스가 나옵니다. 그 뒤 `scripts/release.sh`를 실행하면 Gitea에만 올립니다.
+GitHub의 Actions > 릴리스 > Run workflow에서 `publish`를 켜도 릴리스가 나옵니다.
 
 ## 시험 빌드
 
