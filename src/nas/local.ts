@@ -5,6 +5,7 @@ import { basename, dirname, join, sep } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { Conflict, Download, FileItem, FileList, Job, NasProvider } from './types.ts'
+import { replace } from './replace.ts'
 
 export type Root = { name: string; path: string }
 const exists = (p: string) => lstat(p).then(() => true, () => false)
@@ -161,7 +162,7 @@ export class LocalProvider implements NasProvider {
           await utimes(part, f.mtime / 1000, f.mtime / 1000).catch(() => {})
           await chmod(part, f.mode & 0o777).catch(() => {})
         }
-        await rename(part, f.to)
+        await replace(part, f.to)
       } catch (e) {
         await rm(part, { force: true })
         throw e

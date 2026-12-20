@@ -1,6 +1,6 @@
 // 업로드와 다운로드. 폴더는 안의 파일을 하나씩 옮긴다. 다시 시도하면 끝난 파일은 건너뛴다.
 import { createReadStream, createWriteStream } from 'node:fs'
-import { lstat, mkdir, readdir, rename, rm, stat, utimes } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rm, stat, utimes } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
@@ -9,6 +9,7 @@ import type { FileItem, NasProvider } from '../nas/types.ts'
 import type { Policy } from '../shared/api.ts'
 import { listAll } from './connections.ts'
 import type { JobContext } from './jobs.ts'
+import { replace } from '../nas/replace.ts'
 
 type GetNas = () => NasProvider
 
@@ -158,7 +159,7 @@ export function downloadJob(nas: GetNas, items: FileItem[], folder: string, poli
           // 날짜를 적지 못하는 디스크도 있다. 파일은 다 받았으므로 실패로 보지 않는다
           if (item.mtime) await utimes(part, item.mtime / 1000, item.mtime / 1000).catch(() => {})
           if (policy !== 'overwrite' && (await exists())) throw Object.assign(new Error(), { code: 'EEXIST' })
-          await rename(part, to)
+          await replace(part, to)
         } catch (e) {
           await rm(part, { force: true })
           throw e

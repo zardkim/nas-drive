@@ -11,6 +11,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { replace } from '../src/nas/replace.ts'
 
 /** 실제 NAS와 프록시에서 있을 수 있는 다른 응답. 폴더 목록은 되는데 파일만 못 읽는 경우다 */
 export type Quirk = 'no-disposition' | 'block-get' | 'plain-plus' | 'cookie-only' | 'no-download'
@@ -214,7 +215,7 @@ export async function startMock(o: MockOptions = {}) {
     await pipeline(file(), createWriteStream(tmp))
     if (left !== 0) throw new Fail(1800)
     if (skip) return
-    await rename(tmp, to)
+    await replace(tmp, to)
     const mtime = field('mtime')
     if (mtime) await utimes(to, Number(mtime) / 1000, Number(mtime) / 1000)
   }
@@ -268,6 +269,8 @@ export async function startMock(o: MockOptions = {}) {
       }
       answer({ success: true, data: await handle(q) })
     } catch (e) {
+      // 받는 쪽이 끊은 것은 정상이다. 그 밖의 오류는 시험이 실패했을 때 원인이 보이게 남긴다
+      if (!(e instanceof Fail) && !/PREMATURE_CLOSE|ECONNRESET|ABORT/.test(String((e as NodeJS.ErrnoException).code))) console.error('가짜 NAS 오류:', e)
       const f = e instanceof Fail ? e : new Fail(100)
       answer({ success: false, error: { code: f.code, ...(f.errors ? { errors: f.errors } : {}) } })
       req.resume()

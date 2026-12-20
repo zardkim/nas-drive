@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Protocol } from '../shared/address.ts'
 import type { Settings } from '../shared/api.ts'
+import { replace } from '../nas/replace.ts'
 
 export type Saved = { id: string; name: string; host: string; port: number; account: string; protocol?: Protocol; useOtp?: boolean; color?: number; fingerprint?: string; save: boolean; remember: boolean; secret?: string }
 type Data = { settings: Settings; connections: Saved[] }
@@ -44,7 +45,7 @@ export class Store {
       await mkdir(dirname(this.#file), { recursive: true })
       const tmp = `${this.#file}.tmp`
       await writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 })
-      await rename(tmp, this.#file)
+      await replace(tmp, this.#file)
     }
     this.#writing = this.#writing.then(run, run)
     return this.#writing

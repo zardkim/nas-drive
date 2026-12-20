@@ -10,6 +10,7 @@
 - 정보 창 미리보기: 영상은 장면과 코덱, 음악은 앨범 그림과 태그, 이미지는 축소 그림, 문서(PDF, Word, Excel, PowerPoint, 한글, 텍스트)는 앞부분을 보여 줍니다
 
 **고친 점**
+- Windows에서 백신 등이 파일을 잠깐 열어 두면 덮어쓰기 다운로드와 설정 저장이 실패할 수 있던 문제
 - Windows 자동 시작을 켜면 오류가 나오고 꺼진 것으로 보이던 문제
 - 탭의 이름을 줄이지 않고 모두 보여 줍니다. 탭이 많으면 옆으로 넘깁니다
 
@@ -19,6 +20,7 @@
 - Details pane previews: a frame and codecs for videos, cover art and tags for music, thumbnails for images, and the beginning of documents (PDF, Word, Excel, PowerPoint, Hangul, text)
 
 **Fixed**
+- On Windows, overwriting a download or saving settings could fail while another program, such as antivirus, briefly had the file open
 - Turning on "Start with Windows" showed an error and appeared off
 - Tab names are shown in full. When there are many tabs, the tab bar scrolls
 
