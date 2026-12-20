@@ -42,6 +42,8 @@ export type Found = FileItem & { conn: string }
 export type MediaPlan = { mode: 'direct' | 'copy' | 'encode'; duration: number; video?: string; audio?: string }
 export type ConnectionInput = {
   id?: string; name: string; protocol: Protocol; host: string; port: number; account: string
+  /** 포트를 적지 않았을 때 DSM이 있는지 차례로 볼 포트 */
+  ports?: number[]
   /** 비워 두면 저장된 비밀번호를 쓴다 */
   password?: string; save: boolean; color?: number
   /** remember: 이 기기에서는 OTP를 다시 묻지 않는다 */

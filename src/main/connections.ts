@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { CertificateError, inspectCertificate } from '../nas/http.ts'
-import { SynologyError, SynologyProvider } from '../nas/synology.ts'
+import { CertificateError, inspectCertificate, type Target } from '../nas/http.ts'
+import { resolve } from '../nas/quickconnect.ts'
+import { isDsm, SynologyError, SynologyProvider } from '../nas/synology.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
 import type { ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
 import { freeColor } from '../shared/themes.ts'
@@ -21,14 +22,16 @@ export class Connections {
   #device: string
   #changed: () => void
   #connected: (id: string) => void
+  #quick: (host: string) => Promise<Target>
   #live = new Map<string, Live>()
 
-  constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}) {
+  constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}, quick: (host: string) => Promise<Target> = resolve) {
     this.#store = store
     this.#crypto = crypto
     this.#device = device
     this.#changed = changed
     this.#connected = connected
+    this.#quick = quick
   }
 
   views(): Omit<ConnectionView, 'index'>[] {
@@ -55,8 +58,10 @@ export class Connections {
     await this.#open(saved, secret)
   }
 
-  async connect(input: ConnectionInput): Promise<ConnectResult> {
-    const old = input.id ? this.#saved(input.id) : undefined
+  async connect(asked: ConnectionInput): Promise<ConnectResult> {
+    const old = asked.id ? this.#saved(asked.id) : undefined
+    // 443에는 DSM이 아닌 웹 페이지가 있는 경우가 많다. 어느 쪽이 DSM인지 먼저 확인한다
+    const input = asked.ports ? { ...asked, port: await findPort(asked.host, asked.ports) } : asked
     // 주소나 계정을 바꾸면 저장된 비밀번호를 새 주소로 보내지 않는다
     const same = old && (old.protocol ?? 'https') === input.protocol && old.host === input.host && old.port === input.port && old.account === input.account
     const kept = same ? await this.#secret(old) : undefined
@@ -75,7 +80,7 @@ export class Connections {
             certificate: { fingerprint: cert.fingerprint, subject: cert.subject, validTo: cert.validTo, changed: fingerprint !== undefined },
           }
         }
-      } else fingerprint = undefined
+      } else fingerprint = undefined // http는 없고, QuickConnect는 공인 인증서만 쓴다
     } catch (e) {
       return { ok: false, reason: 'error', message: message(e) }
     }
@@ -85,11 +90,12 @@ export class Connections {
       save: input.save, useOtp: input.useOtp, remember: input.save && input.useOtp && input.remember,
       color: input.color ?? old?.color ?? freeColor(this.#store.data.connections.map((c) => c.color)), ...(fingerprint ? { fingerprint } : {}),
     }
-    const provider = this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)
+    let provider: SynologyProvider | undefined
     try {
+      provider = await this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)
       await provider.connect()
     } catch (e) {
-      await provider.close()
+      await provider?.close()
       if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') return { ok: false, reason: e.code === 403 || e.code === 404 ? 'otp' : 'login', message: e.message }
       return { ok: false, reason: 'error', message: message(e) }
     }
@@ -198,8 +204,10 @@ export class Connections {
     if (live.status === 'connected' && before !== 'connected') this.#connected(id)
   }
 
-  #make(s: Saved, secret: Secret, otp?: string): SynologyProvider {
-    return new SynologyProvider({ protocol: s.protocol, host: s.host, port: s.port, fingerprint: s.fingerprint }, {
+  /** QuickConnect는 집과 밖에서 주소가 달라지므로 연결할 때마다 다시 찾는다 */
+  async #make(s: Saved, secret: Secret, otp?: string): Promise<SynologyProvider> {
+    const target: Target = s.protocol === 'quickconnect' ? await this.#quick(s.host) : { protocol: s.protocol, host: s.host, port: s.port, fingerprint: s.fingerprint }
+    return new SynologyProvider(target, {
       account: s.account, password: secret.password, ...(otp ? { otp } : {}),
       ...(s.remember ? { deviceName: this.#device, ...(secret.deviceId ? { deviceId: secret.deviceId } : {}) } : {}),
     })
@@ -221,20 +229,35 @@ export class Connections {
     const before = this.#live.get(s.id)?.provider
     this.#set(s.id, { status: 'connecting', secret })
     void before?.close()
-    const provider = this.#make(s, secret)
+    let provider: SynologyProvider | undefined
     let next: Live
     try {
+      provider = await this.#make(s, secret)
       await provider.connect()
       next = { status: 'connected', provider, secret }
       s.useOtp ??= !!secret.deviceId // 0.0.2까지는 저장하지 않던 값
     } catch (e) {
-      void provider.close()
+      void provider?.close()
       next = { status: e instanceof SynologyError && e.api === 'SYNO.API.Auth' ? 'login' : 'offline', error: message(e), secret }
     }
     // 연결하는 동안 목록에서 지웠을 수 있다
     if (this.#store.data.connections.some((c) => c.id === s.id) && this.#live.get(s.id)?.status === 'connecting') this.#set(s.id, next)
-    else void provider.close()
+    else void provider?.close()
   }
+}
+
+/** 인증서는 아직 승인 전이다. 로그인 정보 없이 DSM인지만 묻고, 승인은 그다음에 받는다 */
+async function findPort(host: string, ports: number[]): Promise<number> {
+  const tries = ports.map(async (port) => {
+    try {
+      const { fingerprint } = await inspectCertificate({ host, port }, 6000)
+      return await isDsm({ host, port, fingerprint })
+    } catch {
+      return false
+    }
+  })
+  for (const [i, t] of tries.entries()) if (await t) return ports[i]!
+  return ports[0]!
 }
 
 export async function listAll(nas: NasProvider, path: string, signal?: AbortSignal): Promise<FileItem[]> {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { ConnectionView, FileItem, Found, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
-import { addressText } from '../shared/address.ts'
+import { fullAddress } from '../shared/address.ts'
 import { canOpenOutside, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, UpdateButton } from './dialogs.tsx'
@@ -437,7 +437,7 @@ export function App({ first }: { first: State }) {
           <dl>
             {sel ? <><dt>종류</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>크기</dt><dd>{size(sel.size)}</dd></>}<dt>수정</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
               : picked.length ? <><dt>파일 합계</dt><dd>{size(total)}</dd></>
-              : path === '/' && connection ? <><dt>주소</dt><dd>{connection.protocol}://{addressText(connection)}{connection.protocol === 'http' ? `:${connection.port}` : ''}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
+              : path === '/' && connection ? <><dt>주소</dt><dd>{fullAddress(connection)}</dd><dt>계정</dt><dd>{connection.account}</dd></> : null}
             {path !== '/' && <><dt>위치</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
           </dl>
         </aside>}

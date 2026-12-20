@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/api.ts'
-import { addressText, type Protocol } from '../shared/address.ts'
+import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
+import { OtpInput } from './OtpInput.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 
 export function Modal({ title, onClose, children, width = 460 }: { title: string; onClose: () => void; children: ReactNode; width?: number }) {
@@ -101,6 +102,7 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
   }, [])
 
   const connect = async () => {
+    if (f.useOtp && f.otp && f.otp.length < 6) return setError('OTP 6자리를 모두 입력하세요')
     setBusy(true)
     setError('')
     try {
@@ -134,14 +136,21 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
       </Modal>
     )
   }
-  const field = (label: string, key: 'name' | 'host' | 'port' | 'account' | 'password' | 'otp', span: number, hint: string, extra: object = {}) => (
+  const field = (label: string, key: 'name' | 'host' | 'port' | 'account' | 'password', span: number, hint: string, extra: object = {}) => (
     <label style={{ gridColumn: `span ${span}` }}>{label}
       <input value={f[key]} onChange={(e) => {
         // 승인은 그 주소와 포트에만 유효하다
         if (key === 'host' || key === 'port') approved.current = undefined
         // 브라우저에서 복사한 주소를 그대로 붙여 넣어도 된다
-        const url = key === 'host' ? /^(https?):\/\/([^/]*)/i.exec(e.target.value.trim()) : null
-        set(url ? { protocol: url[1]!.toLowerCase() as Protocol, host: url[2]! } : { [key]: e.target.value })
+        const v = e.target.value
+        if (key !== 'host') return set({ [key]: v })
+        const quick = quickConnect(v)
+        if (quick) return set({ protocol: 'quickconnect', host: quick })
+        const url = /^(https?):\/\/([^/]*)/i.exec(v.trim())
+        if (!url) return set({ host: v })
+        const protocol = url[1]!.toLowerCase() as Protocol
+        const port = protocol === 'http' ? portIn(url[2]!) : undefined
+        set({ protocol, host: port ? url[2]!.replace(/:\d+$/, '') : url[2]!, ...(port ? { port: String(port) } : {}) })
       }} placeholder={hint} autoComplete="off" spellCheck={false} {...extra} />
     </label>
   )
@@ -152,11 +161,11 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
         <div className="fields">
           {field('표시 이름', 'name', 6, '예: 집 NAS', { autoFocus: !edit })}
           <fieldset className="protocol"><legend>연결 방식</legend>
-            {(['https', 'http'] as const).map((v) => <label key={v} className="check"><input type="radio" name="protocol" checked={f.protocol === v} onChange={() => { approved.current = undefined; set({ protocol: v }) }} />{v}</label>)}
+            {([['https', 'https'], ['http', 'http'], ['quickconnect', 'QuickConnect']] as const).map(([v, text]) => <label key={v} className="check"><input type="radio" name="protocol" checked={f.protocol === v} onChange={() => { approved.current = undefined; set({ protocol: v }) }} />{text}</label>)}
           </fieldset>
-          {field('주소', 'host', f.protocol === 'https' ? 6 : 4, f.protocol === 'https' ? '예: nas.example.com' : '예: 192.168.0.10', { required: true })}
+          {field(f.protocol === 'quickconnect' ? 'QuickConnect ID' : '주소', 'host', f.protocol === 'http' ? 4 : 6, { https: '예: nas.example.com, mynas.synology.me:5001', http: '예: 192.168.0.10', quickconnect: '예: mynas' }[f.protocol], { required: true })}
           {f.protocol === 'http' && field('포트', 'port', 2, '5000', { required: true, inputMode: 'numeric' })}
-          <p className="sub hint">{f.protocol === 'https' ? '포트는 443을 씁니다. DSM에 바로 연결하면 주소 뒤에 :5001을 붙이세요.' : '비밀번호와 파일이 암호화되지 않습니다. 집이나 사무실 안의 네트워크에서만 쓰세요.'}</p>
+          <p className="sub hint">{f.protocol === 'https' ? '포트를 적지 않으면 443과 5001 중 DSM이 있는 쪽을 찾습니다. 다른 포트는 주소 뒤에 :번호로 적으세요.' : f.protocol === 'quickconnect' ? '집에서는 바로, 밖에서는 필요할 때 Synology 릴레이로 연결합니다. 릴레이는 느릴 수 있습니다.' : '비밀번호와 파일이 암호화되지 않습니다. 집이나 사무실 안의 네트워크에서만 쓰세요.'}</p>
           {field('계정', 'account', 3, 'DSM 계정', { required: true })}
           {field('비밀번호', 'password', 3, edit?.save ? '바꿀 때만 입력' : '', { type: 'password', autoFocus: !!edit })}
         </div>
@@ -164,7 +173,7 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
         <label className="check"><input type="checkbox" checked={f.useOtp} onChange={(e) => set({ useOtp: e.target.checked, otp: '' })} />OTP 사용</label>
         {f.useOtp && (
           <div className="otp">
-            {field('OTP 번호', 'otp', 6, edit?.useOtp && edit.remember && edit.status !== 'login' ? '다시 인증할 때만 입력' : '인증 앱의 6자리 숫자', { inputMode: 'numeric', autoFocus: true, required: !(edit?.useOtp && edit.remember) })}
+            <OtpInput value={f.otp} onChange={(otp) => set({ otp })} required={!(edit?.useOtp && edit.remember)} hint={edit?.useOtp && edit.remember && edit.status !== 'login' ? '다시 인증할 때만 입력하세요' : '인증 앱에 나온 6자리 숫자를 입력하세요'} />
             <label className="check"><input type="checkbox" checked={f.save && f.remember} disabled={!f.save} onChange={(e) => set({ remember: e.target.checked })} />이 기기에서 다시 묻지 않기</label>
             <p className="sub hint">{!f.save ? '로그인 정보를 저장해야 고를 수 있습니다.' : f.remember ? '다음부터 OTP 없이 연결합니다.' : '앱을 켤 때마다 OTP를 묻습니다.'}</p>
           </div>

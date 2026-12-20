@@ -9,7 +9,7 @@ import { Transform, type Duplex, type Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
 /** fingerprint: 사용자가 승인한 인증서의 SHA-256 지문. 없으면 일반 인증서 검증 */
-export type Target = { protocol?: 'http' | 'https'; host: string; port: number; fingerprint?: string }
+export type Target = { protocol?: 'http' | 'https'; host: string; port: number; fingerprint?: string; /** QuickConnect 릴레이에 모든 요청마다 붙이는 값 */ headers?: Record<string, string> }
 
 export class CertificateError extends Error {
   override name = 'CertificateError'
@@ -31,10 +31,10 @@ function tlsOptions(t: Target): tls.ConnectionOptions {
 }
 
 /** 연결 화면에서 지문을 보여 줄 때 쓴다. HTTP 요청은 보내지 않는다 */
-export function inspectCertificate(t: Target): Promise<{ fingerprint: string; trusted: boolean; subject: string; validTo: string }> {
+export function inspectCertificate(t: Target, ms = CONNECT_MS): Promise<{ fingerprint: string; trusted: boolean; subject: string; validTo: string }> {
   return new Promise((ok, no) => {
     const s = tls.connect({ ...tlsOptions(t), rejectUnauthorized: false })
-    s.setTimeout(CONNECT_MS, () => s.destroy(new Error('연결 시간이 초과됐습니다')))
+    s.setTimeout(ms, () => s.destroy(new Error('연결 시간이 초과됐습니다')))
     s.once('error', no)
     s.once('secureConnect', () => {
       const c = s.getPeerCertificate()
@@ -115,10 +115,12 @@ export class NasHttp {
     const length = b === undefined ? 0 : Buffer.isBuffer(b) ? b.length : b.head.length + b.size + b.tail.length
     const stream = b !== undefined && !Buffer.isBuffer(b)
     const plain = this.#target.protocol === 'http'
+    const { Cookie: relay, ...extra } = this.#target.headers ?? {}
+    const cookie = [relay, o.headers?.Cookie].filter(Boolean).join('; ')
     const req = (plain ? http : https).request({
       agent: stream ? this.#uploadAgent : this.#agent, host: this.#target.host, port: this.#target.port, method: o.method, path: o.path, signal: o.signal,
       // 이름을 밝히지 않는 요청을 막는 프록시가 있다
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NAS-Drive)', Accept: '*/*', ...o.headers, ...(b === undefined ? {} : { 'Content-Length': length }) },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; NAS-Drive)', Accept: '*/*', ...extra, ...o.headers, ...(cookie ? { Cookie: cookie } : {}), ...(b === undefined ? {} : { 'Content-Length': length }) },
     })
     // https는 VerifiedAgent가 같은 시간 안에 끊는다
     if (plain) req.once('socket', (s) => {
@@ -181,6 +183,6 @@ export async function readJson(res: IncomingMessage): Promise<unknown> {
   try {
     return JSON.parse(Buffer.concat(parts).toString('utf8'))
   } catch {
-    throw new Error('DSM이 아닌 곳에서 응답했습니다. 주소와 포트를 확인하세요')
+    throw new Error(`DSM이 아닌 곳에서 응답했습니다. 주소와 포트를 확인하세요 (${res.headers['content-type'] ?? '종류 없음'})`)
   }
 }

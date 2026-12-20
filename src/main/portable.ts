@@ -61,11 +61,11 @@ function check(list: unknown): Portable[] {
   if (!Array.isArray(list) || list.length > 200) throw new Error('파일의 내용이 올바르지 않습니다')
   return list.map((x: Record<string, unknown>): Portable => {
     const str = (k: string) => (typeof x?.[k] === 'string' && (x[k] as string).length <= 1024 ? (x[k] as string) : '')
-    const protocol = x?.protocol === 'http' ? 'http' : 'https'
+    const protocol = x?.protocol === 'http' || x?.protocol === 'quickconnect' ? x.protocol : 'https'
     const host = str('host')
     const account = str('account')
     if (!host || !account || !Number.isInteger(x.port)) throw new Error('파일의 내용이 올바르지 않습니다')
-    const at = parseAddress(protocol, `${host.includes(':') ? `[${host}]` : host}:${x.port as number}`)
+    const at = parseAddress(protocol, protocol === 'quickconnect' ? host : `${host.includes(':') ? `[${host}]` : host}:${x.port as number}`)
     const save = x.save !== false
     const useOtp = x.useOtp === true
     return {

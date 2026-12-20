@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { addressText } from '../shared/address.ts'
+import { fullAddress } from '../shared/address.ts'
 import type { ConnectionView, Settings, State } from '../shared/api.ts'
 import { THEMES, themeKey, type ThemeKey } from '../shared/themes.ts'
 import { UpdateButton } from './dialogs.tsx'
@@ -100,8 +100,8 @@ export function SettingsPage(p: Props) {
     </>,
     nas: <NasSection {...p} />,
     update: <>
-      {flag('autoUpdate', '새 버전 자동 확인', '앱을 켤 때와 6시간마다 확인합니다')}
-      <Row icon="info" label={`버전 ${update.current}`} hint={update.error ?? (update.phase === 'latest' ? '최신 버전입니다' : update.phase === 'checking' ? '확인하는 중' : update.manual && update.phase === 'available' ? '내려받는 페이지를 엽니다' : undefined)} error={!!update.error}>
+      {flag('autoUpdate', '새 버전 자동 확인', '앱을 켤 때와 6시간마다 GitHub의 최신 릴리스를 확인합니다')}
+      <Row icon="info" label={`버전 ${update.current}`} hint={update.error ?? (update.phase === 'latest' ? 'GitHub에 올라온 최신 버전입니다' : update.phase === 'checking' ? '확인하는 중' : update.manual && update.phase === 'available' ? '내려받는 페이지를 엽니다' : undefined)} error={!!update.error}>
         {['idle', 'latest', 'checking'].includes(update.phase) ? <button type="button" disabled={update.phase === 'checking'} onClick={() => p.attempt(() => window.nas.checkUpdate())}>업데이트 확인</button> : <UpdateButton update={update} />}
       </Row>
     </>,
@@ -170,7 +170,7 @@ function NasSection(p: Props) {
     <>
       {connections.map((c) => (
         <div key={c.id} className="setting">
-          <Badge icon="nas" color={nasColor(c, p.dark)} /><div className="say"><div><div>{c.name}</div><p className="sub">{c.protocol}://{addressText(c)}{c.protocol === 'http' ? `:${c.port}` : ''}, {c.account}, {STATUS[c.status]}</p></div></div>
+          <Badge icon="nas" color={nasColor(c, p.dark)} /><div className="say"><div><div>{c.name}</div><p className="sub">{fullAddress(c)}, {c.account}, {STATUS[c.status]}</p></div></div>
           <div className="control"><button type="button" aria-label={`${c.name} 진단`} disabled={busy || c.status !== 'connected'} onClick={() => run(async () => setReport({ name: c.name, text: await window.nas.diagnose(c.id) }))}><Icon name="pulse" size={14} />진단</button><button type="button" aria-label={`${c.name} 수정`} onClick={() => p.onEdit(c)}>수정</button><button type="button" aria-label={`${c.name} 제거`} className="danger" onClick={() => p.onRemove(c)}>제거</button></div>
         </div>
       ))}

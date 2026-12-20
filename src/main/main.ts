@@ -8,7 +8,7 @@ import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import type { Api, FileItem, Policy, Settings, State } from '../shared/api.ts'
-import { parseAddress } from '../shared/address.ts'
+import { parseAddress, portIn } from '../shared/address.ts'
 import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { Connections } from './connections.ts'
@@ -314,11 +314,11 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     await store.save()
   },
   async connect(i) {
-    const protocol = oneOf(i.protocol, 'http', 'https')
+    const protocol = oneOf(i.protocol, 'http', 'https', 'quickconnect')
     const { host, port } = parseAddress(protocol, text(i.host), i.port)
     if (!text(i.account).trim()) throw new Error('계정을 입력하세요')
     return connections.connect({
-      ...(i.id ? { id: text(i.id) } : {}), name: text(i.name), protocol, host, port, account: i.account.trim(), password: i.password ? text(i.password) : undefined,
+      ...(i.id ? { id: text(i.id) } : {}), name: text(i.name), protocol, host, port, ...(protocol === 'https' && portIn(i.host) === undefined ? { ports: [443, 5001] } : {}), account: i.account.trim(), password: i.password ? text(i.password) : undefined,
       otp: i.otp ? text(i.otp).replace(/\s/g, '') : undefined, save: i.save === true, useOtp: i.useOtp === true, color: NAS_COLORS[Number(i.color)] ? Number(i.color) : undefined, remember: i.remember === true, approve: i.approve ? text(i.approve) : undefined,
     })
   },

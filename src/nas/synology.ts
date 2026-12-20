@@ -76,6 +76,20 @@ type Params = Record<string, unknown>
 type Reply = { success?: boolean; data?: Record<string, unknown>; error?: { code: number; errors?: unknown } }
 type RawFile = { path: string; name: string; isdir: boolean; additional?: { size?: number; time?: { mtime?: number } } }
 
+/** 로그인 정보를 보내지 않고 DSM이 맞는지만 본다 */
+export async function isDsm(target: Target, ms = 6000): Promise<boolean> {
+  const http = new NasHttp(target)
+  try {
+    const q = new URLSearchParams({ api: 'SYNO.API.Info', version: '1', method: 'query', query: 'SYNO.API.Auth' })
+    const r = (await readJson(await http.send({ method: 'GET', path: `/webapi/query.cgi?${q}`, signal: AbortSignal.timeout(ms) }))) as Reply
+    return r?.success === true && r.data?.['SYNO.API.Auth'] !== undefined
+  } catch {
+    return false
+  } finally {
+    http.close()
+  }
+}
+
 export class SynologyProvider implements NasProvider {
   #http: NasHttp
   #cred: Credentials
