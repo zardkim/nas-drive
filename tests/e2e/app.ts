@@ -140,6 +140,12 @@ try {
     await row('2026 제주 여행').waitFor()
     const shown = await page.locator('.titlebar button,.address button:not(.crumbs *),.crumbs .copypath,.commands button').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label') ?? '').filter(Boolean)) // 탭은 폴더 이름이 곧 글자다
     assert.ok(shown.length >= 20, shown.join())
+    // 메뉴를 열자마자 누른 Esc도 듣는다
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => (document.querySelector('.starlist') as HTMLElement).click())
+      await page.keyboard.press('Escape')
+      assert.equal(await page.locator('.menu').count(), 0)
+    }
     await page.keyboard.press('F1')
     const help = page.getByRole('dialog', { name: '도움말' })
     await help.waitFor()
@@ -148,8 +154,12 @@ try {
       await help.getByRole('heading', { name: k, exact: true }).first().waitFor()
       const pictures = help.locator('figure img')
       await until(() => pictures.evaluateAll((l) => (l as HTMLImageElement[]).every((i) => i.complete && i.naturalWidth > 300)))
+      // 그림이 앱의 다른 스타일에 걸려 제자리를 벗어나지 않는다
+      assert.ok(await help.locator('figure').evaluateAll((l) => l.every((e) => { const [f, r] = [e.getBoundingClientRect(), e.parentElement!.getBoundingClientRect()]; return getComputedStyle(e).position === 'static' && f.left >= r.left && f.right <= r.right + 1 })), `그림 자리: ${k}`)
       assert.ok(['단축키', '문제 해결'].includes(k) || (await pictures.count()) > 0, `그림이 없는 장: ${k}`)
       await shot(`도움말-${k}`)
+      const also: Record<string, string[]> = { '보기와 미리보기': ['이전 파일', '다음 파일', '다운로드', '닫기', '재생', '재생 위치', '소리 끄기', '음량', '전체 화면'], '전송 목록': ['취소', '폴더에서 보기', '다시 시도', '목록에서 지우기', '모두 취소', '끝난 항목 지우기'] }
+      if (also[k]) { const told = await help.locator('.tools th').allInnerTexts(); assert.deepEqual(also[k].filter((x) => !told.includes(x)), []) }
       if (k !== '도구 모음') continue
       const told = await help.locator('.tools th').allInnerTexts()
       assert.deepEqual([...new Set(shown)].filter((x) => !told.includes(x)), [])

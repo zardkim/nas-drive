@@ -4,7 +4,7 @@ import { Icon, type IconName } from './icons.tsx'
 import { PagesDialog } from './ui.tsx'
 
 const mac = window.nas.platform === 'darwin'
-// 화면은 scripts와 같은 자료로 다시 찍는다 (npm run screenshots). README와 위키도 같은 그림을 쓴다
+// 화면은 시험과 같은 자료로 다시 찍는다 (npm run screenshots). README와 위키도 같은 그림을 쓴다
 const IMAGES = import.meta.glob<string>('../../docs/images/*.png', { eager: true, query: '?url', import: 'default' })
 
 const PAGES = { start: '시작하기', screen: '화면 구성', tools: '도구 모음', files: '파일 작업', find: '즐겨찾기와 찾기', view: '보기와 미리보기', jobs: '전송 목록', settings: '설정', keys: '단축키', trouble: '문제 해결' }
@@ -13,7 +13,7 @@ type Page = keyof typeof PAGES
 
 function Shot({ name, alt }: { name: string; alt: string }) {
   const src = IMAGES[`../../docs/images/${name}-${getLang()}.png`]
-  return src ? <figure className={name}><img src={src} alt={alt} /></figure> : null
+  return src ? <figure><img src={src} alt={alt} /></figure> : null
 }
 /** 그림의 번호 순서대로 설명한다. 그림에 없는 것은 번호를 빼고 적는다 */
 type Tool = [icon: IconName, name: string, text: string, keys?: string]
@@ -109,6 +109,13 @@ export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () 
     view: () => <>
       <Shot name="viewer" alt={t('사진을 크게 본 화면')} />
       <List of={[t('영상, 음악, 사진, PDF, 텍스트는 두 번 누르면 앱 안에서 열립니다. 화살표로 같은 종류의 다음 파일을 봅니다.'), t('영상은 받으면서 바로 재생합니다. 재생하지 못하는 형식은 바꿔 가며 보여 줍니다.'), t('Word, Excel, 한글 문서는 읽기 전용 사본을 받아 기본 앱으로 엽니다. 고쳤으면 다른 이름으로 저장한 뒤 다시 업로드하세요.')]} />
+      <Tools numbered={false} list={[
+        ['back', t('이전 파일'), t('폴더에서 같은 종류의 앞 파일을 봅니다.'), '←'], ['forward', t('다음 파일'), t('폴더에서 같은 종류의 다음 파일을 봅니다.'), '→'], ['download', t('다운로드'), t('보고 있는 파일을 컴퓨터에 받습니다. 내 컴퓨터의 파일이면 폴더에서 보기로 바뀝니다.')], ['close', t('닫기'), t('보기를 닫고 목록으로 돌아갑니다.'), 'Esc'],
+      ]} />
+      <h3>{t('영상과 음악 재생기')}</h3>
+      <Tools numbered={false} list={[
+        ['play', t('재생'), t('재생하거나 일시 정지합니다.'), t('스페이스')], ['clock', t('재생 위치'), t('막대를 끌거나 눌러 원하는 곳으로 갑니다.')], ['volume', t('소리 끄기'), t('소리를 끄거나 다시 켭니다.')], ['info', t('음량'), t('막대를 끌어 소리 크기를 바꿉니다.')], ['full', t('전체 화면'), t('영상을 화면에 가득 채웁니다.'), 'F'],
+      ]} />
       <h3>{t('정보 창의 미리보기')}</h3>
       <Shot name="main" alt={t('사진을 골라 정보 창에서 본 화면')} />
       <List of={[t('이미지와 영상은 그림, 음악은 앨범 그림과 태그, 문서는 본문의 앞부분을 보여 줍니다.'), t('doc, xls, ppt 같은 예전 문서와 암호로 잠긴 문서는 미리보기가 없습니다.'), t('창의 너비가 1080픽셀 이하이면 정보 창을 숨깁니다. 패널 단추를 누르면 나옵니다.')]} />
@@ -118,6 +125,7 @@ export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () 
       <Tools numbered={false} list={[
         ['close', t('취소'), t('대기 중이거나 진행 중인 전송을 멈춥니다.')], ['folder', t('폴더에서 보기'), t('받은 파일이 있는 폴더를 엽니다.')], ['refresh', t('다시 시도'), t('실패한 전송을 이어서 합니다. 끝난 다운로드는 다시 받습니다.')],
         ['remove', t('목록에서 지우기'), t('목록에서만 지웁니다. 받은 파일은 그대로 있습니다.')],
+        ['close', t('모두 취소'), t('대기 중이거나 진행 중인 전송을 모두 멈춥니다.')], ['remove', t('끝난 항목 지우기'), t('완료, 실패, 취소된 항목을 목록에서 한 번에 지웁니다.')],
       ]} />
       <p>{t('NAS마다 두 개씩 동시에 전송합니다. 한 NAS가 느려도 다른 NAS의 전송은 계속됩니다.')}</p>
     </>,

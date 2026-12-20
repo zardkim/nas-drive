@@ -103,6 +103,15 @@ Open **Transfers** at the bottom right to see progress, cancel or try again.
 
 ![The open transfer list](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/transfers-en.png)
 
+| Button | What it does | Shortcut |
+|---|---|---|
+| **Cancel** | Stops a waiting or running transfer. |  |
+| **Show in folder** | Opens the folder that holds the downloaded file. |  |
+| **Try again** | Continues a failed transfer. A finished download is downloaded again. |  |
+| **Clear from list** | Removes it from the list only. |  |
+| **Cancel all** | Stops all waiting and running transfers. |  |
+| **Clear finished** | Clears all finished, failed and canceled items. |  |
+
 ## Favorites
 
 ![The open favorites list](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/favorites-en.png)
@@ -123,6 +132,16 @@ When a NAS first connects, the app builds an index of file names. A spinning ico
 ## Open files
 
 ![A photo opened in the viewer](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/viewer-en.png)
+
+| Button | What it does | Shortcut |
+|---|---|---|
+| **Previous file, Next file** | Shows the file of the same kind before or after this one. | ←, → |
+| **Download** | Saves the file to your computer. |  |
+| **Close** | Returns to the list. | Esc |
+| **Play** | Plays or pauses. | Space |
+| **Position** | Drag or click the bar to jump to a position. |  |
+| **Mute, Volume** | Turns the sound off or changes its level. |  |
+| **Full screen** | Fills the screen with the video. | F |
 
 Double-click a video, song, photo, PDF or text file to open it in the app. Word, Excel and similar documents open as read-only copies in your default app. Changes aren't saved to the NAS, so save your copy and upload it again.
 

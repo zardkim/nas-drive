@@ -1,5 +1,5 @@
 // 여러 화면이 같이 쓰는 부품. 모양은 style.css, 글자는 부르는 쪽이 정한다.
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 
 export const count = (n: number): string => n.toLocaleString('ko-KR')
@@ -107,19 +107,7 @@ export type MenuItem = { label: string; icon: IconName; keys?: string; off?: boo
 export function PopupMenu({ x, y, items, label, onClose }: { x: number; y: number; items: MenuItem[]; label?: string; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<CSSProperties>({ left: x, top: y, visibility: 'hidden' })
-  useEffect(() => {
-    const r = ref.current!.getBoundingClientRect()
-    setAt({ left: Math.max(4, Math.min(x, innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, innerHeight - r.height - 4)) })
-    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
-    document.addEventListener('mousedown', out, true)
-    addEventListener('blur', onClose)
-    return () => {
-      document.removeEventListener('mousedown', out, true)
-      removeEventListener('blur', onClose)
-    }
-  }, [])
-  useEffect(() => { if (!at.visibility) ref.current!.querySelector<HTMLElement>('button:not(:disabled)')?.focus() }, [at])
-  const onKey = (e: KeyboardEvent) => {
+  const onKey = (e: globalThis.KeyboardEvent) => {
     e.stopPropagation()
     if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); return onClose() }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -128,8 +116,23 @@ export function PopupMenu({ x, y, items, label, onClose }: { x: number; y: numbe
     const i = all.indexOf(document.activeElement as HTMLElement)
     all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
   }
+  // 화면에 나타날 때는 이미 자리와 초점이 정해져 있어야 바로 누른 Esc도 듣는다
+  useLayoutEffect(() => {
+    const r = ref.current!.getBoundingClientRect()
+    setAt({ left: Math.max(4, Math.min(x, innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, innerHeight - r.height - 4)) })
+    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose() }
+    document.addEventListener('mousedown', out, true)
+    document.addEventListener('keydown', onKey, true)
+    addEventListener('blur', onClose)
+    return () => {
+      document.removeEventListener('mousedown', out, true)
+      document.removeEventListener('keydown', onKey, true)
+      removeEventListener('blur', onClose)
+    }
+  }, [])
+  useLayoutEffect(() => { if (!at.visibility) ref.current!.querySelector<HTMLElement>('button:not(:disabled)')?.focus() }, [at])
   return (
-    <div ref={ref} className="menu" role="menu" aria-label={label} style={at} onKeyDown={onKey} onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className="menu" role="menu" aria-label={label} style={at} onContextMenu={(e) => e.preventDefault()}>
       {items.map((m, i) => m ? <button key={i} type="button" role="menuitem" disabled={m.off} onContextMenu={m.more} onClick={() => { onClose(); m.run() }}><Icon name={m.icon} size={17} /><span className="clip">{m.label}</span><small className="clip">{m.keys}</small></button> : <hr key={i} />)}
     </div>
   )

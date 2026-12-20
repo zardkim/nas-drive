@@ -1,4 +1,5 @@
 // README와 위키에 쓰는 화면을 찍는다. 자료는 모두 지어낸 것이다. 실행: npm run screenshots (docs/images에 저장)
+import { statSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -94,13 +95,16 @@ for (const lang of ['ko', 'en'] as const) {
     const favorite = async (n: string) => {
       const item = page.getByRole('menuitem', { name: n })
       // 설정이 화면에 닿기 전에 연 메뉴에는 항목이 없으므로 다시 연다
+      let last = ''
       for (let i = 0; i < 20; i++) {
         await page.locator('.starlist').click()
+        await page.locator('.menu').waitFor() // 자리를 잡기 전에는 숨겨져 있다
+        last = await page.locator('.menu').innerText()
         if (await item.isVisible()) return item.click()
         await page.keyboard.press('Escape')
-        await page.waitForTimeout(100)
+        await page.locator('.menu').waitFor({ state: 'detached' })
       }
-      throw new Error(`즐겨찾기에 없습니다: ${n}`)
+      throw new Error(`즐겨찾기에 없습니다: ${n}, 메뉴: ${last}`)
     }
     await favorite(w.project)
     await row(w.report).waitFor()
@@ -132,12 +136,14 @@ for (const lang of ['ko', 'en'] as const) {
     await page.keyboard.press('Escape')
     // 받은 것과 올린 것이 하나씩 있는 전송 목록
     await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [f] })) as typeof dialog.showOpenDialog }, join(trip, w.memo))
-    await page.evaluate(async ([conn, a, b, name]) => {
+    const [movie, photo] = [`/${w.shares[0]}/${w.trip}/${w.movie}`, `/${w.shares[0]}/${w.trip}/${w.photo}_01.jpg`]
+    const sizes = { [movie]: statSync(join(trip, w.movie)).size, [photo]: statSync(join(trip, `${w.photo}_01.jpg`)).size }
+    await page.evaluate(async ({ conn, a, b, name, sizes }) => {
       await window.nas.setSettings({ downloadFolder: '' })
-      for (const p of [a!, b!]) { const s = await window.nas.pickDownload(conn!, [{ path: p, name: p.slice(p.lastIndexOf('/') + 1), isDir: false, size: 1, mtime: 0 }]); if (s) await window.nas.download(s.token, 'keep') }
+      for (const p of [a, b]) { const s = await window.nas.pickDownload(conn, [{ path: p, name: p.slice(p.lastIndexOf('/') + 1), isDir: false, size: sizes[p]!, mtime: 0 }]); if (s) await window.nas.download(s.token, 'keep') }
       const u = await window.nas.pickUpload(false)
-      if (u) await window.nas.upload(u.token, conn!, name!, 'overwrite')
-    }, [a!.id, `/${w.shares[0]}/${w.trip}/${w.movie}`, `/${w.shares[0]}/${w.trip}/${w.photo}_01.jpg`, `/${w.shares[1]}`])
+      if (u) await window.nas.upload(u.token, conn, name, 'overwrite')
+    }, { conn: a!.id, a: movie, b: photo, name: `/${w.shares[1]}`, sizes })
     while ((await state()).jobs.some((j) => j.status !== 'done')) { if ((await state()).jobs.some((j) => j.status === 'error')) throw new Error('전송 실패'); await page.waitForTimeout(100) }
     await page.locator('.app>footer>button').click()
     await page.locator('.transfers li').nth(2).waitFor()
