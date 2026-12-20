@@ -7,15 +7,19 @@
 **새 기능**
 - 즐겨찾기: 폴더를 우클릭하거나 주소 줄의 별을 눌러 추가합니다. 왼쪽 맨 위에 모입니다
 - 설정 > 정보: 프로그램 소개, 버전, 포함한 오픈 소스의 라이선스
+- 정보 창 미리보기: 영상은 장면과 코덱, 음악은 앨범 그림과 태그, 이미지는 축소 그림, 문서(PDF, Word, Excel, PowerPoint, 한글, 텍스트)는 앞부분을 보여 줍니다
 
 **고친 점**
+- Windows 자동 시작을 켜면 오류가 나오고 꺼진 것으로 보이던 문제
 - 탭의 이름을 줄이지 않고 모두 보여 줍니다. 탭이 많으면 옆으로 넘깁니다
 
 **New**
 - Favorites: right-click a folder or click the star in the address bar. Favorites appear at the top left
 - Settings > About: introduction, version and open source licenses
+- Details pane previews: a frame and codecs for videos, cover art and tags for music, thumbnails for images, and the beginning of documents (PDF, Word, Excel, PowerPoint, Hangul, text)
 
 **Fixed**
+- Turning on "Start with Windows" showed an error and appeared off
 - Tab names are shown in full. When there are many tabs, the tab bar scrolls
 
 **설치 / Install**

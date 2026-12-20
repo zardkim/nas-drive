@@ -14,6 +14,7 @@ import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { LocalProvider, systemRoots } from '../nas/local.ts'
 import { Connections } from './connections.ts'
+import { docPreview } from './docs.ts'
 import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
 import { Media } from './media.ts'
@@ -98,7 +99,11 @@ async function start(): Promise<void> {
     },
   })
 
-  protocol.handle(SCHEME, (r) => (new URL(r.url).searchParams.has('play') ? media.stream(r) : serveFile(r, (id, run) => connections.use(id, run))))
+  protocol.handle(SCHEME, async (r) => {
+    const u = new URL(r.url)
+    if (u.searchParams.has('still')) return (await localThumb(u)) ?? media.still(r)
+    return u.searchParams.has('play') ? media.stream(r) : serveFile(r, (id, run) => connections.use(id, run))
+  })
   void cleanOpened()
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false))
   nativeTheme.themeSource = store.data.settings.mode
@@ -128,6 +133,15 @@ async function start(): Promise<void> {
   })
 }
 
+/** 내 컴퓨터의 이미지와 영상은 Windows와 Mac이 만드는 미리보기를 쓴다. HEIC도 된다 */
+async function localThumb(u: URL): Promise<Response | undefined> {
+  if (u.hostname !== LOCAL || process.platform === 'linux' || openKind(u.pathname) === 'audio') return
+  try {
+    const i = await nativeImage.createThumbnailFromPath(await local.real(decodeURIComponent(u.pathname)), { width: 640, height: 640 })
+    return i.isEmpty() ? undefined : new Response(new Uint8Array(i.toPNG()), { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' } })
+  } catch {}
+}
+
 // ---- 자동 시작 (Windows) ----
 
 const LOGIN = { name: 'NAS Drive', args: ['--hidden'] }
@@ -135,7 +149,8 @@ const LOGIN = { name: 'NAS Drive', args: ['--hidden'] }
 function autoStart(): boolean | undefined {
   if (process.platform !== 'win32' || !app.isPackaged) return
   const s = app.getLoginItemSettings({ args: LOGIN.args })
-  return s.openAtLogin && s.executableWillLaunchAtLogin
+  // openAtLogin은 우리가 정한 등록 이름을 보지 않아 늘 false다
+  return s.launchItems.some((i) => i.name === LOGIN.name && i.enabled)
 }
 
 // ---- 창 ----
@@ -308,6 +323,7 @@ const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   downloadFolder: (x) => { if (x !== '') throw new Error('잘못된 요청입니다'); return '' },
   lastTabs: (x) => spots(x, 50), favorites: (x) => spots(x, 200),
 }
+let peek: AbortController | undefined
 const policyOf = (x: unknown): Policy => oneOf(x, 'error', 'overwrite', 'skip', 'keep')
 const title = (names: string[]): string => names.length > 1 ? t('{0} 외 {1}개', names[0], names.length - 1) : (names[0] ?? '')
 const last = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -496,6 +512,26 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     if (!['video', 'audio'].includes(openKind(text(path)) ?? '')) throw new Error('잘못된 요청입니다')
     connections.provider(text(id))
     return media.probe(fileUrl(id, path, 0), hevc === true)
+  },
+  async mediaInfo(id, path) {
+    if (!['video', 'audio'].includes(openKind(text(path)) ?? '')) throw new Error('잘못된 요청입니다')
+    connections.provider(text(id))
+    return (await media.info(fileUrl(id, path, 0))) ?? null
+  },
+  async docPreview(id, path, size) {
+    if (openKind(text(path)) !== 'app') throw new Error('잘못된 요청입니다')
+    peek?.abort()
+    const { signal } = (peek = new AbortController())
+    return docPreview(last(path), Math.max(0, Number(size) || 0), (start, length) => connections.use(text(id), async (n) => {
+      const d = await n.download(path, { signal }, { start, end: start + length - 1 })
+      const parts: Buffer[] = []
+      let got = 0
+      for await (const c of d.body) { // 일부만 달라는 요청을 무시하는 NAS도 필요한 만큼만 읽는다
+        parts.push(c as Buffer)
+        if ((got += (c as Buffer).length) >= length) break
+      }
+      return Buffer.concat(parts).subarray(0, length)
+    })).then((r) => (r.note ? { ...r, note: tr(r.note) } : r))
   },
   async diagnose(id) {
     const c = connections.views().find((x) => x.id === text(id))

@@ -17,6 +17,7 @@
 | `src/main/jobs.ts`, `transfer.ts` | 전송 목록, 업로드와 다운로드 |
 | `src/main/search.ts` | NAS별 검색 색인 (SQLite) |
 | `src/main/media.ts`, `viewer.ts` | 영상 변환과 파일 보기 |
+| `src/main/docs.ts` | 정보 창에 보여 줄 문서의 앞부분 꺼내기 |
 | `src/main/update.ts` | 앱 업데이트 |
 | `src/main/store.ts`, `portable.ts` | 설정 저장, 내보내기와 가져오기 |
 | `src/nas/synology.ts` | DSM File Station API |

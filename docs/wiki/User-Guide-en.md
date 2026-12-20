@@ -46,6 +46,21 @@ When a NAS first connects, the app builds an index of file names. A spinning ico
 
 Double-click a video, song, photo, PDF or text file to open it in the app. Word, Excel and similar documents open as read-only copies in your default app. Changes aren't saved to the NAS, so save your copy and upload it again.
 
+## Previews
+
+Select one file to see a preview in the details pane on the right.
+
+| File | What you see |
+|---|---|
+| Image | Thumbnail |
+| Video | A frame, resolution, codec, frame rate and sound format |
+| Music | Cover art and tags such as title, artist and album |
+| PDF | The document |
+| docx, pptx, hwp, hwpx, odt, odp, text | The beginning of the text |
+| xlsx, ods | The beginning of the first sheet |
+
+Older Office documents (doc, xls, ppt) and password-protected documents have no preview. Turn the pane on or off in Settings > View. It is hidden when the window is 1080 pixels wide or less.
+
 ## Keyboard shortcuts
 
 | Action | Windows | Mac |

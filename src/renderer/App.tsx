@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { LOCAL } from '../shared/api.ts'
 import type { ConnectionView, FileItem, Found, JobView, Policy, Settings, Staged, State } from '../shared/api.ts'
 import { fullAddress } from '../shared/address.ts'
-import { canOpenOutside, openKind } from '../shared/open.ts'
+import { canOpenOutside, fileUrl, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, UpdateButton } from './dialogs.tsx'
 import { Files } from './Files.tsx'
 import { date, isHidden, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
 import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
+import { FileInfo } from './Preview.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
 import { localView, PlaceIcon, Sidebar } from './Sidebar.tsx'
@@ -42,6 +43,14 @@ export function App({ first }: { first: State }) {
   useEffect(() => {
     const m = matchMedia('(prefers-color-scheme: dark)')
     const on = () => setDark(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
+  // 좁은 창에서는 정보 창을 숨긴다. 보이지 않는 미리보기를 읽지 않도록 아예 만들지 않는다
+  const [roomy, setRoomy] = useState(() => matchMedia('(min-width: 1081px)').matches)
+  useEffect(() => {
+    const m = matchMedia('(min-width: 1081px)')
+    const on = () => setRoomy(m.matches)
     m.addEventListener('change', on)
     return () => m.removeEventListener('change', on)
   }, [])
@@ -472,15 +481,17 @@ export function App({ first }: { first: State }) {
           {dragging && <div className="drop">{t('{0}에 업로드', crumbs.at(-1))}</div>}
         </main>
         {settings.infoPane && <Grip body={body} width={settings.infoWidth} onChange={(w) => setSettings({ infoWidth: w })} />}
-        {settings.infoPane && <aside className="info" aria-label={t('선택한 항목 정보')}>
-          {sel ? <FileIcon name={sel.name} isDir={sel.isDir} size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <PlaceIcon of={connection} size={72} dark={dark} />}
-          <h2>{sel ? sel.name : picked.length ? t('{0}개 선택', picked.length) : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
-          <dl>
-            {sel ? <><dt>{t('종류')}</dt><dd>{kind(sel)}</dd>{!sel.isDir && <><dt>{t('크기')}</dt><dd>{size(sel.size)}</dd></>}<dt>{t('수정일')}</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
-              : picked.length ? <><dt>{t('파일 합계')}</dt><dd>{size(total)}</dd></>
-              : path === '/' && connection && !isLocal ? <><dt>{t('주소')}</dt><dd>{fullAddress(connection)}</dd><dt>{t('계정')}</dt><dd>{connection.account}</dd></> : null}
-            {path !== '/' && <><dt>{t('위치')}</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
-          </dl>
+        {settings.infoPane && roomy && <aside className="info" aria-label={t('선택한 항목 정보')}>
+          {sel && !sel.isDir ? <FileInfo key={fileUrl(conn, sel.path, sel.mtime)} conn={conn} item={sel} path={path} relative={settings.relativeDate} /> : <>
+            {sel ? <FileIcon name={sel.name} isDir size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <PlaceIcon of={connection} size={72} dark={dark} />}
+            <h2>{sel ? sel.name : picked.length ? t('{0}개 선택', picked.length) : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
+            <dl>
+              {sel ? <><dt>{t('종류')}</dt><dd>{kind(sel)}</dd><dt>{t('수정일')}</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
+                : picked.length ? <><dt>{t('파일 합계')}</dt><dd>{size(total)}</dd></>
+                : path === '/' && connection && !isLocal ? <><dt>{t('주소')}</dt><dd>{fullAddress(connection)}</dd><dt>{t('계정')}</dt><dd>{connection.account}</dd></> : null}
+              {path !== '/' && <><dt>{t('위치')}</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
+            </dl>
+          </>}
         </aside>}
       </div>
       <footer>

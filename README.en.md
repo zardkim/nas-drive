@@ -11,6 +11,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **Several NAS in one window:** Each NAS has its own icon color and tab. If one goes offline, work on the others continues.
 - **File operations:** Upload, download, copy, move, rename and delete. Open your computer's drives too, and move files to and from a NAS.
 - **Open without downloading:** Videos, music, photos, PDFs and text. Videos that can't play as they are get converted during playback.
+- **Preview:** Select a file to see the photo or a video frame, codecs, music tags, or the beginning of a document on the right.
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
 - **Favorites:** Keep the folders you use most at the top left.
 - **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.

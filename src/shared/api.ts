@@ -46,6 +46,16 @@ export type ConnectionView = {
 export type IndexView = { state: 'none' | 'building' | 'ready'; count: number; at: number; folders?: number; error?: string }
 export type Found = FileItem & { conn: string }
 export type MediaPlan = { mode: 'direct' | 'copy' | 'encode'; duration: number; video?: string; audio?: string }
+/** 정보 창에 보여 줄 문서의 앞부분. note는 보여 줄 수 없는 이유 */
+export type DocPreview = { text?: string; rows?: string[][]; image?: string; note?: string }
+export type MediaInfo = {
+  duration: number; container: string; /** kb/s */ bitrate: number
+  video?: { codec: string; profile: string; width: number; height: number; fps: number; bits: number; hdr: string }
+  audio?: { codec: string; rate: number; channels: string; bitrate: number; count: number }
+  /** 음악 파일에 든 앨범 그림 */
+  cover: boolean
+  tags: Partial<Record<'title' | 'artist' | 'album' | 'album_artist' | 'date' | 'genre' | 'track', string>>
+}
 export type ConnectionInput = {
   id?: string; name: string; protocol: Protocol; host: string; port: number; account: string
   /** 포트를 적지 않았을 때 DSM이 있는지 차례로 볼 포트 */
@@ -120,6 +130,9 @@ export type Api = {
   stopIndex(id: string): Promise<void>
   /** 영상이나 음악을 어떻게 재생할지. hevc: 이 컴퓨터가 HEVC를 풀 수 있는지 */
   media(id: string, path: string, hevc: boolean): Promise<MediaPlan>
+  mediaInfo(id: string, path: string): Promise<MediaInfo | null>
+  /** 앞의 요청은 멈춘다 */
+  docPreview(id: string, path: string, size: number): Promise<DocPreview>
   diagnose(id: string): Promise<string>
   about(): Promise<About>
   /** 정해 둔 페이지만 연다 */

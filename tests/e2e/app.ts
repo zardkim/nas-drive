@@ -1,5 +1,6 @@
 // 빌드한 앱을 실제로 띄워 조작한다. scripts/e2e.sh 로 실행한다 (가상 화면과 컨테이너 사용).
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from 'node:fs/promises'
@@ -8,6 +9,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Page } from 'playwright-core'
+import { docx, ole, xlsx } from '../files.ts'
 import { startMock } from '../mock-dsm.ts'
 
 const shots = process.env.SHOTS ?? ''
@@ -29,6 +31,19 @@ await writeFile(join(media, '옛글.txt'), Buffer.from([0xb0, 0xa1, 0xb3, 0xaa, 
 await writeFile(join(media, '페이지.html'), '<script>alert(1)</script>안녕')
 await writeFile(join(media, '보고서.docx'), '문서')
 await writeFile(join(media, '설치.exe'), 'MZ')
+// 정보 창에서 볼 파일. 노래에는 앨범 그림과 태그가 있다
+const look = join(home.root, 'photo', '미리보기')
+await mkdir(look)
+const fixture = (n: string) => join(import.meta.dirname, 'fixtures', n)
+execFileSync(join('vendor', 'ffmpeg', `${process.platform}-${process.arch}`, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), ['-loglevel', 'error', '-i', fixture('음악.mp3'), '-i', fixture('사진.jpg'), '-map', '0:a', '-map', '1:v', '-c', 'copy', '-id3v2_version', '3', '-disposition:v', 'attached_pic', '-metadata', 'title=시험 노래', '-metadata', 'artist=시험 가수', '-metadata', 'album=첫 앨범', join(look, '노래.mp3')])
+await cp(fixture('HEVC.mkv'), join(look, '영상.mkv'))
+await cp(fixture('사진.jpg'), join(look, '그림.jpg'))
+await cp(fixture('문서.pdf'), join(look, '문서.pdf'))
+await writeFile(join(look, '글.txt'), '메모의 첫 줄\n둘째 줄')
+await writeFile(join(look, '계획.docx'), docx('여행 계획서', '첫날은 성산에 간다'))
+await writeFile(join(look, '예산.xlsx'), xlsx())
+await writeFile(join(look, '공문.hwp'), ole({ PrvText: Buffer.from('한글 문서의 본문입니다', 'utf16le') }))
+await writeFile(join(look, '옛문서.doc'), ole({ WordDocument: Buffer.alloc(200) }))
 await mkdir(join(office.root, 'test', '많음'))
 for (let i = 0; i < 10_000; i += 500) await Promise.all(Array.from({ length: 500 }, (_, k) => writeFile(join(office.root, 'test', '많음', `파일 ${i + k}.txt`), '')))
 await mkdir(join(work, 'down'))
@@ -556,6 +571,61 @@ try {
       await page.getByRole('menuitem', { name: '즐겨찾기에서 제거' }).click()
     }
     await stars.waitFor({ state: 'detached' })
+  })
+  await step('정보 창의 미리보기: 영상, 음악, 이미지, 문서', async () => {
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
+    await page.locator('.tab.on', { hasText: '집 NAS' }).waitFor()
+    await page.getByLabel('현재 위치').getByRole('button', { name: 'photo' }).click()
+    await row('미리보기').dblclick()
+    await page.evaluate(() => window.nas.setSettings({ infoPane: true, infoWidth: 320 }))
+    const cdp = await page.context().newCDPSession(page)
+    const narrow = await page.evaluate(() => innerWidth <= 1080)
+    if (narrow) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: await page.evaluate(() => innerHeight), deviceScaleFactor: 0, mobile: false })
+    const info = page.getByLabel('선택한 항목 정보')
+    const picture = async () => { const i = info.locator('.thumb img'); await i.waitFor(); assert.ok(await i.evaluate((e) => (e as HTMLImageElement).naturalWidth > 50)) }
+    const look = async (name: string, ...texts: string[]) => {
+      await row(name).click()
+      await info.getByRole('heading', { name }).waitFor()
+      for (const x of texts) await info.getByText(x, { exact: false }).first().waitFor()
+    }
+    await look('영상.mkv', 'H.265 (HEVC), Main 10, 10-bit', '480×270', 'Dolby Digital Plus (E-AC-3), 모노, 44.1 kHz', '0:24')
+    await picture()
+    await shot('미리보기-영상')
+    await look('노래.mp3', '시험 노래', '시험 가수', '첫 앨범', 'MP3, 모노')
+    await picture()
+    await shot('미리보기-음악')
+    await look('그림.jpg')
+    await picture()
+    await look('계획.docx', '여행 계획서', '첫날은 성산에 간다')
+    await look('예산.xlsx', '숙소 & 식사', '2026-05-01')
+    await shot('미리보기-엑셀')
+    await look('공문.hwp', '한글 문서의 본문입니다')
+    await look('옛문서.doc', '이 형식은 미리보기가 없습니다')
+    await look('글.txt', '메모의 첫 줄')
+    await look('문서.pdf')
+    await info.locator('iframe').waitFor()
+    await page.waitForTimeout(1500)
+    await shot('미리보기-PDF')
+    await page.keyboard.press('Home') // PDF가 초점을 가져가면 키보드로 옮겨 갈 수 없다
+    await info.getByRole('heading', { name: '계획.docx' }).waitFor()
+    // 내 컴퓨터의 파일도 본다
+    await cp(fixture('HEVC.mkv'), join(mine, '내 영상.mkv'))
+    await cp(fixture('사진.jpg'), join(mine, '내 사진.jpg'))
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '내 컴퓨터' }).click()
+    await page.locator('.tab.on', { hasText: '내 컴퓨터' }).waitFor()
+    await button('새로 고침').click()
+    await look('내 영상.mkv', 'H.265 (HEVC)')
+    await picture()
+    await look('내 사진.jpg')
+    await picture()
+    await page.evaluate(() => window.nas.setSettings({ infoPane: false, infoWidth: 232 }))
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '집 NAS' }).click()
+    await page.getByLabel('현재 위치').getByRole('button', { name: 'photo' }).click()
+    await row('2026 제주 여행').dblclick()
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '내 컴퓨터' }).click()
+    await page.locator('.tab.on', { hasText: '내 컴퓨터' }).waitFor()
+    if (narrow) await cdp.send('Emulation.clearDeviceMetricsOverride')
+    await cdp.detach()
   })
   await step('탭의 글자를 줄이지 않고 옆으로 넘긴다', async () => {
     const tabs = page.locator('.tab')

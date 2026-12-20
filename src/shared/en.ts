@@ -41,10 +41,13 @@ export const UI: Record<string, string> = {
   '여러 대의 Synology NAS와 내 컴퓨터를 한 창에서 탐색기나 Finder처럼 쓰는 프로그램입니다. 파일을 옮기고, 이름으로 찾고, 영상과 사진을 바로 볼 수 있습니다.': 'Use several Synology NAS and this computer in one window, like File Explorer or Finder. Move files, search by name, and open videos and photos directly.',
   'DSM 7 이상에 바로 연결합니다. 비밀번호는 이 컴퓨터에 암호화해 저장하고 다른 곳으로 보내지 않습니다.': 'Connects directly to DSM 7 or later. Passwords are stored encrypted on this computer and sent only to your NAS.',
   'NAS Drive에 들어 있는 프로그램입니다. 누르면 라이선스 전문이 보입니다.': 'Software included in NAS Drive. Click an item to read its full license.', 'Chromium과 그 안에 든 프로그램의 라이선스입니다. 브라우저로 엽니다': 'Licenses for Chromium and the software it includes. Opens in your browser',
+  '모노': 'mono', '스테레오': 'stereo', '제목': 'Title', '가수': 'Artist', '앨범': 'Album', '앨범 가수': 'Album artist', '발매': 'Released', '장르': 'Genre', '트랙': 'Track', '길이': 'Length', '해상도': 'Resolution', '영상': 'Video', '소리': 'Sound', '비트레이트': 'Bitrate', ' 외 {0}개': ' and {0} more',
+  '파일의 정보를 읽지 못했습니다': "Couldn't read the file's details", '{0} 미리보기': 'Preview of {0}',
   '파랑': 'Blue', '주황': 'Orange', '초록': 'Green', '보라': 'Purple', '분홍': 'Pink', '청록': 'Teal', '노랑': 'Yellow', '빨강': 'Red',
 }
 /** 메인 프로세스와 NAS 쪽에서 한국어로 만들어지는 말. 화면으로 보내기 전에 tr()로 바꾼다 */
 export const MESSAGES: Record<string, string> = {
+  '문서를 읽지 못했습니다': "Couldn't read the document", '파일이 커서 미리보기를 만들지 않습니다': 'The file is too large to preview', '암호로 잠긴 문서입니다': 'This document is locked with a password', '이 형식은 미리보기가 없습니다': 'No preview for this format', '보여 줄 내용이 없는 문서입니다': 'This document has nothing to show', '빈 파일입니다': 'This file is empty',
   '라이선스 파일을 열지 못했습니다': "Couldn't open the license file",
   '보안 저장소를 쓸 수 없습니다': 'Secure storage is unavailable', '잘못된 요청입니다': 'Invalid request', '올릴 파일이 없습니다': 'No files to upload', '계정을 입력하세요': 'Enter an account', '파일을 다시 선택하세요': 'Choose the files again', '저장할 폴더를 다시 선택하세요': 'Choose the folder again',
   '다른 NAS로 바로 복사하는 기능은 아직 없습니다. 내 컴퓨터를 거쳐 옮겨 주세요': "Copying directly to another NAS isn't supported yet. Copy to this computer first", '폴더를 자기 안으로 옮기거나 복사할 수 없습니다': "A folder can't be moved or copied into itself", '같은 폴더에는 붙여넣을 수 없습니다': "Can't paste into the same folder", '공유 폴더는 삭제할 수 없습니다': "Shared folders can't be deleted", '이 파일은 내려받아서 여세요': 'Download this file to open it', '이 파일을 열 수 있는 앱이 없습니다': 'No app can open this file', '받은 파일이 그 자리에 없습니다': 'The downloaded file is no longer there', '이 컴퓨터에서는 쓸 수 없습니다': 'Not available on this computer', '자동 시작을 바꾸지 못했습니다. Windows 설정의 시작 앱에서 확인하세요': "Couldn't change automatic start. Check Startup apps in Windows Settings",

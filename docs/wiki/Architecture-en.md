@@ -17,6 +17,7 @@ Interface (src/renderer)  --  preload  --  Main process (src/main)  --  NAS acce
 | `src/main/jobs.ts`, `transfer.ts` | Transfer list, uploads and downloads |
 | `src/main/search.ts` | Search index for each NAS (SQLite) |
 | `src/main/media.ts`, `viewer.ts` | Video conversion and file viewing |
+| `src/main/docs.ts` | Reads the beginning of documents for the details pane |
 | `src/main/update.ts` | App updates |
 | `src/main/store.ts`, `portable.ts` | Saved settings, export and import |
 | `src/nas/synology.ts` | DSM File Station API |
