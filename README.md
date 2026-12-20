@@ -38,6 +38,8 @@ xattr -cr "/Applications/NAS Drive.app"
 
 릴리스 태그는 `v<버전>`이며 `package.json`의 버전과 같아야 한다.
 
+**Gitea에서 내려받기:** 설치 파일은 [Gitea 릴리스](https://gitea.nurilab.pe.kr/nuricom/nas-drive/releases)에도 올린다 (로그인 필요). `scripts/release-gitea.sh "바뀐 점"`으로 만든다. 앱의 업데이트 알림은 GitHub 릴리스만 본다.
+
 Mac 앱은 GitHub Actions의 "Mac 빌드"에서만 만든다. 직접 실행하면 릴리스 없이 시험 빌드를 받을 수 있다.
 
 ## 실제 NAS 확인 (`npm run probe`)
