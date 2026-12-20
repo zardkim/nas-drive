@@ -336,8 +336,7 @@ try {
     assert.ok(await page.getByLabel('QuickConnect', { exact: true }).isChecked())
     assert.equal(await page.getByLabel('QuickConnect ID').inputValue(), 'mynas.quickconnect.to')
     await shot('연결-QuickConnect')
-    await button('연결').click()
-    await page.getByText('QuickConnect 서버에 연결하지 못했습니다').waitFor() // 시험 환경에는 인터넷이 없다
+    // 연결은 누르지 않는다. 인터넷이 있는 곳에서는 남의 NAS를 찾게 된다. 연결은 tests/address.test.ts가 모의 서버로 확인한다
     await page.getByLabel('QuickConnect ID').fill(`http://${cabin.host}:${cabin.port}/`) // 주소를 통째로 붙여 넣는다
     assert.ok(await page.getByLabel('http', { exact: true }).isChecked())
     assert.equal(await page.getByLabel('포트').inputValue(), String(cabin.port))
