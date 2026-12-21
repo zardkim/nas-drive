@@ -8,6 +8,7 @@
 - 도움말이 생겼습니다. F1이나 주소 줄의 물음표 단추로 엽니다. 화면 사진과 모든 단추의 설명이 있습니다
 - 설정 파일이 깨져도 사본에서 되살립니다. 깨진 검색 색인은 버리고 다시 만들 수 있습니다
 - NAS의 주소나 계정을 바꾸면 전에 모은 검색 색인을 지웁니다
+- 앱을 시작하면 왼쪽 목록의 NAS가 접힌 채로 나옵니다. 이름을 누르면 펼쳐집니다
 - Windows에서 기본 앱으로 여는 문서는 Office가 제한된 보기로 열고 매크로를 막습니다
 - 영상 재생에 쓰는 FFmpeg를 6.1.1에서 8.1.4로 올렸습니다. 알려진 보안 문제가 고쳐진 버전을 공식 소스에서 직접 빌드했고, 설치 파일도 작아졌습니다
 - 보안 강화: 설치한 앱의 변조와 디버깅 차단, 영상 변환 프로그램이 읽는 주소와 형식 제한, 맞춤법 사전을 인터넷에서 받지 않음
@@ -16,6 +17,7 @@
 - New help page with screenshots and an explanation of every button. Press F1 or the question mark in the address bar
 - If the settings file is damaged, it is restored from a copy. A damaged search index is discarded so it can be rebuilt
 - Changing the address or account of a NAS deletes its old search index
+- When the app starts, each NAS in the sidebar is collapsed. Click its name to expand it
 - On Windows, Office opens documents from the app in Protected View and blocks their macros
 - FFmpeg, used for video playback, updated from 6.1.1 to 8.1.4. It is now built from official sources with known security issues fixed, and the installers are smaller
 - Security: the installed app resists tampering and debugging, the video converter can read only the file being played, and no spelling dictionary is downloaded

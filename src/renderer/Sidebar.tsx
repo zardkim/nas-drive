@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { LOCAL } from '../shared/api.ts'
 import type { ConnectionStatus, ConnectionView, FileItem, Place } from '../shared/api.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
@@ -22,7 +22,15 @@ export const localView = (): ConnectionView => ({ id: LOCAL, name: t('내 컴퓨
 export const PlaceIcon = ({ of: c, size, dark }: { of: ConnectionView | undefined; size: number; dark: boolean }) => c?.id === LOCAL ? <Icon name="computer" size={size} /> : <Icon name="nas" size={size} color={nasColor(c, dark)} />
 
 export function Sidebar(p: Props) {
-  const [closed, setClosed] = useState(new Set<string>([LOCAL]))
+  // 앱을 시작할 때 이미 있던 NAS는 접어서 보여 준다. 쓰는 중에 추가한 NAS는 펼친다
+  const [closed, setClosed] = useState(() => new Set([LOCAL, ...p.connections.map((c) => c.id)]))
+  const start = useRef(`${p.place.conn}:${p.place.path}`)
+  // 시작한 뒤에 목록에서 폴더로 들어가면 그 NAS를 펼친다 (트리 따라가기)
+  useEffect(() => {
+    if (`${p.place.conn}:${p.place.path}` === start.current) return
+    start.current = ''
+    if (p.follow && p.place.path !== '/') setClosed((s) => { const n = new Set(s); return n.delete(p.place.conn) ? n : s })
+  }, [p.place.conn, p.place.path, p.follow])
   /** 보고 있는 NAS를 누르면 접고 펼친다. 다른 NAS를 누르면 그 탭으로 가면서 펼친다 */
   const click = (id: string) => {
     const other = id !== p.place.conn

@@ -894,6 +894,10 @@ try {
     for (const s of [home.password, '123456']) assert.ok(!saved.includes(s))
     await launch()
     await until(async () => (await page.getByLabel('NAS 목록').getByText('연결됨').count()) === 2)
+    // 다시 켜면 NAS는 접힌 채로 시작하고, 이름을 누르면 펼친다
+    const shown = await page.getByLabel('NAS 목록').locator('.node.nas:not(.off) .go').evaluateAll((l) => l.map((e) => e.getAttribute('aria-expanded')))
+    assert.ok(shown.length >= 3 && shown.every((x) => x === 'false'), shown.join()) // 내 컴퓨터와 연결된 NAS 둘
+    assert.equal(await page.getByLabel('NAS 목록').getByRole('button', { name: 'photo', exact: true }).count(), 0)
     assert.ok(await page.locator('.app.mac-dark').count())
     assert.ok((await page.locator('.tab').count()) >= 2) // 지난번 탭을 복원했다
     // 매번 묻기로 한 NAS만 OTP를 기다린다. 묻지 않고 로그인을 시도하지도 않는다
