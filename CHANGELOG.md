@@ -2,6 +2,20 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.12
+
+**바뀐 점**
+- NAS에서 다른 NAS로 복사하고 옮길 수 있습니다. 한 NAS에서 복사하거나 잘라낸 뒤 다른 NAS에 붙여넣으세요. 파일은 이 컴퓨터를 거쳐 바로 넘어가며 디스크에 저장하지 않습니다
+- 같은 이름이 있을 때 건너뛰기를 고르면 그 파일은 받지도 않습니다
+
+**Changed**
+- Copy and move between NAS. Copy or cut on one NAS and paste on another. Files pass through this computer without being saved to its disk
+- When you choose Skip for existing names, those files aren't downloaded at all
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.11
 
 **바뀐 점**

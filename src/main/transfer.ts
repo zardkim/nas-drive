@@ -2,7 +2,7 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import { lstat, mkdir, readdir, rm, stat, utimes } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { Transform } from 'node:stream'
+import { PassThrough, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { removeEmpty } from '../nas/local.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
@@ -174,6 +174,88 @@ export function downloadJob(nas: GetNas, items: FileItem[], folder: string, poli
     if (!received) await run(c)
     if (move) await removeSource(nas(), items, finished, c.signal)
   }
+}
+
+/** 한 NAS에서 받는 대로 다른 NAS에 올린다. 이 컴퓨터의 디스크에는 쓰지 않는다.
+ *  move: 모두 보낸 뒤 원본을 지운다. 건너뛴 파일과 그사이 바뀐 파일은 남긴다 */
+export function relayJob(from: GetNas, items: FileItem[], to: GetNas, dest: string, policy: Policy, move = false) {
+  const finished = new Map<string, FileItem>()
+  const made = new Set<string>()
+  let sent = false
+  let names: Map<string, string> | undefined
+  const run = async ({ signal, progress }: JobContext): Promise<void> => {
+    const [a, b] = [from(), to()]
+    if (!names) {
+      const found = new Map<string, string>()
+      const taken = new Set(policy === 'keep' ? (await listAll(b, dest, signal)).map((i) => i.name.toLowerCase()) : [])
+      for (const i of items) {
+        const free = policy === 'keep' ? freeName(i.name, taken, i.isDir) : i.name
+        taken.add(free.toLowerCase())
+        found.set(i.path, free)
+      }
+      names = found
+    }
+    const files: { item: FileItem; dir: string; name: string }[] = []
+    const dirs: { parent: string; name: string }[] = []
+    const walk = async (item: FileItem, dir: string, name: string): Promise<void> => {
+      signal.throwIfAborted()
+      if (!item.isDir) return void files.push({ item, dir, name })
+      dirs.push({ parent: dir, name })
+      for (const c of await listAll(a, item.path, signal)) await walk(c, `${dir}/${name}`, c.name)
+    }
+    for (const i of items) await walk(i, dest, names.get(i.path)!)
+    for (const d of dirs) {
+      signal.throwIfAborted()
+      const path = `${d.parent}/${d.name}`
+      if (made.has(path)) continue
+      try {
+        await b.mkdir(d.parent, d.name)
+      } catch (e) {
+        // 이미 있는 폴더에는 안의 파일을 합친다
+        if (!(await b.stat(path).then((i) => i.isDir, () => false))) throw e
+      }
+      made.add(path)
+    }
+    const total = files.reduce((n, f) => n + f.item.size, 0)
+    let done = 0
+    progress(0, total)
+    for (const f of files) {
+      signal.throwIfAborted()
+      // 건너뛸 파일은 받지 않는다. 옮길 때는 원본도 남긴다
+      const skip = policy === 'skip' && !finished.has(f.item.path) && (await b.stat(`${f.dir}/${f.name}`).then(() => true, () => false))
+      if (!finished.has(f.item.path) && !skip) {
+        await b.upload(f.dir, f.name, { size: f.item.size, mtime: f.item.mtime, open: () => relay(a, f.item, signal) },
+          policy === 'keep' ? 'error' : policy, { signal, onProgress: (n) => progress(done + Math.min(n, f.item.size), total) })
+        finished.set(f.item.path, f.item)
+      }
+      progress((done += f.item.size), total)
+    }
+    sent = true
+  }
+  return async (c: JobContext): Promise<void> => {
+    if (!sent) await run(c)
+    if (move) await removeSource(from(), items, finished, c.signal)
+  }
+}
+
+/** 원본 NAS에서 받는 흐름. 업로드가 다시 보내야 하면 처음부터 다시 받는다.
+ *  목록의 크기와 다르면 실패시켜 반쪽 파일이 올라가지 않게 한다 */
+function relay(p: NasProvider, item: FileItem, signal: AbortSignal): PassThrough {
+  let got = 0
+  const out = new PassThrough({ highWaterMark: 1 << 18 })
+  const check = new Transform({
+    transform(c: Buffer, _e, cb) {
+      got += c.length
+      cb(got > item.size ? new Error('파일이 그사이 바뀌었습니다') : null, c)
+    },
+    flush(cb) {
+      cb(got === item.size ? null : new Error('파일을 끝까지 받지 못했습니다'))
+    },
+  })
+  p.download(item.path, { signal })
+    .then((d) => pipeline(d.body, check, out, { signal }))
+    .catch((e: Error) => out.destroy(e))
+  return out
 }
 
 /** 받는 동안 생기거나 바뀐 파일, 건너뛴 파일이 있으면 받은 파일만 지우고 폴더는 남긴다 */

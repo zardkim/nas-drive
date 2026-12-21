@@ -7,7 +7,7 @@ import { Connections, type Crypto } from '../src/main/connections.ts'
 import { Jobs, type JobContext } from '../src/main/jobs.ts'
 import { pack, read } from '../src/main/portable.ts'
 import { Store } from '../src/main/store.ts'
-import { downloadJob, freeName, localName, uploadJob } from '../src/main/transfer.ts'
+import { downloadJob, freeName, localName, relayJob, uploadJob } from '../src/main/transfer.ts'
 import type { ConnectionInput } from '../src/shared/api.ts'
 import { startMock, type MockDsm, type MockOptions } from './mock-dsm.ts'
 
@@ -190,6 +190,53 @@ test('폴더 업로드와 다운로드: 구조 유지, 합치기, 둘 다 유지
   await rm(join(m.root, 'test', 'late.txt'))
   await job(ctx())
   assert.equal(await readFile(join(m.root, 'test', 'late.txt'), 'utf8'), '2')
+})
+
+test('NAS에서 NAS로: 구조와 날짜 유지, 같은 이름 처리, 옮기기, 바뀐 원본은 남김', async (t) => {
+  const [a, b] = [await mockFor(t), await mockFor(t)]
+  const { c } = await manager(t)
+  const [ia, ib] = [await add(c, input(a)), await add(c, input(b, { name: '사무실' }))]
+  const [from, to] = [() => c.provider(ia), () => c.provider(ib)]
+  await mkdir(join(a.root, 'test', '여행', '1일차'), { recursive: true })
+  await writeFile(join(a.root, 'test', '여행', 'a.txt'), 'A')
+  await writeFile(join(a.root, 'test', '여행', '1일차', 'b.bin'), Buffer.alloc(3 << 20, 7))
+  const items = async () => (await c.listAll(ia, '/test')).filter((i) => i.name === '여행')
+  const tree = async (root: string) => (await readdir(root, { recursive: true })).map((n) => n.replaceAll('\\', '/')).sort()
+  let last = 0
+  await relayJob(from, await items(), to, '/test', 'error')({ signal: new AbortController().signal, progress: (d, n) => { last = d; assert.ok(d <= n) } })
+  assert.equal(last, (3 << 20) + 1)
+  assert.deepEqual(await tree(join(b.root, 'test')), ['여행', '여행/1일차', '여행/1일차/b.bin', '여행/a.txt'])
+  assert.ok((await readFile(join(b.root, 'test', '여행', '1일차', 'b.bin'))).equals(Buffer.alloc(3 << 20, 7)))
+  const [sa, sb] = [(await c.listAll(ia, '/test/여행')).find((i) => i.name === 'a.txt')!, (await c.listAll(ib, '/test/여행')).find((i) => i.name === 'a.txt')!]
+  assert.equal(Math.round(sb.mtime / 1000), Math.round(sa.mtime / 1000))
+
+  // 같은 이름: 오류, 건너뛰기(받지도 않는다), 둘 다 유지, 덮어쓰기
+  await assert.rejects(relayJob(from, await items(), to, '/test', 'error')(ctx()), /이미 있습니다/)
+  await writeFile(join(b.root, 'test', '여행', 'a.txt'), '상대 NAS의 수정본')
+  const before = a.seen.urls.length
+  await relayJob(from, await items(), to, '/test', 'skip')(ctx())
+  assert.equal(await readFile(join(b.root, 'test', '여행', 'a.txt'), 'utf8'), '상대 NAS의 수정본')
+  assert.ok(!a.seen.urls.slice(before).some((u) => /download/i.test(u)), '건너뛸 파일을 받았다')
+  await relayJob(from, await items(), to, '/test', 'keep')(ctx())
+  assert.equal(await readFile(join(b.root, 'test', '여행 (2)', 'a.txt'), 'utf8'), 'A')
+  await relayJob(from, await items(), to, '/test', 'overwrite')(ctx())
+  assert.equal(await readFile(join(b.root, 'test', '여행', 'a.txt'), 'utf8'), 'A')
+
+  // 옮기기: 다 보낸 뒤 원본을 지운다. 건너뛴 파일은 원본도 남긴다
+  await writeFile(join(a.root, 'test', 'm1.txt'), '1')
+  await writeFile(join(a.root, 'test', 'm2.txt'), '2')
+  await writeFile(join(b.root, 'test', 'm2.txt'), '상대에 먼저 있던 것')
+  const two = (await c.listAll(ia, '/test')).filter((i) => i.name.startsWith('m'))
+  await relayJob(from, two, to, '/test', 'skip', true)(ctx())
+  assert.deepEqual((await readdir(join(a.root, 'test'))).filter((n) => n.startsWith('m')), ['m2.txt'])
+  assert.equal(await readFile(join(b.root, 'test', 'm1.txt'), 'utf8'), '1')
+
+  // 목록을 본 뒤 원본이 커지면 반쪽이나 다른 내용을 올리지 않고 실패한다
+  await writeFile(join(a.root, 'test', 'grow.txt'), '짧음')
+  const grow = (await c.listAll(ia, '/test')).filter((i) => i.name === 'grow.txt')
+  await writeFile(join(a.root, 'test', 'grow.txt'), '그사이 길어진 내용')
+  await assert.rejects(relayJob(from, grow, to, '/test', 'error')(ctx()))
+  assert.ok(!(await readdir(join(b.root, 'test'))).includes('grow.txt'))
 })
 
 test('1만 개가 있는 폴더를 빠짐없이 불러온다', async (t) => {

@@ -257,7 +257,6 @@ export function App({ first }: { first: State }) {
     copy: (move: boolean) => setClip({ conn, paths: picked.map((i) => i.path), move }),
     paste: () => attempt(async () => {
       if (!clip) return
-      if (clip.conn !== conn && clip.conn !== LOCAL && !isLocal) return notify('warn', t('다른 NAS로 바로 복사하는 기능은 아직 없습니다. 내 컴퓨터를 거쳐 옮겨 주세요'))
       askPolicy(await nas.existing(conn, path, clip.paths.map(nameOf)), clip.conn !== conn, (p) => attempt(async () => {
         await nas.transfer(clip.conn, clip.paths, conn, path, clip.move, p)
         if (clip.move) setClip(undefined)

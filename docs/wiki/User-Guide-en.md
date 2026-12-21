@@ -92,7 +92,7 @@ Press F1 in the app to see the same help.
 - **Copy** or **Cut**, then **Paste** in another folder.
 - Open drives and folders under **This computer** on the left. You can copy and move between a NAS and this computer.
 - Moving deletes the originals only after everything has been transferred. Skipped files stay where they were.
-- Copying directly from one NAS to another isn't supported yet. Copy to this computer first.
+- You can also copy or move from one NAS to another. Files pass through this computer without being saved to its disk, so the speed is limited by the slower of the two connections.
 - Files deleted from a NAS can be recovered only if that shared folder's recycle bin is on.
 
 Downloads go to the computer's default download folder. In Settings > Files you can choose another folder or be asked each time.

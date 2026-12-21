@@ -21,7 +21,7 @@ import { Media } from './media.ts'
 import { pack, read } from './portable.ts'
 import { Search } from './search.ts'
 import { Store } from './store.ts'
-import { downloadJob, localName, uploadJob } from './transfer.ts'
+import { downloadJob, localName, relayJob, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
 import { serveFile } from './viewer.ts'
 import { getLang, pickLang, setLang, t, tr } from '../shared/i18n.ts'
@@ -467,7 +467,11 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
         let saved: string | undefined
         const make = (x: Policy) => downloadJob(() => connections.provider(id), items, folder, x, (path) => { saved = path }, move === true)
         jobs.add(move === true ? 'move' : 'download', id, name, make(p), { saved: () => saved, ...(move === true ? {} : { again: () => make('keep') }) })
-      } else throw new Error('다른 NAS로 바로 복사하는 기능은 아직 없습니다. 내 컴퓨터를 거쳐 옮겨 주세요')
+      } else {
+        // NAS에서 NAS로: 이 컴퓨터를 거쳐 받는 대로 올린다
+        const items = await connections.use(id, (n) => Promise.all(list.map((x) => n.stat(x))))
+        jobs.add(move === true ? 'move' : 'copy', other, name, relayJob(() => connections.provider(id), items, () => connections.provider(other), to, p, move === true))
+      }
       return
     }
     if (p === 'keep') throw new Error('잘못된 요청입니다')
