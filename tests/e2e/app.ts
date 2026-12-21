@@ -810,7 +810,8 @@ try {
     await until(async () => JSON.parse(await readFile(join(work, 'profile', 'config.json'), 'utf8')).settings.infoWidth === (await width()))
     await page.getByRole('separator').focus()
     await page.keyboard.press('ArrowRight')
-    assert.ok(Math.abs((await width()) - before - 120) <= 4)
+    // 화면이 다시 그려진 뒤에 잰다
+    await until(async () => Math.abs((await width()) - before - 120) <= 4)
     if (narrow) await cdp.send('Emulation.clearDeviceMetricsOverride')
     await cdp.detach()
     // 색인은 금방 끝나므로 만드는 중인 상태를 보내 그림을 확인한다
