@@ -602,6 +602,7 @@ try {
     await button('붙여넣기').click()
     await row('보낼 것').waitFor()
     await until(async () => !existsSync(join(cabin.root, 'photo', '보낼 것')))
+    await page.getByText('보낼 것을(를) 옮겼습니다').waitFor()
     assert.equal(await readFile(join(mine, '보낼 것', '편지.txt'), 'utf8'), '안녕')
     await row('사본.txt').dblclick()
     await page.getByRole('dialog').locator('pre', { hasText: '복사할 내용' }).waitFor()

@@ -200,7 +200,7 @@ export function App({ first }: { first: State }) {
       if (was === j.status) continue
       before.current.set(j.id, j.status)
       if (j.status === 'error') notify('error', t('{0} {1} 실패: {2}', j.title, t(KIND[j.kind][0]), j.error))
-      else if (j.status === 'done' && j.saved) notify('success', t('{0}을(를) 다운로드했습니다', j.title))
+      else if (j.status === 'done' && j.saved) notify('success', j.kind === 'move' ? t('{0}을(를) 옮겼습니다', j.title) : t('{0}을(를) 다운로드했습니다', j.title))
     }
   }, [jobs])
   const attempt = (run: () => Promise<unknown>) => void run().catch((e: Error) => notify('error', e.message))

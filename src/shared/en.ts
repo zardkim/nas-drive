@@ -45,6 +45,7 @@ export const UI: Record<string, string> = {
   '모노': 'mono', '스테레오': 'stereo', '제목': 'Title', '가수': 'Artist', '앨범': 'Album', '앨범 가수': 'Album artist', '발매': 'Released', '장르': 'Genre', '트랙': 'Track', '길이': 'Length', '해상도': 'Resolution', '영상': 'Video', '소리': 'Sound', '비트레이트': 'Bitrate', ' 외 {0}개': ' and {0} more',
   '파일의 정보를 읽지 못했습니다': "Couldn't read the file's details", '{0} 미리보기': 'Preview of {0}',
   '파랑': 'Blue', '주황': 'Orange', '초록': 'Green', '보라': 'Purple', '분홍': 'Pink', '청록': 'Teal', '노랑': 'Yellow', '빨강': 'Red',
+  '{0}을(를) 옮겼습니다': 'Moved {0}',
   // 도움말
   '폴더에서 같은 종류의 앞 파일을 봅니다.': 'Shows the previous file of the same kind in the folder.',
   '폴더에서 같은 종류의 다음 파일을 봅니다.': 'Shows the next file of the same kind in the folder.',
