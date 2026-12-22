@@ -3,9 +3,11 @@ import { mkdir, open, readFile, rename } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Protocol } from '../shared/address.ts'
 import type { Settings } from '../shared/api.ts'
+import type { CloudKind } from '../shared/cloud.ts'
 import { replace } from '../nas/replace.ts'
 
-export type Saved = { id: string; name: string; host: string; port: number; account: string; protocol?: Protocol; useOtp?: boolean; color?: number; fingerprint?: string; save: boolean; remember: boolean; secret?: string }
+/** 클라우드는 host와 port가 비어 있고 account는 로그인한 계정이다 */
+export type Saved = { id: string; name: string; cloud?: CloudKind; clientId?: string; host: string; port: number; account: string; protocol?: Protocol; useOtp?: boolean; color?: number; fingerprint?: string; save: boolean; remember: boolean; secret?: string }
 type Data = { settings: Settings; connections: Saved[] }
 export const DEFAULTS: Settings = {
   language: 'auto', infoWidth: 232,

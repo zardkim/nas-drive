@@ -160,7 +160,8 @@ export class Search {
           items = await listAll(this.#provider(id), dir, stop.signal)
         } catch (err) {
           // 권한이 없는 폴더는 건너뛴다. 연결 문제면 멈춘다
-          if (dir === '/' || (err as Error).name !== 'SynologyError' || (err as { api?: string }).api === 'SYNO.API.Auth') throw err
+          const denied = (err as Error).name === 'SynologyError' ? (err as { api?: string }).api !== 'SYNO.API.Auth' : [403, 404].includes((err as { status?: number }).status ?? 0)
+          if (dir === '/' || !denied) throw err
           return
         }
         stop.signal.throwIfAborted()

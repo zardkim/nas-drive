@@ -3,17 +3,21 @@ import { CertificateError, inspectCertificate, type Target } from '../nas/http.t
 import { resolve } from '../nas/quickconnect.ts'
 import { isDsm, SynologyError, SynologyProvider } from '../nas/synology.ts'
 import type { LocalProvider } from '../nas/local.ts'
+import { login, LoginError, type OAuth, type Page } from '../nas/oauth.ts'
+import { ONEDRIVE, OneDriveProvider } from '../nas/onedrive.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
 import { LOCAL } from '../shared/api.ts'
-import type { ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
+import type { CloudInput, ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
+import { CLOUDS } from '../shared/cloud.ts'
 import { freeColor } from '../shared/themes.ts'
 import { message } from './errors.ts'
 import type { Portable } from './portable.ts'
 import type { Saved, Store } from './store.ts'
 
 export type Crypto = { encrypt(text: string): Promise<string>; decrypt(data: string): Promise<string> }
-type Secret = { password: string; deviceId?: string }
-type Live = { status: ConnectionStatus; error?: string; provider?: SynologyProvider; secret?: Secret }
+/** NAS는 비밀번호, 클라우드는 refresh 토큰 */
+type Secret = { password?: string; deviceId?: string; refresh?: string; clientSecret?: string }
+type Live = { status: ConnectionStatus; error?: string; provider?: NasProvider; secret?: Secret }
 
 const PAGE = 2000
 const NETWORK = /^(E[A-Z]+|ERR_(SSL|TLS)_\w+)$/
@@ -28,6 +32,8 @@ export class Connections {
   #live = new Map<string, Live>()
   /** 내 컴퓨터도 NAS처럼 다룬다 */
   local?: LocalProvider
+  /** 시험할 때 클라우드 대신 쓸 주소 */
+  cloudTest?: string
 
   constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}, quick: (host: string) => Promise<Target> = resolve) {
     this.#store = store
@@ -39,9 +45,9 @@ export class Connections {
   }
 
   views(): Omit<ConnectionView, 'index'>[] {
-    return this.#store.data.connections.map(({ id, name, protocol = 'https', host, port, account, save, useOtp = false, remember, color = 0 }) => {
+    return this.#store.data.connections.map(({ id, name, protocol = 'https', host, port, account, save, useOtp = false, remember, color = 0, cloud, clientId }) => {
       const l = this.#live.get(id)
-      return { id, name, protocol, host, port, account, save, useOtp, remember, color, status: l?.status ?? 'connecting', error: l?.error }
+      return { id, name, protocol, host, port, account, save, useOtp, remember, color, ...(cloud ? { cloud, clientId } : {}), status: l?.status ?? 'connecting', error: l?.error }
     })
   }
 
@@ -56,6 +62,7 @@ export class Connections {
     const saved = this.#saved(id)
     if (this.#live.get(id)?.provider && this.#live.get(id)?.status === 'connected') return
     const secret = await this.#secret(saved)
+    if (saved.cloud && !secret?.refresh) return this.#set(id, { status: 'login', error: '다시 로그인하세요' })
     if (!secret) return this.#set(id, { status: 'login', error: '비밀번호를 입력하세요' })
     // 매번 묻기로 했으면 OTP 없이 로그인을 시도하지 않는다. 실패가 쌓이면 NAS가 접속을 막을 수 있다
     if (saved.useOtp && !(saved.remember && secret.deviceId)) return this.#set(id, { status: 'login', error: 'OTP를 입력하세요', secret })
@@ -96,7 +103,7 @@ export class Connections {
     }
     let provider: SynologyProvider | undefined
     try {
-      provider = await this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)
+      provider = (await this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)) as SynologyProvider
       await provider.connect()
     } catch (e) {
       await provider?.close()
@@ -104,6 +111,41 @@ export class Connections {
       return { ok: false, reason: 'error', message: message(e) }
     }
     const secret: Secret = { password, deviceId: saved.remember ? provider.deviceId : undefined }
+    return this.#keep(saved, secret, provider)
+  }
+
+  /** 브라우저에서 로그인해 클라우드를 추가하거나 다시 로그인한다. login이 false면 이름과 색만 바꾼다 */
+  async cloud(i: CloudInput, open: (url: string) => Promise<void>, page: Page, signal: AbortSignal): Promise<ConnectResult> {
+    const old = i.id ? this.#saved(i.id) : undefined
+    if (old && old.cloud !== i.kind) throw new Error('잘못된 요청입니다')
+    const name = i.name.trim() || CLOUDS[i.kind].name
+    const color = i.color ?? old?.color ?? freeColor(this.#store.data.connections.map((c) => c.color))
+    if (old && !i.login) {
+      if (old.clientId !== i.clientId) return { ok: false, reason: 'login', message: '클라이언트 ID를 바꾸면 다시 로그인해야 합니다' }
+      Object.assign(old, { name, color })
+      this.#changed()
+      await this.#store.save()
+      return { ok: true, id: old.id }
+    }
+    const kept = old?.clientId === i.clientId ? await this.#secret(old) : undefined
+    const clientSecret = i.clientSecret || kept?.clientSecret
+    if (CLOUDS[i.kind].secret && !clientSecret) return { ok: false, reason: 'login', message: '클라이언트 비밀키를 넣으세요' }
+    const saved: Saved = { id: old?.id ?? randomUUID(), name, cloud: i.kind, clientId: i.clientId, host: '', port: 0, account: '', save: true, remember: false, color }
+    let provider: OneDriveProvider | undefined
+    try {
+      const tokens = await login(this.#auth(saved, clientSecret), open, page, signal)
+      provider = this.#cloud(saved, { refresh: tokens.refresh, clientSecret }, tokens)
+      await provider.connect()
+    } catch (e) {
+      return { ok: false, reason: 'error', message: message(e) }
+    }
+    saved.account = provider.account
+    if (this.#store.data.connections.some((c) => c.id !== saved.id && c.cloud === saved.cloud && c.account === saved.account)) return { ok: false, reason: 'error', message: '이미 추가한 계정입니다' }
+    return this.#keep(saved, { refresh: provider.refreshToken, clientSecret }, provider)
+  }
+
+  /** 연결한 것을 목록에 넣고 로그인 정보를 암호화해 저장한다 */
+  async #keep(saved: Saved, secret: Secret, provider: NasProvider): Promise<ConnectResult> {
     let error: string | undefined
     if (saved.save) {
       try {
@@ -124,7 +166,8 @@ export class Connections {
   }
 
   async exportList(withPassword: boolean): Promise<Portable[]> {
-    return Promise.all(this.#store.data.connections.map(async ({ id, secret: _s, ...c }) => {
+    // 클라우드는 브라우저에서 다시 로그인해야 하므로 내보내지 않는다
+    return Promise.all(this.#store.data.connections.filter((c) => !c.cloud).map(async ({ id, secret: _s, ...c }) => {
       // 저장하지 않기로 한 비밀번호는 내보내지 않는다
       const password = withPassword && c.save ? (await this.#secret(this.#saved(id)))?.password : undefined
       return { ...c, ...(password ? { password } : {}) }
@@ -189,7 +232,7 @@ export class Connections {
       const live = this.#live.get(id)
       // 그사이 다시 연결됐다면 옛 연결의 오류로 새 연결을 끊지 않는다
       if (live && live.provider === provider) {
-        if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') this.#set(id, { ...live, status: 'login', error: e.message })
+        if ((e instanceof SynologyError && e.api === 'SYNO.API.Auth') || e instanceof LoginError) this.#set(id, { ...live, status: 'login', error: e.message })
         else if (e instanceof CertificateError || NETWORK.test(String((e as { code?: unknown }).code)) || /응답이 없습니다|시간이 초과/.test((e as Error).message)) this.#set(id, { ...live, status: 'offline', error: message(e) })
       }
       throw e
@@ -209,11 +252,42 @@ export class Connections {
     if (live.status === 'connected' && before !== 'connected') this.#connected(id)
   }
 
+  #auth(s: Saved, clientSecret?: string): OAuth {
+    const base = this.cloudTest
+    return {
+      authorize: base ? `${base}/authorize` : ONEDRIVE.authorize, token: base ? `${base}/token` : ONEDRIVE.token, scope: ONEDRIVE.scope, extra: ONEDRIVE.extra,
+      clientId: s.clientId ?? '', ...(clientSecret ? { clientSecret } : {}),
+    }
+  }
+
+  #cloud(s: Saved, secret: Secret, tokens?: Awaited<ReturnType<typeof login>>): OneDriveProvider {
+    return new OneDriveProvider({
+      auth: this.#auth(s, secret.clientSecret), refresh: secret.refresh ?? '', ...(tokens ? { tokens } : {}), ...(this.cloudTest ? { api: `${this.cloudTest}/v1.0` } : {}),
+      saveRefresh: (refresh) => void this.#rotate(s.id, refresh),
+    })
+  }
+
+  /** 서비스가 refresh 토큰을 바꿔 주면 새 것을 저장한다. 옛 것은 곧 쓸 수 없게 된다 */
+  async #rotate(id: string, refresh: string): Promise<void> {
+    const s = this.#store.data.connections.find((c) => c.id === id)
+    const l = this.#live.get(id)
+    if (!s) return
+    const secret = { ...(l?.secret ?? (await this.#secret(s))), refresh }
+    if (l) l.secret = secret
+    try {
+      s.secret = await this.#crypto.encrypt(JSON.stringify(secret))
+      await this.#store.save()
+    } catch {
+      // 저장하지 못하면 다음에 켤 때 다시 로그인한다
+    }
+  }
+
   /** QuickConnect는 집과 밖에서 주소가 달라지므로 연결할 때마다 다시 찾는다 */
-  async #make(s: Saved, secret: Secret, otp?: string): Promise<SynologyProvider> {
+  async #make(s: Saved, secret: Secret, otp?: string): Promise<NasProvider> {
+    if (s.cloud) return this.#cloud(s, secret)
     const target: Target = s.protocol === 'quickconnect' ? await this.#quick(s.host) : { protocol: s.protocol, host: s.host, port: s.port, fingerprint: s.fingerprint }
     return new SynologyProvider(target, {
-      account: s.account, password: secret.password, ...(otp ? { otp } : {}),
+      account: s.account, password: secret.password ?? '', ...(otp ? { otp } : {}),
       ...(s.remember ? { deviceName: this.#device, ...(secret.deviceId ? { deviceId: secret.deviceId } : {}) } : {}),
     })
   }
@@ -234,7 +308,7 @@ export class Connections {
     const before = this.#live.get(s.id)?.provider
     this.#set(s.id, { status: 'connecting', secret })
     void before?.close()
-    let provider: SynologyProvider | undefined
+    let provider: NasProvider | undefined
     let next: Live
     try {
       provider = await this.#make(s, secret)
@@ -243,7 +317,7 @@ export class Connections {
       s.useOtp ??= !!secret.deviceId // 0.0.2까지는 저장하지 않던 값
     } catch (e) {
       void provider?.close()
-      next = { status: e instanceof SynologyError && e.api === 'SYNO.API.Auth' ? 'login' : 'offline', error: message(e), secret }
+      next = { status: (e instanceof SynologyError && e.api === 'SYNO.API.Auth') || e instanceof LoginError ? 'login' : 'offline', error: message(e), secret }
     }
     // 연결하는 동안 목록에서 지웠을 수 있다
     if (this.#store.data.connections.some((c) => c.id === s.id) && this.#live.get(s.id)?.status === 'connecting') this.#set(s.id, next)

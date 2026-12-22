@@ -16,6 +16,8 @@
 
 `tests/mock-dsm.ts` is a small server written from the official specification. It serves a temporary folder as shared folders and can imitate unusual setups, such as a proxy that blocks file requests. It doesn't prove that a real DSM behaves the same way.
 
+`tests/mock-graph.ts` imitates Microsoft sign-in (OAuth, PKCE) and the OneDrive Graph file API. It tests chunked uploads, token expiry and rotation, and partial downloads. Signing in with a real account still needs checking by hand.
+
 ## App tests
 
 ```bash

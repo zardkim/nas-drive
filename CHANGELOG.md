@@ -2,6 +2,20 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.14
+
+**바뀐 점**
+- OneDrive 개인 계정을 연결할 수 있습니다. NAS 추가에서 OneDrive를 고르고 브라우저로 로그인하세요. 처음 한 번은 Microsoft에 앱을 등록해야 하며, 방법은 도움말의 '클라우드 연결'에 있습니다
+- OneDrive도 NAS처럼 탐색하고, 올리고 받고, 끌어 놓고, NAS나 내 컴퓨터와 서로 복사합니다. 영상과 사진도 바로 열립니다
+
+**Changed**
+- Connect a personal OneDrive account. Choose OneDrive in Add NAS and sign in with your browser. You need to register an app with Microsoft once; see Cloud storage in Help
+- Browse, upload, download, drag and drop, and copy between OneDrive and your NAS or computer, just like a NAS. Videos and photos open directly
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.13
 
 **바뀐 점**

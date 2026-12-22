@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { LOCAL } from '../shared/api.ts'
 import type { ConnectionStatus, ConnectionView, FileItem, Place } from '../shared/api.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
+import { fullAddress } from '../shared/address.ts'
+import { CLOUDS } from '../shared/cloud.ts'
 import { isHidden, sorted } from './format.ts'
 import { FileIcon, Icon, type IconName } from './icons.tsx'
 import { t } from '../shared/i18n.ts'
@@ -10,7 +12,8 @@ import type { DropProps } from './ui.tsx'
 export const STATUS = { connecting: '연결 중', connected: '연결됨', offline: '연결 끊김', login: '로그인 필요' }
 const STATUS_ICON: Record<ConnectionStatus, IconName> = { connecting: 'update', connected: 'online', offline: 'offline', login: 'lock' }
 const STATUS_TIP = { connecting: '연결하는 중입니다', connected: '온라인: NAS에 연결돼 있습니다', offline: '오프라인: NAS에 연결할 수 없습니다. 우클릭해 다시 연결하세요', login: '비밀번호나 OTP를 넣어야 합니다. 이름을 누르세요' }
-export const Status = ({ status: s }: { status: ConnectionStatus }) => <small className={`status ${s}`} data-tip={t(STATUS_TIP[s])}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
+const CLOUD_TIP = { ...STATUS_TIP, connected: '온라인: 클라우드에 연결돼 있습니다', offline: '오프라인: 클라우드에 연결할 수 없습니다. 우클릭해 다시 연결하세요', login: '브라우저에서 다시 로그인해야 합니다. 이름을 누르세요' }
+export const Status = ({ status: s, cloud }: { status: ConnectionStatus; cloud?: boolean }) => <small className={`status ${s}`} data-tip={t((cloud ? CLOUD_TIP : STATUS_TIP)[s])}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
 type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void; drop: (at: Place) => DropProps; over?: Place }
 
 export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']
@@ -20,7 +23,9 @@ export const tabTint = (c: ConnectionView | undefined, dark: boolean) => (c && c
 
 /** 목록에 함께 보이는 내 컴퓨터 */
 export const localView = (): ConnectionView => ({ id: LOCAL, name: t('내 컴퓨터'), protocol: 'https', host: '', port: 0, account: '', save: false, useOtp: false, remember: false, color: 0, status: 'connected', index: { state: 'none', count: 0, at: 0 } })
-export const PlaceIcon = ({ of: c, size, dark }: { of: ConnectionView | undefined; size: number; dark: boolean }) => c?.id === LOCAL ? <Icon name="computer" size={size} /> : <Icon name="nas" size={size} color={nasColor(c, dark)} />
+/** 정보 창과 설정에 보여 줄 주소. 클라우드는 서비스 이름 */
+export const placeAddress = (c: ConnectionView) => (c.cloud ? CLOUDS[c.cloud].name : fullAddress(c))
+export const PlaceIcon = ({ of: c, size, dark }: { of: ConnectionView | undefined; size: number; dark: boolean }) => c?.id === LOCAL ? <Icon name="computer" size={size} /> : <Icon name={c?.cloud ? 'cloud' : 'nas'} size={size} color={nasColor(c, dark)} />
 
 export function Sidebar(p: Props) {
   // 앱을 시작할 때 이미 있던 NAS는 접어서 보여 준다. 쓰는 중에 추가한 NAS는 펼친다
@@ -50,16 +55,16 @@ export function Sidebar(p: Props) {
         return (
           <div key={c.id} className={c.id === LOCAL ? 'local' : undefined}>
             <div className={`node nas${on ? '' : ' off'}${p.place.conn === c.id && (p.place.path === '/' || !open) ? ' on' : ''}`} onContextMenu={(e) => p.onMenu(e, c)}>
-              <button type="button" className={`go${open ? ' down' : ''}`} aria-expanded={on ? open : undefined} data-tip={c.id === LOCAL ? t('이 컴퓨터의 드라이브와 폴더') : `${c.name}\n${c.host}`} onClick={() => click(c.id)}>
+              <button type="button" className={`go${open ? ' down' : ''}`} aria-expanded={on ? open : undefined} data-tip={c.id === LOCAL ? t('이 컴퓨터의 드라이브와 폴더') : `${c.name}\n${c.cloud ? `${CLOUDS[c.cloud].name}, ${c.account}` : c.host}`} onClick={() => click(c.id)}>
                 {on && <Icon name="chevron" size={12} />}<PlaceIcon of={c} size={20} dark={p.dark} /><span className="clip">{c.name}</span>
               </button>
-              {c.id !== LOCAL && <Status status={c.status} />}
+              {c.id !== LOCAL && <Status status={c.status} cloud={!!c.cloud} />}
             </div>
             {on && <div hidden={!open}><Branch {...p} conn={c.id} path="/" depth={0} /></div>}
           </div>
         )
       })}
-      <button type="button" className="new" data-tip={t('Synology NAS를 목록에 추가합니다')} onClick={p.onAdd}><Icon name="plus" size={15} />{t('NAS 추가')}</button>
+      <button type="button" className="new" data-tip={t('Synology NAS나 OneDrive를 목록에 추가합니다')} onClick={p.onAdd}><Icon name="plus" size={15} />{t('NAS 추가')}</button>
     </aside>
   )
 }

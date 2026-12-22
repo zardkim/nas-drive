@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core'
 import { docx, ole, xlsx } from '../files.ts'
 import { startMock } from '../mock-dsm.ts'
+import { startGraph } from '../mock-graph.ts'
 
 const shots = process.env.SHOTS ?? ''
 if (shots) await mkdir(shots, { recursive: true })
@@ -19,6 +20,7 @@ const home = await startMock({ otp: '123456' })
 const office = await startMock()
 // 파일을 주소로 달라고 하면 막는 NAS
 const cabin = await startMock({ plain: true, quirk: 'block-get' })
+const cloud = await startGraph()
 for (const d of ['1일차 성산', '2일차 협재', '동영상 원본']) await mkdir(join(home.root, 'photo', '2026 제주 여행', d), { recursive: true })
 for (const [n, s] of [['성산일출봉_01.jpg', 8_400_000], ['성산일출봉_02.jpg', 7_900_000], ['성산일출봉_10.jpg', 7_000_000], ['여행 경비.xlsx', 42_000], ['일정표.docx', 86_000], ['메모.txt', 3000]] as const) await writeFile(join(home.root, 'photo', '2026 제주 여행', n), Buffer.alloc(s))
 const media = join(home.root, 'photo', '자료')
@@ -73,7 +75,7 @@ const errors: string[] = []
 let app: ElectronApplication
 let page: Page
 async function launch(): Promise<void> {
-  app = await _electron.launch({ args: ['--no-sandbox', `--user-data-dir=${join(work, 'profile')}`, '.'], env: { ...process.env as Record<string, string>, NAS_DRIVE_TEST_FOLDER: mine, NAS_DRIVE_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}` } })
+  app = await _electron.launch({ args: ['--no-sandbox', `--user-data-dir=${join(work, 'profile')}`, '.'], env: { ...process.env as Record<string, string>, NAS_DRIVE_TEST_FOLDER: mine, NAS_DRIVE_TEST_UPDATE: `http://127.0.0.1:${(updates.address() as AddressInfo).port}`, NAS_DRIVE_TEST_CLOUD: cloud.origin } })
   page = await app.firstWindow()
   page.setDefaultTimeout(10_000)
   page.on('pageerror', (e) => errors.push(String(e)))
@@ -149,7 +151,7 @@ try {
     await page.keyboard.press('F1')
     const help = page.getByRole('dialog', { name: '도움말' })
     await help.waitFor()
-    for (const k of ['시작하기', '화면 구성', '도구 모음', '파일 작업', '즐겨찾기와 찾기', '보기와 미리보기', '전송 목록', '설정', '단축키', '문제 해결']) {
+    for (const k of ['시작하기', '클라우드 연결', '화면 구성', '도구 모음', '파일 작업', '즐겨찾기와 찾기', '보기와 미리보기', '전송 목록', '설정', '단축키', '문제 해결']) {
       await help.getByRole('navigation').getByRole('button', { name: k, exact: true }).click()
       await help.getByRole('heading', { name: k, exact: true }).first().waitFor()
       const pictures = help.locator('figure img')
@@ -689,6 +691,59 @@ try {
     await row('보낼 것').waitFor()
   })
 
+  await step('OneDrive: 브라우저로 로그인해 추가하고, NAS에서 복사하고, 열고, 이름을 바꾸고, 제거한다', async () => {
+    const side = page.getByLabel('NAS 목록')
+    await writeFile(join(cloud.root, '클라우드 메모.txt'), '구름 위의 메모')
+    // 브라우저 대신 로그인 주소를 따라간다. 가짜 로그인 페이지는 바로 앱으로 돌려보낸다
+    await app.evaluate(({ shell }) => { shell.openExternal = async (url: string) => { await (await fetch(url)).text() } })
+    await button('NAS 추가').click()
+    const d = page.getByRole('dialog')
+    await d.getByRole('radio', { name: 'OneDrive' }).check()
+    await d.getByLabel('클라이언트 ID').fill('잘못된 ID')
+    await d.getByRole('button', { name: '브라우저로 로그인' }).click()
+    await d.getByText('클라이언트 ID를 확인하세요').waitFor()
+    await d.getByLabel('클라이언트 ID').fill(cloud.clientId)
+    await d.getByRole('button', { name: '브라우저로 로그인' }).click()
+    await d.waitFor({ state: 'detached' })
+    await row('클라우드 메모.txt').waitFor()
+    await side.getByRole('button', { name: 'OneDrive' }).waitFor()
+    assert.equal(cloud.seen.logins, 1)
+    // 맨 위에도 파일을 넣을 수 있다
+    assert.ok(await button('새 폴더').isEnabled())
+    assert.ok(await page.getByRole('main').getByRole('button', { name: '붙여넣기' }).isVisible())
+
+    await side.getByRole('button', { name: '별장 NAS' }).click()
+    await row('가.txt').click()
+    await page.keyboard.press('ControlOrMeta+c')
+    await side.getByRole('button', { name: 'OneDrive' }).click()
+    await row('클라우드 메모.txt').waitFor()
+    await button('붙여넣기').click()
+    await row('가.txt').waitFor()
+    await until(async () => existsSync(join(cloud.root, '가.txt')))
+    assert.equal(await readFile(join(cloud.root, '가.txt'), 'utf8'), '가.txt')
+    await row('클라우드 메모.txt').dblclick()
+    await page.getByRole('dialog').locator('pre', { hasText: '구름 위의 메모' }).waitFor()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog').waitFor({ state: 'detached' })
+    await shot('OneDrive')
+
+    // 이름만 바꿀 때는 다시 로그인하지 않는다
+    await side.getByRole('button', { name: 'OneDrive' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '연결 정보 수정' }).click()
+    await d.getByLabel('표시 이름').fill('내 원드라이브')
+    await d.getByRole('button', { name: '저장' }).click()
+    await side.getByRole('button', { name: '내 원드라이브' }).waitFor()
+    assert.equal(cloud.seen.logins, 1)
+    await side.getByRole('button', { name: '내 원드라이브' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '목록에서 제거' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '제거' }).click()
+    await side.getByRole('button', { name: '내 원드라이브' }).waitFor({ state: 'detached' })
+
+    // 다음 단계는 내 컴퓨터의 '내 폴더'에서 시작한다
+    await side.getByRole('button', { name: '내 컴퓨터' }).click()
+    await row('보낼 것').waitFor()
+  })
+
   await step('즐겨찾기: 추가, 이동, 순서, 이름 변경, 제거', async () => {
     const side = page.getByLabel('NAS 목록')
     const menu = page.getByRole('menu', { name: '즐겨찾기 목록' })
@@ -1031,5 +1086,6 @@ try {
   updates.close()
   await home.stop()
   await cabin.stop()
+  await cloud.stop()
   await office.stop().catch(() => {})
 }

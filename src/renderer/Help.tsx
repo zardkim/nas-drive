@@ -7,8 +7,8 @@ const mac = window.nas.platform === 'darwin'
 // 화면은 시험과 같은 자료로 다시 찍는다 (npm run screenshots). README와 위키도 같은 그림을 쓴다
 const IMAGES = import.meta.glob<string>('../../docs/images/*.png', { eager: true, query: '?url', import: 'default' })
 
-const PAGES = { start: '시작하기', screen: '화면 구성', tools: '도구 모음', files: '파일 작업', find: '즐겨찾기와 찾기', view: '보기와 미리보기', jobs: '전송 목록', settings: '설정', keys: '단축키', trouble: '문제 해결' }
-const PAGE_ICON: Record<keyof typeof PAGES, IconName> = { start: 'plus', screen: 'panel', tools: 'tiles', files: 'files', find: 'search', view: 'eye', jobs: 'download', settings: 'settings', keys: 'click', trouble: 'pulse' }
+const PAGES = { start: '시작하기', cloud: '클라우드 연결', screen: '화면 구성', tools: '도구 모음', files: '파일 작업', find: '즐겨찾기와 찾기', view: '보기와 미리보기', jobs: '전송 목록', settings: '설정', keys: '단축키', trouble: '문제 해결' }
+const PAGE_ICON: Record<keyof typeof PAGES, IconName> = { start: 'plus', cloud: 'cloud', screen: 'panel', tools: 'tiles', files: 'files', find: 'search', view: 'eye', jobs: 'download', settings: 'settings', keys: 'click', trouble: 'pulse' }
 type Page = keyof typeof PAGES
 
 function Shot({ name, alt }: { name: string; alt: string }) {
@@ -40,6 +40,27 @@ export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () 
         [t('연결을 누릅니다'), t('공인 인증서가 아니면 인증서를 확인하는 창이 나옵니다. 내 NAS가 맞을 때만 승인하세요.')],
       ]} />
       <p className="sub">{t('비밀번호는 이 컴퓨터에 암호화해 저장하며, 등록한 NAS로만 보냅니다.')}</p>
+    </>,
+    cloud: () => <>
+      <p>{t('OneDrive 개인 계정을 NAS처럼 추가해 탐색하고, 올리고 받고, NAS나 내 컴퓨터와 서로 복사할 수 있습니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
+      <h3>{t('처음 한 번: Microsoft에 앱 등록하기')}</h3>
+      <Parts list={[
+        [t('앱 등록 화면을 엽니다'), t('Microsoft Entra 관리 센터나 Azure Portal에서 앱 등록, 새 등록을 누릅니다. 개인 계정으로 열리지 않으면 무료 Azure 계정을 먼저 만들어야 할 수 있습니다.')],
+        [t('계정 종류와 돌아올 주소를 정합니다'), t('지원되는 계정 유형은 개인 Microsoft 계정만을 고릅니다. 리디렉션 URI는 공용 클라이언트(모바일 및 데스크톱)를 고르고 http://localhost:53980/ 을 넣습니다.')],
+        [t('클라이언트 ID를 복사합니다'), t('개요에 있는 애플리케이션(클라이언트) ID입니다. 클라이언트 비밀키는 만들지 않아도 됩니다.')],
+      ]} />
+      <h3>{t('OneDrive 추가하기')}</h3>
+      <Shot name="cloud" alt={t('클라우드 추가 창')} />
+      <Parts list={[
+        [t('NAS 추가에서 OneDrive를 고릅니다'), t('복사한 클라이언트 ID를 넣습니다. 다음부터는 저절로 채워집니다.')],
+        [t('브라우저로 로그인을 누릅니다'), t('기본 브라우저에서 로그인하고 권한을 허락하면 앱으로 돌아와 왼쪽 목록에 나타납니다.')],
+      ]} />
+      <List of={[
+        t('비밀번호는 앱이 보지 않습니다. 로그인 뒤 받은 토큰만 이 컴퓨터에 암호화해 저장합니다.'),
+        t('OneDrive에서 지운 파일은 OneDrive의 휴지통에서 되살릴 수 있습니다.'),
+        t('NAS 설정을 내보낼 때 클라우드는 넣지 않습니다. 다른 컴퓨터에서는 다시 로그인하세요.'),
+        t('로그인이 풀리면 목록에 로그인 필요가 나옵니다. 이름을 눌러 다시 로그인하세요.'),
+      ]} />
     </>,
     screen: () => <>
       <Shot name="screen" alt={t('번호를 붙인 전체 화면')} />

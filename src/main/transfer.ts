@@ -13,6 +13,9 @@ import { replace } from '../nas/replace.ts'
 
 type GetNas = () => NasProvider
 
+/** 폴더 안의 경로. 클라우드는 맨 위(/)에도 넣을 수 있다 */
+const under = (dir: string, name: string) => (dir === '/' ? `/${name}` : `${dir}/${name}`)
+
 /** '사진.jpg' → '사진 (2).jpg' */
 export function freeName(name: string, taken: Set<string>, isDir: boolean): string {
   const dot = isDir ? -1 : name.lastIndexOf('.')
@@ -58,7 +61,7 @@ export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Po
       if (s.isDirectory()) {
         dirs.push({ parent: dir, name })
         folders.add(from)
-        for (const n of (await readdir(from)).sort()) await walk(join(from, n), `${dir}/${name}`, n.normalize('NFC'), false)
+        for (const n of (await readdir(from)).sort()) await walk(join(from, n), under(dir, name), n.normalize('NFC'), false)
       } else if (s.isFile()) files.push({ from, dir, name, size: s.size })
       // 안쪽의 바로 가기(심볼릭 링크)는 폴더가 끝없이 이어질 수 있어 올리지 않는다
     }
@@ -66,7 +69,7 @@ export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Po
 
     for (const d of dirs) {
       signal.throwIfAborted()
-      const path = `${d.parent}/${d.name}`
+      const path = under(d.parent, d.name)
       if (finished.has(path)) continue
       try {
         await p.mkdir(d.parent, d.name)
@@ -81,7 +84,7 @@ export function uploadJob(nas: GetNas, dest: string, roots: string[], policy: Po
     progress(0, total)
     for (const f of files) {
       signal.throwIfAborted()
-      const path = `${f.dir}/${f.name}`
+      const path = under(f.dir, f.name)
       // NAS는 건너뛰어도 성공으로 답한다. 원본을 지울 때는 정말 올렸는지 알아야 한다
       const skip = move && policy === 'skip' && !finished.has(path) && (await p.stat(path).then(() => true, () => false))
       if (!finished.has(path) && !skip) {
@@ -201,12 +204,12 @@ export function relayJob(from: GetNas, items: FileItem[], to: GetNas, dest: stri
       signal.throwIfAborted()
       if (!item.isDir) return void files.push({ item, dir, name })
       dirs.push({ parent: dir, name })
-      for (const c of await listAll(a, item.path, signal)) await walk(c, `${dir}/${name}`, c.name)
+      for (const c of await listAll(a, item.path, signal)) await walk(c, under(dir, name), c.name)
     }
     for (const i of items) await walk(i, dest, names.get(i.path)!)
     for (const d of dirs) {
       signal.throwIfAborted()
-      const path = `${d.parent}/${d.name}`
+      const path = under(d.parent, d.name)
       if (made.has(path)) continue
       try {
         await b.mkdir(d.parent, d.name)
@@ -222,7 +225,7 @@ export function relayJob(from: GetNas, items: FileItem[], to: GetNas, dest: stri
     for (const f of files) {
       signal.throwIfAborted()
       // 건너뛸 파일은 받지 않는다. 옮길 때는 원본도 남긴다
-      const skip = policy === 'skip' && !finished.has(f.item.path) && (await b.stat(`${f.dir}/${f.name}`).then(() => true, () => false))
+      const skip = policy === 'skip' && !finished.has(f.item.path) && (await b.stat(under(f.dir, f.name)).then(() => true, () => false))
       if (!finished.has(f.item.path) && !skip) {
         await b.upload(f.dir, f.name, { size: f.item.size, mtime: f.item.mtime, open: () => relay(a, f.item, signal) },
           policy === 'keep' ? 'error' : policy, { signal, onProgress: (n) => progress(done + Math.min(n, f.item.size), total) })

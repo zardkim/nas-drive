@@ -133,6 +133,9 @@ for (const lang of ['ko', 'en'] as const) {
     await page.locator('dialog input[autocomplete]').nth(1).fill('mynas.synology.me')
     await page.locator('dialog input[autocomplete]').nth(2).fill('jeju')
     await shot('connect', near((await page.locator('dialog').boundingBox())!, [16, 16, 16, 16]))
+    await page.locator('dialog').getByRole('radio', { name: 'OneDrive' }).check()
+    await page.locator('dialog input[autocomplete]').nth(1).fill('3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c')
+    await shot('cloud', near((await page.locator('dialog').boundingBox())!, [16, 16, 16, 16]))
     await page.keyboard.press('Escape')
     // 받은 것과 올린 것이 하나씩 있는 전송 목록
     await app.evaluate(({ dialog }, f) => { dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [f] })) as typeof dialog.showOpenDialog }, join(trip, w.memo))

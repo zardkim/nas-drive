@@ -1,12 +1,11 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { fullAddress } from '../shared/address.ts'
 import type { About, ConnectionView, Link, Settings, State } from '../shared/api.ts'
 import { themeKey, type ThemeKey } from '../shared/themes.ts'
 import { UpdateButton } from './dialogs.tsx'
 import { date } from './format.ts'
 import { Icon, Logo, type IconName } from './icons.tsx'
 import { Preview } from './Scene.tsx'
-import { nasColor, STATUS } from './Sidebar.tsx'
+import { nasColor, placeAddress, STATUS } from './Sidebar.tsx'
 import { Badge, Check, count, PagesDialog, Row, Toggle, type NoticeKind } from './ui.tsx'
 import { t } from '../shared/i18n.ts'
 
@@ -87,7 +86,7 @@ export function SettingsPage(p: Props) {
         const x = c.index
         const n = t('{0}개', count(x.count))
         return (
-          <Row key={c.id} icon="nas" color={nasColor(c, dark)} label={c.name} error={!!x.error} hint={x.error ?? (x.state === 'building' ? t('만드는 중, {0}', n) : x.state === 'ready' ? t('{0}, {1}에 완료', n, date(x.at, true)) : t('아직 없습니다'))}>
+          <Row key={c.id} icon={c.cloud ? 'cloud' : 'nas'} color={nasColor(c, dark)} label={c.name} error={!!x.error} hint={x.error ?? (x.state === 'building' ? t('만드는 중, {0}', n) : x.state === 'ready' ? t('{0}, {1}에 완료', n, date(x.at, true)) : t('아직 없습니다'))}>
             {x.state === 'building' ? <button type="button" aria-label={t('{0} 색인 멈추기', c.name)} onClick={() => p.attempt(() => window.nas.stopIndex(c.id))}><Icon name="close" size={14} />{t('멈추기')}</button>
               : <button type="button" aria-label={t('{0} 색인 만들기', c.name)} disabled={c.status !== 'connected'} onClick={() => p.attempt(() => window.nas.buildIndex(c.id))}><Icon name="refresh" size={14} />{x.state === 'ready' ? t('다시 만들기') : t('만들기')}</button>}
           </Row>
@@ -170,7 +169,7 @@ function NasSection(p: Props) {
     <>
       {connections.map((c) => (
         <div key={c.id} className="setting">
-          <Badge icon="nas" color={nasColor(c, p.dark)} /><div className="say"><div><div>{c.name}</div><p className="sub">{fullAddress(c)}, {c.account}, {t(STATUS[c.status])}</p></div></div>
+          <Badge icon={c.cloud ? 'cloud' : 'nas'} color={nasColor(c, p.dark)} /><div className="say"><div><div>{c.name}</div><p className="sub">{placeAddress(c)}, {c.account}, {t(STATUS[c.status])}</p></div></div>
           <div className="control"><button type="button" aria-label={t('{0} 진단', c.name)} disabled={busy || c.status !== 'connected'} onClick={() => run(async () => setReport({ name: c.name, text: await window.nas.diagnose(c.id) }))}><Icon name="pulse" size={14} />{t('진단')}</button><button type="button" aria-label={t('{0} 수정', c.name)} onClick={() => p.onEdit(c)}>{t('수정')}</button><button type="button" aria-label={t('{0} 제거', c.name)} className="danger" onClick={() => p.onRemove(c)}>{t('제거')}</button></div>
         </div>
       ))}

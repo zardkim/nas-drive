@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { LOCAL } from '../shared/api.ts'
 import type { ConnectionView, FileItem, Found, JobView, Place, Policy, Settings, Staged, State } from '../shared/api.ts'
-import { fullAddress } from '../shared/address.ts'
 import { canOpenOutside, fileUrl, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, UpdateButton } from './dialogs.tsx'
@@ -12,7 +11,7 @@ import { FileInfo } from './Preview.tsx'
 import { HelpPage } from './Help.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
-import { localView, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
+import { localView, placeAddress, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
 import { Tooltips } from './Tooltip.tsx'
 import { KIND, percent, Transfers } from './Transfers.tsx'
 import { count, Empty, IconButton, Notice, PopupMenu, Segmented, useMedia, type DropProps, type MenuItem, type NoticeKind } from './ui.tsx'
@@ -237,7 +236,8 @@ export function App({ first }: { first: State }) {
   // ---- 작업 ----
   const [clip, setClip] = useState<Clip>()
   const [viewing, setViewing] = useState<Viewing>()
-  const writable = online && path !== '/'
+  // 클라우드는 맨 위에도 파일을 넣는다. NAS는 공유 폴더 안에서부터 쓴다
+  const writable = online && (path !== '/' || !!connection?.cloud)
   const uploadable = writable && !isLocal
   const copyPath = (at = path, from = conn) => attempt(async () => {
     await nas.copyText(from === LOCAL && at !== '/' ? await nas.realPath(at) : at)
@@ -390,7 +390,7 @@ export function App({ first }: { first: State }) {
       ...(!many && (i.isDir || openKind(i.name)) ? [{ label: t('열기'), icon: 'open' as const, keys: 'Enter', run: () => latest.current.act.open(i) }] : []),
       ...(!many && i.isDir ? [{ label: t('새 탭에서 열기'), icon: 'tabs' as const, run: () => latest.current.act.open(i, true) }] : []),
       ...(!many && !i.isDir && openKind(i.name) !== 'app' && canOpenOutside(i.name) ? [{ label: t('기본 앱으로 열기'), icon: 'computer' as const, run: () => latest.current.act.outside(i) }] : []),
-      isLocal ? { label: t('폴더에서 보기'), icon: 'folder', run: () => latest.current.act.download() } : { label: t('다운로드'), icon: 'download', off: path === '/', run: () => latest.current.act.download() }, null,
+      isLocal ? { label: t('폴더에서 보기'), icon: 'folder', run: () => latest.current.act.download() } : { label: t('다운로드'), icon: 'download', off: path === '/' && !connection?.cloud, run: () => latest.current.act.download() }, null,
       { label: t('복사'), icon: 'copy', keys: K('Ctrl+C', '⌘C'), off: !writable, run: () => latest.current.act.copy(false) }, { label: t('잘라내기'), icon: 'cut', keys: K('Ctrl+X', '⌘X'), off: !writable, run: () => latest.current.act.copy(true) },
       ...(many ? [] : [{ label: t('경로 복사'), icon: 'link' as const, run: () => copyPath(i.path) }]), ...(!many && i.isDir ? [starItem({ conn, path: i.path })] : []), null,
       { label: t('이름 변경'), icon: 'rename', keys: 'F2', off: !writable || many, run: () => latest.current.act.rename() }, { label: t('삭제'), icon: 'remove', keys: K('Delete', '⌘⌫'), off: !writable, run: () => latest.current.act.remove() }, null,
@@ -420,7 +420,7 @@ export function App({ first }: { first: State }) {
     e.stopPropagation()
     setMenu({ x: e.clientX, y: e.clientY, items: [
       ...(i.isDir || openKind(i.name) ? [{ label: t('열기'), icon: 'open' as const, keys: 'Enter', run: () => openFound(i, all) }] : []), { label: t('위치 열기'), icon: 'folder', run: () => placeOf(i) },
-      { label: t('다운로드'), icon: 'download', off: parentOf(i.path) === '/', run: () => act.download([i], i.conn) }, { label: t('경로 복사'), icon: 'link', run: () => copyPath(i.path, i.conn) }, null, { label: t('새로 고침'), icon: 'refresh', keys: 'F5', off: !online, run: reload },
+      { label: t('다운로드'), icon: 'download', off: parentOf(i.path) === '/' && !places.find((c) => c.id === i.conn)?.cloud, run: () => act.download([i], i.conn) }, { label: t('경로 복사'), icon: 'link', run: () => copyPath(i.path, i.conn) }, null, { label: t('새로 고침'), icon: 'refresh', keys: 'F5', off: !online, run: reload },
     ] })
   }
   const removeNas = (c: ConnectionView) => confirm(t('목록에서 제거할까요?'), t('{0}의 연결 정보를 이 컴퓨터에서 지웁니다. NAS의 파일은 그대로 있습니다.', c.name), t('제거'), () => attempt(() => nas.removeConnection(c.id)))
@@ -448,7 +448,7 @@ export function App({ first }: { first: State }) {
   const springing = useRef<{ key: number; timer: number } | undefined>(undefined)
   const onDrag = (index: number, e: DragEvent) => {
     const i = items[index]
-    if (!i || !online || path === '/') return e.preventDefault()
+    if (!i || !writable) return e.preventDefault()
     const paths = selected.has(i.path) ? picked.map((x) => x.path) : [i.path]
     if (!selected.has(i.path)) { setSelected(new Set([i.path])); setCursor(index) }
     dragged.current = { conn, paths, move: false }
@@ -464,7 +464,7 @@ export function App({ first }: { first: State }) {
   const dragEnd = () => { dragged.current = undefined; setOver(undefined) }
   const dropMode = (e: DragEvent, to: Place) => {
     const c = places.find((x) => x.id === to.conn)
-    if (to.path === '/' || c?.status !== 'connected') return
+    if ((to.path === '/' && !c?.cloud) || c?.status !== 'connected') return
     const d = dragged.current
     if (!d || !e.dataTransfer.types.includes(DRAG)) return e.dataTransfer.types.includes('Files') && to.conn !== LOCAL ? 'upload' : undefined
     // 자기 안이나 원래 있던 폴더에는 놓지 않는다
@@ -546,7 +546,7 @@ export function App({ first }: { first: State }) {
           {tabs.map((x) => { const c = places.find((y) => y.id === x.at.conn); const top = x.at.path === '/'; return (
             <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}${over && x.key !== tab.key && over.conn === x.at.conn && over.path === x.at.path ? ' over' : ''}`} {...dropTo(x.at, x.key)} style={tabTint(c, dark)} data-tip={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
               <button type="button" className="go" aria-pressed={x.key === tab.key} onClick={() => setActive(x.key)}>
-                <PlaceIcon of={c} size={15} dark={dark} /><b>{!top ? nameOf(x.at.path) : c?.id === LOCAL ? c.name : t('공유 폴더')}</b>{!(top && c?.id === LOCAL) && <small>{c?.name}</small>}
+                <PlaceIcon of={c} size={15} dark={dark} /><b>{!top ? nameOf(x.at.path) : c?.id === LOCAL || c?.cloud ? c.name : t('공유 폴더')}</b>{!(top && (c?.id === LOCAL || c?.cloud)) && <small>{c?.name}</small>}
               </button>
               {tabs.length > 1 && <button type="button" className="x" aria-label={t('탭 닫기')} onClick={() => closeTab(x.key)}><Icon name="close" size={12} /></button>}
             </div>
@@ -601,7 +601,7 @@ export function App({ first }: { first: State }) {
             <dl>
               {sel ? <><dt>{t('종류')}</dt><dd>{kind(sel)}</dd><dt>{t('수정일')}</dt><dd>{date(sel.mtime, settings.relativeDate)}</dd></>
                 : picked.length ? <><dt>{t('파일 합계')}</dt><dd>{size(total)}</dd></>
-                : path === '/' && connection && !isLocal ? <><dt>{t('주소')}</dt><dd>{fullAddress(connection)}</dd><dt>{t('계정')}</dt><dd>{connection.account}</dd></> : null}
+                : path === '/' && connection && !isLocal ? <><dt>{connection.cloud ? t('서비스') : t('주소')}</dt><dd>{placeAddress(connection)}</dd><dt>{t('계정')}</dt><dd>{connection.account}</dd></> : null}
               {path !== '/' && <><dt>{t('위치')}</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
             </dl>
           </>}

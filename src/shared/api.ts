@@ -2,6 +2,7 @@
 import type { FileItem } from '../nas/types.ts'
 import type { Lang } from './i18n.ts'
 import type { Protocol } from './address.ts'
+import type { CloudKind } from './cloud.ts'
 export type { FileItem }
 /** 내 컴퓨터. NAS의 id와 같은 자리에 쓴다 */
 export const LOCAL = 'local'
@@ -46,6 +47,8 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {
   id: string; name: string; protocol: Protocol; host: string; port: number; account: string
   save: boolean; useOtp: boolean; remember: boolean; color: number; status: ConnectionStatus; error?: string; index: IndexView
+  /** 클라우드면 서비스와 등록한 앱의 클라이언트 ID. account는 로그인한 계정 */
+  cloud?: CloudKind; clientId?: string
 }
 /** at: 마지막으로 다 읽은 시각. 0이면 아직 없다 */
 export type IndexView = { state: 'none' | 'building' | 'ready'; count: number; at: number; folders?: number; error?: string }
@@ -72,6 +75,8 @@ export type ConnectionInput = {
   /** 사용자가 승인한 인증서 지문 */
   approve?: string
 }
+/** login이 false면 이름과 색만 바꾼다. 비밀키는 비워 두면 저장된 것을 쓴다 */
+export type CloudInput = { id?: string; kind: CloudKind; name: string; color?: number; clientId: string; clientSecret?: string; login: boolean }
 export type Certificate = { fingerprint: string; subject: string; validTo: string; changed: boolean }
 export type ConnectResult =
   | { ok: true; id: string }
@@ -103,6 +108,9 @@ export type Api = {
   state(): Promise<State>
   setSettings(patch: Partial<Settings>): Promise<void>
   connect(input: ConnectionInput): Promise<ConnectResult>
+  /** 기본 브라우저에서 로그인한다. 로그인을 마치거나 취소할 때까지 기다린다 */
+  cloudLogin(input: CloudInput): Promise<ConnectResult>
+  cancelLogin(): Promise<void>
   reconnect(id: string): Promise<void>
   removeConnection(id: string): Promise<void>
   list(id: string, path: string): Promise<FileItem[]>

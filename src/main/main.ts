@@ -10,6 +10,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nati
 import { LOCAL } from '../shared/api.ts'
 import type { Api, Command, FileItem, License, Policy, Settings, State } from '../shared/api.ts'
 import { parseAddress, portIn } from '../shared/address.ts'
+import { isCloud } from '../shared/cloud.ts'
 import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { LocalProvider, systemRoots } from '../nas/local.ts'
@@ -84,6 +85,7 @@ async function start(): Promise<void> {
   connections = new Connections(store, crypto, `NAS Drive (${hostname()})`, changed, (id) => { if (store.data.settings.autoIndex) void search.auto(id).catch(() => {}) })
   // 개발 중에만 시험용 폴더를 쓴다
   const places = !app.isPackaged && process.env.NAS_DRIVE_TEST_FOLDER ? [process.env.NAS_DRIVE_TEST_FOLDER] : (['home', 'desktop', 'documents', 'downloads'] as const).flatMap((n) => { try { return [app.getPath(n)] } catch { return [] } })
+  if (!app.isPackaged && process.env.NAS_DRIVE_TEST_CLOUD) connections.cloudTest = process.env.NAS_DRIVE_TEST_CLOUD
   local = connections.local = new LocalProvider(() => systemRoots(places, process.platform, userInfo().username), (path) => shell.trashItem(path))
   search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed)
   ffmpeg = app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`)
@@ -329,6 +331,11 @@ const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   lastTabs: (x) => spots(x, 50), favorites: (x) => spots(x, 200),
 }
 let peek: AbortController | undefined
+let signing: AbortController | undefined
+/** 지울 수 있고 옮길 수 있는 경로. NAS는 공유 폴더 자체를, 내 컴퓨터는 드라이브 자체를 건드리지 않는다 */
+const movable = (id: string, path: string) => (connections.views().find((c) => c.id === id)?.cloud ? /^\/[^/]+/ : /^\/[^/]+\/./).test(path)
+/** 파일을 넣을 수 있는 폴더 */
+const into = (id: string, path: string) => path.startsWith('/') && (path === '/' ? !!connections.views().find((c) => c.id === id)?.cloud : movable(id, `${path}/x`))
 const policyOf = (x: unknown): Policy => oneOf(x, 'error', 'overwrite', 'skip', 'keep')
 const title = (names: string[]): string => names.length > 1 ? t('{0} 외 {1}개', names[0], names.length - 1) : (names[0] ?? '')
 const last = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
@@ -383,6 +390,33 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     }
     return r
   },
+  async cloudLogin(i) {
+    if (!isCloud(i.kind)) throw new Error('잘못된 요청입니다')
+    const clientId = text(i.clientId).trim()
+    if (!/^[\w.-]{8,200}$/.test(clientId)) throw new Error('클라이언트 ID를 확인하세요')
+    const id = i.id ? text(i.id) : undefined
+    const old = connections.views().find((c) => c.id === id)
+    signing?.abort()
+    const ctl = (signing = new AbortController())
+    try {
+      const r = await connections.cloud({
+        ...(id ? { id } : {}), kind: i.kind, name: text(i.name), clientId, ...(i.clientSecret ? { clientSecret: text(i.clientSecret).trim() } : {}),
+        color: NAS_COLORS[Number(i.color)] ? Number(i.color) : undefined, login: i.login === true,
+      }, async (url) => { if (url.startsWith('https://') || connections.cloudTest) await shell.openExternal(url) }, { title: 'NAS Drive', ok: t('로그인했습니다. 이 창을 닫고 NAS Drive로 돌아가세요.'), fail: t('로그인하지 못했습니다. NAS Drive에서 다시 시도하세요.') }, ctl.signal)
+      if (i.login === true) { win?.show(); win?.focus() }
+      if (!r.ok) return { ...r, message: tr(r.message) }
+      // 다른 계정으로 다시 로그인했으면 전에 모은 파일 이름을 보여 주지 않는다
+      const now = connections.views().find((c) => c.id === r.id)
+      if (old && now && old.account !== now.account) {
+        await search.forget(r.id)
+        if (store.data.settings.autoIndex) void search.auto(r.id).catch(() => {})
+      }
+      return r
+    } finally {
+      if (signing === ctl) signing = undefined
+    }
+  },
+  cancelLogin: async () => signing?.abort(),
   reconnect: (id) => connections.reconnect(text(id)),
   async removeConnection(id) {
     jobs.cancelAll(text(id))
@@ -452,7 +486,7 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const to = text(dest)
     const p = policyOf(policy)
     // 공유 폴더나 드라이브 자체는 옮기지 않는다
-    if (!list.length || [...list, `${to}/x`].some((x) => !/^\/[^/]+\/./.test(x))) throw new Error('잘못된 요청입니다')
+    if (!list.length || list.some((x) => !movable(id, x)) || !into(other, to)) throw new Error('잘못된 요청입니다')
     const name = title(list.map(last))
     if (text(id) !== text(other)) {
       connections.provider(id)
@@ -485,7 +519,7 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   async remove(id, paths) {
     const list = texts(paths)
     // 공유 폴더 자체는 지우지 않는다
-    if (!list.length || list.some((p) => !/^\/[^/]+\/./.test(p))) throw new Error('공유 폴더는 삭제할 수 없습니다')
+    if (!list.length || list.some((p) => !movable(id, p))) throw new Error('공유 폴더는 삭제할 수 없습니다')
     connections.provider(text(id))
     jobs.add('delete', id, title(list.map(last)), ({ signal, progress }) => connections.provider(id).remove(list, { signal, onProgress: progress }))
   },

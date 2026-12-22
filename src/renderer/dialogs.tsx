@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/api.ts'
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
+import { CLOUDS, REDIRECT, type CloudKind } from '../shared/cloud.ts'
 import { OtpInput } from './OtpInput.tsx'
 import { Check, Modal } from './ui.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
@@ -75,7 +76,90 @@ export function ConflictDialog({ names, keep, onPick, onClose }: { names: string
   )
 }
 
-export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: ConnectionView; others: ConnectionView[]; dark: boolean; onDone: (id: string) => void; onClose: () => void }) {
+type Kind = 'nas' | CloudKind
+/** 새로 추가할 때 NAS와 클라우드 중에 고른다 */
+function KindPick({ kind, onKind }: { kind: Kind; onKind: (k: Kind) => void }) {
+  return (
+    <fieldset className="protocol"><legend>{t('연결할 곳')}</legend>
+      {([['nas', 'Synology NAS'], ...Object.entries(CLOUDS).map(([k, c]) => [k, c.name])] as [Kind, string][]).map(([v, text]) => <label key={v} className="check"><input type="radio" name="kind" checked={kind === v} onChange={() => onKind(v)} />{text}</label>)}
+    </fieldset>
+  )
+}
+function ColorPick({ color, dark, onColor }: { color: number; dark: boolean; onColor: (c: number) => void }) {
+  return (
+    <fieldset className="colors"><legend>{t('아이콘 색')}</legend>
+      {NAS_COLORS.map((c, i) => <label key={c.name} data-tip={t(c.name)}><input type="radio" name="color" aria-label={t(c.name)} checked={color === i} onChange={() => onColor(i)} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
+    </fieldset>
+  )
+}
+
+type DialogProps = { edit?: ConnectionView; others: ConnectionView[]; dark: boolean; onDone: (id: string) => void; onClose: () => void }
+
+/** 클라우드: 기본 브라우저에서 로그인하면 돌아와 연결된다 */
+function CloudDialog({ kind, edit, others, dark, onKind, onDone, onClose }: DialogProps & { kind: CloudKind; onKind: (k: Kind) => void }) {
+  const info = CLOUDS[kind]
+  const [f, setF] = useState({ name: edit?.name ?? '', clientId: edit?.clientId ?? others.find((c) => c.cloud === kind && c.clientId)?.clientId ?? '', clientSecret: '', color: edit?.color ?? freeColor(others.map((c) => c.color)) })
+  const [error, setError] = useState('')
+  const [waiting, setWaiting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false; void window.nas.cancelLogin() }
+  }, [])
+  const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }))
+  const run = async (login: boolean) => {
+    setBusy(true)
+    setWaiting(login)
+    setError('')
+    try {
+      const r = await window.nas.cloudLogin({ ...(edit ? { id: edit.id } : {}), kind, name: f.name, clientId: f.clientId.trim(), ...(f.clientSecret ? { clientSecret: f.clientSecret } : {}), color: f.color, login })
+      if (!alive.current) return
+      if (r.ok) return onDone(r.id)
+      setError(r.message)
+    } catch (e) {
+      if (alive.current) setError((e as Error).message)
+    }
+    if (alive.current) { setBusy(false); setWaiting(false) }
+  }
+  if (waiting) {
+    return (
+      <Modal title={t('브라우저에서 로그인하세요')} onClose={() => void window.nas.cancelLogin()}>
+        <p>{t('{0} 로그인 페이지를 기본 브라우저에 열었습니다. 로그인하고 권한을 허락하면 자동으로 돌아옵니다.', info.name)}</p>
+        <div className="actions"><button type="button" onClick={() => void window.nas.cancelLogin()} autoFocus>{t('취소')}</button></div>
+      </Modal>
+    )
+  }
+  const changed = !!edit && f.clientId.trim() !== edit.clientId
+  return (
+    <Modal title={edit ? t('{0} 연결 정보', info.name) : t('클라우드 추가')} onClose={onClose}>
+      <p className="sub">{t('개인 계정만 연결합니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
+      <form onSubmit={(e) => { e.preventDefault(); void run(true) }}>
+        <div className="fields">
+          {!edit && <KindPick kind={kind} onKind={onKind} />}
+          <label style={{ gridColumn: 'span 6' }}>{t('표시 이름')}<input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={info.name} autoComplete="off" spellCheck={false} autoFocus={!edit} /></label>
+          <label style={{ gridColumn: `span ${info.secret ? 3 : 6}` }}>{t('클라이언트 ID')}<input value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} required autoComplete="off" spellCheck={false} /></label>
+          {info.secret && <label style={{ gridColumn: 'span 3' }}>{t('클라이언트 비밀키')}<input type="password" value={f.clientSecret} onChange={(e) => set({ clientSecret: e.target.value })} placeholder={edit && !changed ? t('바꿀 때만 입력') : ''} required={!edit || changed} autoComplete="off" /></label>}
+          <p className="sub hint">{t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요. 자세한 방법은 도움말의 \'클라우드 연결\'을 보세요.', info.name, REDIRECT)}</p>
+        </div>
+        <ColorPick color={f.color} dark={dark} onColor={(color) => set({ color })} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions">
+          <button type="button" onClick={onClose}>{t('취소')}</button>
+          {edit && <button type="button" disabled={busy || changed} onClick={() => void run(false)}>{t('저장')}</button>}
+          <button className="primary" disabled={busy}>{edit ? t('다시 로그인') : t('브라우저로 로그인')}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+export function ConnectDialog(p: DialogProps) {
+  const [kind, setKind] = useState<Kind>(p.edit?.cloud ?? 'nas')
+  return kind === 'nas' ? <NasDialog {...p} onKind={setKind} /> : <CloudDialog {...p} kind={kind} onKind={setKind} />
+}
+
+function NasDialog({ edit, others, dark, onDone, onClose, onKind }: DialogProps & { onKind: (k: Kind) => void }) {
   const [f, setF] = useState({ name: edit?.name ?? '', protocol: edit?.protocol ?? ('https' as Protocol), host: edit ? addressText(edit) : '', port: String(edit?.protocol === 'http' ? edit.port : 5000), account: edit?.account ?? '', password: '', otp: '', save: edit?.save ?? true, useOtp: edit?.useOtp ?? false, remember: edit?.remember ?? false, color: edit?.color ?? freeColor(others.map((c) => c.color)) })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -146,6 +230,7 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
       <p className="sub">{t('Synology DSM 7 이상에 연결합니다.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
         <div className="fields">
+          {!edit && <KindPick kind="nas" onKind={onKind} />}
           {field(t('표시 이름'), 'name', 6, t('예: 집 NAS'), { autoFocus: !edit })}
           <fieldset className="protocol"><legend>{t('연결 방식')}</legend>
             {([['https', 'https'], ['http', 'http'], ['quickconnect', 'QuickConnect']] as const).map(([v, text]) => <label key={v} className="check"><input type="radio" name="protocol" checked={f.protocol === v} onChange={() => { approved.current = undefined; set({ protocol: v }) }} />{text}</label>)}
@@ -165,9 +250,7 @@ export function ConnectDialog({ edit, others, dark, onDone, onClose }: { edit?: 
             <p className="sub hint">{!f.save ? t('로그인 정보를 저장해야 고를 수 있습니다.') : f.remember ? t('다음부터 OTP 없이 연결합니다.') : t('앱을 켤 때마다 OTP를 묻습니다.')}</p>
           </div>
         )}
-        <fieldset className="colors"><legend>{t('아이콘 색')}</legend>
-          {NAS_COLORS.map((c, i) => <label key={c.name} data-tip={t(c.name)}><input type="radio" name="color" aria-label={t(c.name)} checked={f.color === i} onChange={() => set({ color: i })} /><span style={{ background: dark ? c.dark : c.light }} /></label>)}
-        </fieldset>
+        <ColorPick color={f.color} dark={dark} onColor={(color) => set({ color })} />
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions"><button type="button" onClick={onClose}>{t('취소')}</button><button className="primary" disabled={busy}>{busy ? t('연결하는 중') : t('연결')}</button></div>
       </form>

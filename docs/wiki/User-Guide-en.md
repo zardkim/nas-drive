@@ -20,6 +20,30 @@ If the certificate isn't publicly trusted, the app asks you to check it. Approve
 
 **OTP:** If the account uses 2-factor authentication, turn on **Use OTP** and enter the 6-digit code. With **Don't ask again on this device** on, you won't be asked next time.
 
+## Connect OneDrive
+
+![Add cloud window](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/cloud-en.png)
+
+Add a personal OneDrive account like a NAS. Work or school accounts aren't supported. Browsing, uploading and downloading, drag and drop, and copying between it and your NAS or computer all work.
+
+**Once: register an app with Microsoft**
+
+1. In the Microsoft Entra admin center or the Azure portal, choose **App registrations > New registration**. If it doesn't open with a personal account, you may need to create a free Azure account first.
+2. For **Supported account types**, choose **Personal Microsoft accounts only**.
+3. For **Redirect URI**, choose **Public client/native (mobile & desktop)** and enter `http://localhost:53980/`.
+4. Copy the **Application (client) ID** from the Overview page. You don't need a client secret.
+
+**Add it**
+
+1. In **Add NAS**, choose **OneDrive** and enter the client ID. It's filled in for you next time.
+2. Click **Sign in with browser** to open your default browser. Sign in and allow access, and you'll come back to the app with the account in the list on the left.
+
+- The app never sees your password. Only the token received after signing in is stored, encrypted, on this computer.
+- If you get signed out, the list shows **Sign-in required**. Click the name to sign in again.
+- Files deleted from OneDrive can be restored from the OneDrive recycle bin.
+- Clouds aren't included when you export NAS settings. Sign in again on the other computer.
+- While you sign in, the app waits for the browser on port 53980 of this computer. If another program is using that port, you can't sign in.
+
 ## Window and toolbars
 
 Press F1 in the app to see the same help.

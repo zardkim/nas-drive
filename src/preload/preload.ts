@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Api, Bridge, Command, Staged, State } from '../shared/api.ts'
 
-const NAMES = ['state', 'setSettings', 'connect', 'reconnect', 'removeConnection', 'list', 'mkdir', 'rename', 'existing', 'pickUpload', 'pickDownload', 'upload', 'download', 'transfer', 'remove', 'openOutside', 'reveal', 'realPath', 'copyText', 'cancelJob', 'retryJob', 'removeJob', 'revealJob', 'clearJobs', 'search', 'buildIndex', 'stopIndex', 'media', 'mediaInfo', 'docPreview', 'diagnose', 'about', 'openLink', 'checkUpdate', 'runUpdate', 'setAutoStart', 'pickDownloadFolder', 'exportNas', 'pickImport', 'importNas'] as const satisfies (keyof Api)[]
+const NAMES = ['state', 'setSettings', 'connect', 'cloudLogin', 'cancelLogin', 'reconnect', 'removeConnection', 'list', 'mkdir', 'rename', 'existing', 'pickUpload', 'pickDownload', 'upload', 'download', 'transfer', 'remove', 'openOutside', 'reveal', 'realPath', 'copyText', 'cancelJob', 'retryJob', 'removeJob', 'revealJob', 'clearJobs', 'search', 'buildIndex', 'stopIndex', 'media', 'mediaInfo', 'docPreview', 'diagnose', 'about', 'openLink', 'checkUpdate', 'runUpdate', 'setAutoStart', 'pickDownloadFolder', 'exportNas', 'pickImport', 'importNas'] as const satisfies (keyof Api)[]
+// 새 기능을 Api에 넣고 여기에 빠뜨리면 컴파일하지 않는다
+const everything: Exclude<keyof Api, (typeof NAMES)[number]> extends never ? true : never = true
+void everything
 async function call(name: string, ...args: unknown[]): Promise<unknown> {
   const r = (await ipcRenderer.invoke('api', name, ...args)) as { value?: unknown; error?: string }
   if (r.error !== undefined) throw new Error(r.error)
