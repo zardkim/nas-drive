@@ -64,7 +64,7 @@ export function Sidebar(p: Props) {
           </div>
         )
       })}
-      <button type="button" className="new" data-tip={t('Synology NAS나 OneDrive를 목록에 추가합니다')} onClick={p.onAdd}><Icon name="plus" size={15} />{t('NAS 추가')}</button>
+      <button type="button" className="new" data-tip={t('Synology NAS나 클라우드를 목록에 추가합니다')} onClick={p.onAdd}><Icon name="plus" size={15} />{t('드라이브 추가')}</button>
     </aside>
   )
 }

@@ -516,7 +516,7 @@ export function App({ first }: { first: State }) {
   const building = connections.filter((c) => c.index.state === 'building')
   const scope = searchIn === 'all' ? connections : connections.filter((c) => c.id === conn)
   let content: ReactNode
-  if (!connections.length && !isLocal) content = <Empty title={t('NAS를 추가하세요')} text={t('여러 대를 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('NAS 추가')}</button></Empty>
+  if (!connections.length && !isLocal) content = <Empty title={t('드라이브를 추가하세요')} text={t('Synology NAS나 클라우드를 여러 개 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('드라이브 추가')}</button></Empty>
   else if (searching) content = <Results query={filter} scope={scope} single={searchIn === 'all' ? undefined : conn} settings={settings} dark={dark} onFound={setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
   else if (!connection || connection.status === 'connecting') content = <Empty title={t('연결하는 중입니다')} text={connection?.name ?? ''} />
   else if (connection.status === 'login') content = <Empty title={t('로그인이 필요합니다')} text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>{t('로그인')}</button></Empty>

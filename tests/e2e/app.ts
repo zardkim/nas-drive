@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core'
 import { docx, ole, xlsx } from '../files.ts'
 import { startMock } from '../mock-dsm.ts'
+import { mockCloud } from '../mock-clouds.ts'
 import { startGraph } from '../mock-graph.ts'
 
 const shots = process.env.SHOTS ?? ''
@@ -20,7 +21,8 @@ const home = await startMock({ otp: '123456' })
 const office = await startMock()
 // 파일을 주소로 달라고 하면 막는 NAS
 const cabin = await startMock({ plain: true, quirk: 'block-get' })
-const cloud = await startGraph()
+const google = mockCloud('google')
+const cloud = await startGraph({ also: [google] })
 for (const d of ['1일차 성산', '2일차 협재', '동영상 원본']) await mkdir(join(home.root, 'photo', '2026 제주 여행', d), { recursive: true })
 for (const [n, s] of [['성산일출봉_01.jpg', 8_400_000], ['성산일출봉_02.jpg', 7_900_000], ['성산일출봉_10.jpg', 7_000_000], ['여행 경비.xlsx', 42_000], ['일정표.docx', 86_000], ['메모.txt', 3000]] as const) await writeFile(join(home.root, 'photo', '2026 제주 여행', n), Buffer.alloc(s))
 const media = join(home.root, 'photo', '자료')
@@ -106,7 +108,7 @@ const until = async (f: () => Promise<boolean>) => {
 try {
   await launch()
   await step('첫 NAS 추가: 인증서 승인과 OTP', async () => {
-    await page.getByRole('main').getByRole('button', { name: 'NAS 추가' }).click()
+    await page.getByRole('main').getByRole('button', { name: '드라이브 추가' }).click()
     await page.getByLabel('표시 이름').fill('집 NAS')
     assert.equal(await page.getByLabel('포트').count(), 0)
     await page.getByLabel('주소').fill(`https://${home.host}:${home.port}/`)
@@ -177,7 +179,7 @@ try {
     await row('photo').waitFor()
   })
   await step('두 번째 NAS 추가', async () => {
-    await page.getByLabel('NAS 목록').getByRole('button', { name: 'NAS 추가' }).click()
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '드라이브 추가' }).click()
     await page.getByLabel('표시 이름').fill('사무실 NAS')
     assert.equal(await page.getByLabel('OTP 번호').count(), 0)
     await page.getByLabel('주소').fill(`${office.host}:${office.port}`)
@@ -393,7 +395,7 @@ try {
     await until(async () => existsSync(join(work, 'down', '설치.exe')))
   })
   await step('http NAS 추가와 매번 OTP 묻기', async () => {
-    await page.getByLabel('NAS 목록').getByRole('button', { name: 'NAS 추가' }).click()
+    await page.getByLabel('NAS 목록').getByRole('button', { name: '드라이브 추가' }).click()
     await page.getByLabel('표시 이름').fill('별장 NAS')
     await page.getByLabel('계정').fill(cabin.account)
     await page.getByLabel('비밀번호').fill(cabin.password)
@@ -696,8 +698,9 @@ try {
     await writeFile(join(cloud.root, '클라우드 메모.txt'), '구름 위의 메모')
     // 브라우저 대신 로그인 주소를 따라간다. 가짜 로그인 페이지는 바로 앱으로 돌려보낸다
     await app.evaluate(({ shell }) => { shell.openExternal = async (url: string) => { await (await fetch(url)).text() } })
-    await button('NAS 추가').click()
+    await button('드라이브 추가').click()
     const d = page.getByRole('dialog')
+    await d.getByRole('radio', { name: '클라우드' }).check()
     await d.getByRole('radio', { name: 'OneDrive' }).check()
     await d.getByLabel('클라이언트 ID').fill('잘못된 ID')
     await d.getByRole('button', { name: '브라우저로 로그인' }).click()
@@ -740,6 +743,35 @@ try {
     await side.getByRole('button', { name: '내 원드라이브' }).waitFor({ state: 'detached' })
 
     // 다음 단계는 내 컴퓨터의 '내 폴더'에서 시작한다
+    await side.getByRole('button', { name: '내 컴퓨터' }).click()
+    await row('보낼 것').waitFor()
+  })
+
+  await step('Google Drive: 서비스를 골라 비밀키와 함께 로그인하고, Google 문서를 Word 파일로 연다', async () => {
+    const side = page.getByLabel('NAS 목록')
+    google.put('/회의록', '구글 문서 본문', 'application/vnd.google-apps.document')
+    google.put('/사진/바다.txt', '파도')
+    await button('드라이브 추가').click()
+    const d = page.getByRole('dialog')
+    await d.getByRole('radio', { name: '클라우드' }).check()
+    await d.getByRole('radio', { name: 'Google Drive' }).check()
+    await d.getByLabel('클라이언트 ID').fill(google.clientId)
+    await d.getByLabel('클라이언트 비밀키').fill('틀린 비밀키')
+    await d.getByRole('button', { name: '브라우저로 로그인' }).click()
+    await d.getByText('클라이언트 ID나 비밀키가 맞지 않습니다').waitFor()
+    await d.getByLabel('클라이언트 비밀키').fill(google.clientSecret!)
+    await d.getByRole('button', { name: '브라우저로 로그인' }).click()
+    await d.waitFor({ state: 'detached' })
+    await side.getByRole('button', { name: 'Google Drive' }).waitFor()
+    await row('회의록.docx').waitFor()
+    await row('사진').dblclick()
+    await row('바다.txt').dblclick()
+    await page.getByRole('dialog').locator('pre', { hasText: '파도' }).waitFor()
+    await page.keyboard.press('Escape')
+    await side.getByRole('button', { name: 'Google Drive' }).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '목록에서 제거' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: '제거' }).click()
+    await side.getByRole('button', { name: 'Google Drive' }).waitFor({ state: 'detached' })
     await side.getByRole('button', { name: '내 컴퓨터' }).click()
     await row('보낼 것').waitFor()
   })

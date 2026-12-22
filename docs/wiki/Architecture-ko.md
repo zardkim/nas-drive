@@ -22,13 +22,14 @@
 | `src/main/store.ts`, `portable.ts` | 설정 저장, 내보내기와 가져오기 |
 | `src/nas/synology.ts` | DSM File Station API |
 | `src/nas/quickconnect.ts` | QuickConnect 주소 찾기 |
-| `src/nas/onedrive.ts`, `oauth.ts` | OneDrive (Microsoft Graph)와 브라우저 로그인 (OAuth, PKCE) |
+| `src/nas/cloud.ts`, `oauth.ts` | 클라우드가 함께 쓰는 것 (토큰 갱신, 같은 이름 처리, 나눠 올리기, 경로를 ID로 바꾸기)과 브라우저 로그인 (OAuth, PKCE) |
+| `src/nas/onedrive.ts`, `gdrive.ts`, `dropbox.ts`, `box.ts` | OneDrive (Microsoft Graph), Google Drive (Drive API v3), Dropbox (API v2), Box (API 2.0) |
 | `src/nas/local.ts` | 내 컴퓨터를 NAS와 같은 모양으로 보여 주는 코드 |
 | `src/shared/` | 양쪽이 같이 쓰는 타입, 테마, 번역 |
 
 ## NAS를 다루는 공통 모양
 
-`src/nas/types.ts`의 `NasProvider`가 목록, 만들기, 이름 변경, 삭제, 복사, 업로드, 다운로드를 정합니다. 다른 회사의 NAS나 클라우드를 더하려면 이 모양을 구현합니다. OneDrive도 이 모양이라 복사, 전송, 검색, 미리보기를 NAS와 함께 씁니다.
+`src/nas/types.ts`의 `NasProvider`가 목록, 만들기, 이름 변경, 삭제, 복사, 업로드, 다운로드를 정합니다. 다른 회사의 NAS나 클라우드를 더하려면 이 모양을 구현합니다. 클라우드도 이 모양이라 복사, 전송, 검색, 미리보기를 NAS와 함께 씁니다.
 
 ## 전송
 

@@ -180,7 +180,7 @@ function NasSection(p: Props) {
           <div className="control"><button type="button" onClick={() => void window.nas.copyText(report.text).then(() => p.notify('success', t('진단 결과를 복사했습니다')), () => setError(t('복사하지 못했습니다. 글자를 직접 선택해 복사하세요')))}><Icon name="copy" size={14} />{t('복사')}</button><button type="button" onClick={() => setReport(undefined)}>{t('닫기')}</button></div>
         </div>
       )}
-      <Row icon="plus" label={t('NAS 추가')}><button type="button" onClick={p.onAdd}><Icon name="plus" size={15} />{t('추가')}</button></Row>
+      <Row icon="plus" label={t('드라이브 추가')}><button type="button" onClick={p.onAdd}><Icon name="plus" size={15} />{t('추가')}</button></Row>
       <h3>{t('내보내기와 가져오기')}</h3>
       <Row icon="exportTo" label={t('NAS 설정 내보내기')} hint={withPassword ? t('저장된 비밀번호를 함께 넣고 파일을 암호로 잠급니다') : t('이름, 주소, 계정, 색을 저장합니다. 비밀번호는 넣지 않습니다')}>
         <button type="button" disabled={busy || !connections.length} onClick={doExport}>{t('내보내기')}</button>

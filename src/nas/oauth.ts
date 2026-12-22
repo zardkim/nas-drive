@@ -46,7 +46,7 @@ export async function login(o: OAuth, open: (url: string) => Promise<void>, page
   const timer = setTimeout(() => fail(new Error('로그인을 기다리다 시간이 지났습니다. 다시 시도하세요')), WAIT_MS)
   try {
     const q = new URLSearchParams({
-      client_id: o.clientId, response_type: 'code', redirect_uri: REDIRECT, scope: o.scope, state,
+      client_id: o.clientId, response_type: 'code', redirect_uri: REDIRECT, ...(o.scope ? { scope: o.scope } : {}), state,
       code_challenge: b64(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', ...o.extra,
     })
     await open(`${o.authorize}?${q}`)

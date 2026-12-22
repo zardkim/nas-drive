@@ -4,9 +4,9 @@
 
 ## Add a NAS
 
-![The Add NAS window](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/connect-en.png)
+![The Add drive window](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/connect-en.png)
 
-Click **Add NAS** at the bottom left and choose how to connect.
+Click **Add drive** at the bottom left, choose **Synology NAS** as the type, and choose how to connect.
 
 | Connect using | Example | When to use it |
 |---|---|---|
@@ -20,29 +20,62 @@ If the certificate isn't publicly trusted, the app asks you to check it. Approve
 
 **OTP:** If the account uses 2-factor authentication, turn on **Use OTP** and enter the 6-digit code. With **Don't ask again on this device** on, you won't be asked next time.
 
-## Connect OneDrive
+## Connect a cloud
 
-![Add cloud window](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/cloud-en.png)
+![The Add drive window with Cloud chosen](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/cloud-en.png)
 
-Add a personal OneDrive account like a NAS. Work or school accounts aren't supported. Browsing, uploading and downloading, drag and drop, and copying between it and your NAS or computer all work.
+Add personal OneDrive, Google Drive, Dropbox and Box accounts like a NAS. Work or school accounts aren't supported. Browsing, uploading and downloading, drag and drop, and copying between them and your NAS or computer all work.
 
-**Once: register an app with Microsoft**
+This app isn't registered with any cloud company. The first time, register your own app with the service you want to use and enter the values you get. For every service, the redirect URI is `http://localhost:53980/`.
+
+| Service | Values to enter |
+|---|---|
+| OneDrive | Client ID |
+| Google Drive | Client ID, client secret |
+| Dropbox | App key |
+| Box | Client ID, client secret |
+
+**Add it**
+
+1. In **Add drive**, choose **Cloud** as the type, then the service.
+2. Enter the values of your app. When you add another account of the same service, they're filled in for you.
+3. Click **Sign in with browser** to open your default browser. Sign in and allow access, and you'll come back to the app with the account in the list on the left.
+
+- The app never sees your password. Only the token received after signing in and the client secret are stored, encrypted, on this computer.
+- If you get signed out, the list shows **Sign-in required**. Click the name to sign in again.
+- Deleted files can be restored from each service's trash.
+- Google Docs, Sheets and Slides are downloaded as Word, Excel and PowerPoint files. Other items such as Google Forms aren't shown.
+- Clouds aren't included when you export NAS settings. Sign in again on the other computer.
+- While you sign in, the app waits for the browser on port 53980 of this computer. If another program is using that port, you can't sign in.
+
+### Register an app for OneDrive
 
 1. In the Microsoft Entra admin center or the Azure portal, choose **App registrations > New registration**. If it doesn't open with a personal account, you may need to create a free Azure account first.
 2. For **Supported account types**, choose **Personal Microsoft accounts only**.
 3. For **Redirect URI**, choose **Public client/native (mobile & desktop)** and enter `http://localhost:53980/`.
 4. Copy the **Application (client) ID** from the Overview page. You don't need a client secret.
 
-**Add it**
+### Register an app for Google Drive
 
-1. In **Add NAS**, choose **OneDrive** and enter the client ID. It's filled in for you next time.
-2. Click **Sign in with browser** to open your default browser. Sign in and allow access, and you'll come back to the app with the account in the list on the left.
+1. In the Google Cloud Console, create a new project and enable the **Google Drive API** in **APIs & Services > Library**.
+2. In **Google Auth Platform (OAuth consent screen)**, choose **External** for the audience and enter an app name and your email. Then change the publishing status to **In production**. If you leave it in **Testing**, you must sign in again every 7 days.
+3. In **Clients > Create client**, set the application type to **Desktop app**. You don't need a redirect URI.
+4. Copy the **Client ID** and **Client secret**.
+5. If Google says the app isn't verified when you sign in, choose **Advanced > Go to the app (unsafe)**. It's your own app, so this is fine.
 
-- The app never sees your password. Only the token received after signing in is stored, encrypted, on this computer.
-- If you get signed out, the list shows **Sign-in required**. Click the name to sign in again.
-- Files deleted from OneDrive can be restored from the OneDrive recycle bin.
-- Clouds aren't included when you export NAS settings. Sign in again on the other computer.
-- While you sign in, the app waits for the browser on port 53980 of this computer. If another program is using that port, you can't sign in.
+### Register an app for Dropbox
+
+1. In the Dropbox App Console, click **Create app** and choose **Scoped access** and **Full Dropbox**.
+2. On the **Permissions** tab, turn on `files.metadata.read`, `files.content.read` and `files.content.write`, then click **Submit**. Do this before you sign in.
+3. On the **Settings** tab, enter `http://localhost:53980/` in **Redirect URIs** and click **Add**.
+4. Copy the **App key**. You don't need the App secret.
+
+### Register an app for Box
+
+1. In the Box Developer Console, choose **Create New App > Custom App** and choose **User Authentication (OAuth 2.0)**.
+2. On the **Configuration** tab, enter `http://localhost:53980/` as the **Redirect URI**.
+3. Under **Application Scopes**, turn on **Write all files and folders stored in Box** and save.
+4. Copy the **Client ID** and **Client Secret** from **OAuth 2.0 Credentials** on the same tab.
 
 ## Window and toolbars
 

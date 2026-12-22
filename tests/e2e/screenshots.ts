@@ -133,8 +133,11 @@ for (const lang of ['ko', 'en'] as const) {
     await page.locator('dialog input[autocomplete]').nth(1).fill('mynas.synology.me')
     await page.locator('dialog input[autocomplete]').nth(2).fill('jeju')
     await shot('connect', near((await page.locator('dialog').boundingBox())!, [16, 16, 16, 16]))
-    await page.locator('dialog').getByRole('radio', { name: 'OneDrive' }).check()
-    await page.locator('dialog input[autocomplete]').nth(1).fill('3f2a9c1e-7b4d-4e8a-9c21-5d6e7f8a9b0c')
+    // 클라우드 > Google Drive. 비밀키 칸까지 보인다
+    await page.locator('dialog input[name=kind]').nth(1).check()
+    await page.locator('dialog input[name=cloud]').nth(1).check()
+    await page.locator('dialog input[autocomplete]').nth(1).fill('123456789012-abcdefghijklmnop.apps.googleusercontent.com')
+    await page.locator('dialog input[type=password]').fill('GOCSPX-example')
     await shot('cloud', near((await page.locator('dialog').boundingBox())!, [16, 16, 16, 16]))
     await page.keyboard.press('Escape')
     // 받은 것과 올린 것이 하나씩 있는 전송 목록

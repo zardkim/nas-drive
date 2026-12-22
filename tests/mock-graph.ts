@@ -8,7 +8,11 @@ import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
-export type MockGraphOptions = { account?: string; clientId?: string; page?: number; port?: number }
+export type MockGraphOptions = {
+  account?: string; clientId?: string; page?: number; port?: number
+  /** 같은 서버에 붙일 다른 가짜 클라우드 (/google 등) */
+  also?: { handle(req: IncomingMessage, res: ServerResponse): Promise<boolean>; setOrigin(origin: string): void; kind: string }[]
+}
 export type MockGraph = Awaited<ReturnType<typeof startGraph>>
 
 const b64 = (s: string) => Buffer.from(s).toString('base64url')
@@ -53,6 +57,7 @@ export async function startGraph(o: MockGraphOptions = {}) {
   const json = async (req: IncomingMessage) => JSON.parse((await read(req)).toString() || '{}') as Record<string, any>
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
+    for (const x of o.also ?? []) if (await x.handle(req, res)) return
     seen.requests++
     const u = new URL(req.url ?? '/', origin)
     const method = req.method ?? 'GET'
@@ -192,6 +197,7 @@ export async function startGraph(o: MockGraphOptions = {}) {
   const server = createServer((req, res) => void handle(req, res).catch((e) => { if (!res.headersSent) fail(res, 500, String(e)); else res.destroy() }))
   await new Promise<void>((ok) => server.listen(o.port ?? 0, '127.0.0.1', ok))
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  for (const x of o.also ?? []) x.setOrigin(`${origin}/${x.kind}`)
   return {
     origin, root, account, clientId, seen,
     /** 받은 access 토큰을 모두 만료시킨다 */

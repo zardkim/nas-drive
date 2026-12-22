@@ -77,12 +77,22 @@ export function ConflictDialog({ names, keep, onPick, onClose }: { names: string
 }
 
 type Kind = 'nas' | CloudKind
-/** 새로 추가할 때 NAS와 클라우드 중에 고른다 */
+/** 새로 추가할 때 NAS와 클라우드 중에 고르고, 클라우드면 서비스를 고른다 */
 function KindPick({ kind, onKind }: { kind: Kind; onKind: (k: Kind) => void }) {
+  const [last, setLast] = useState<CloudKind>(kind === 'nas' ? 'onedrive' : kind)
+  const cloud = (k: CloudKind) => { setLast(k); onKind(k) }
   return (
-    <fieldset className="protocol"><legend>{t('연결할 곳')}</legend>
-      {([['nas', 'Synology NAS'], ...Object.entries(CLOUDS).map(([k, c]) => [k, c.name])] as [Kind, string][]).map(([v, text]) => <label key={v} className="check"><input type="radio" name="kind" checked={kind === v} onChange={() => onKind(v)} />{text}</label>)}
-    </fieldset>
+    <>
+      <fieldset className="protocol"><legend>{t('종류')}</legend>
+        <label className="check"><input type="radio" name="kind" checked={kind === 'nas'} onChange={() => onKind('nas')} />Synology NAS</label>
+        <label className="check"><input type="radio" name="kind" checked={kind !== 'nas'} onChange={() => onKind(last)} />{t('클라우드')}</label>
+      </fieldset>
+      {kind !== 'nas' && (
+        <fieldset className="protocol"><legend>{t('서비스')}</legend>
+          {(Object.entries(CLOUDS) as [CloudKind, (typeof CLOUDS)[CloudKind]][]).map(([v, c]) => <label key={v} className="check"><input type="radio" name="cloud" checked={kind === v} onChange={() => cloud(v)} />{c.name}</label>)}
+        </fieldset>
+      )}
+    </>
   )
 }
 function ColorPick({ color, dark, onColor }: { color: number; dark: boolean; onColor: (c: number) => void }) {
@@ -132,13 +142,13 @@ function CloudDialog({ kind, edit, others, dark, onKind, onDone, onClose }: Dial
   }
   const changed = !!edit && f.clientId.trim() !== edit.clientId
   return (
-    <Modal title={edit ? t('{0} 연결 정보', info.name) : t('클라우드 추가')} onClose={onClose}>
+    <Modal title={edit ? t('{0} 연결 정보', info.name) : t('드라이브 추가')} onClose={onClose}>
       <p className="sub">{t('개인 계정만 연결합니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); void run(true) }}>
         <div className="fields">
           {!edit && <KindPick kind={kind} onKind={onKind} />}
           <label style={{ gridColumn: 'span 6' }}>{t('표시 이름')}<input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={info.name} autoComplete="off" spellCheck={false} autoFocus={!edit} /></label>
-          <label style={{ gridColumn: `span ${info.secret ? 3 : 6}` }}>{t('클라이언트 ID')}<input value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} required autoComplete="off" spellCheck={false} /></label>
+          <label style={{ gridColumn: `span ${info.secret ? 3 : 6}` }}>{info.appKey ? t('앱 키') : t('클라이언트 ID')}<input value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} required autoComplete="off" spellCheck={false} /></label>
           {info.secret && <label style={{ gridColumn: 'span 3' }}>{t('클라이언트 비밀키')}<input type="password" value={f.clientSecret} onChange={(e) => set({ clientSecret: e.target.value })} placeholder={edit && !changed ? t('바꿀 때만 입력') : ''} required={!edit || changed} autoComplete="off" /></label>}
           <p className="sub hint">{t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요. 자세한 방법은 도움말의 \'클라우드 연결\'을 보세요.', info.name, REDIRECT)}</p>
         </div>
@@ -156,7 +166,7 @@ function CloudDialog({ kind, edit, others, dark, onKind, onDone, onClose }: Dial
 
 export function ConnectDialog(p: DialogProps) {
   const [kind, setKind] = useState<Kind>(p.edit?.cloud ?? 'nas')
-  return kind === 'nas' ? <NasDialog {...p} onKind={setKind} /> : <CloudDialog {...p} kind={kind} onKind={setKind} />
+  return kind === 'nas' ? <NasDialog {...p} onKind={setKind} /> : <CloudDialog key={kind} {...p} kind={kind} onKind={setKind} />
 }
 
 function NasDialog({ edit, others, dark, onDone, onClose, onKind }: DialogProps & { onKind: (k: Kind) => void }) {
@@ -226,7 +236,7 @@ function NasDialog({ edit, others, dark, onDone, onClose, onKind }: DialogProps 
     </label>
   )
   return (
-    <Modal title={edit ? t('NAS 연결 정보') : t('NAS 추가')} onClose={onClose}>
+    <Modal title={edit ? t('NAS 연결 정보') : t('드라이브 추가')} onClose={onClose}>
       <p className="sub">{t('Synology DSM 7 이상에 연결합니다.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
         <div className="fields">

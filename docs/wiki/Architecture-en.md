@@ -22,13 +22,14 @@ Interface (src/renderer)  --  preload  --  Main process (src/main)  --  NAS acce
 | `src/main/store.ts`, `portable.ts` | Saved settings, export and import |
 | `src/nas/synology.ts` | DSM File Station API |
 | `src/nas/quickconnect.ts` | QuickConnect address lookup |
-| `src/nas/onedrive.ts`, `oauth.ts` | OneDrive (Microsoft Graph) and browser sign-in (OAuth, PKCE) |
+| `src/nas/cloud.ts`, `oauth.ts` | What the clouds share (token refresh, name conflicts, chunked uploads, path-to-ID lookup) and browser sign-in (OAuth, PKCE) |
+| `src/nas/onedrive.ts`, `gdrive.ts`, `dropbox.ts`, `box.ts` | OneDrive (Microsoft Graph), Google Drive (Drive API v3), Dropbox (API v2), Box (API 2.0) |
 | `src/nas/local.ts` | Presents this computer in the same shape as a NAS |
 | `src/shared/` | Types, themes and translations used by both sides |
 
 ## The common NAS interface
 
-`NasProvider` in `src/nas/types.ts` defines list, create, rename, delete, copy, upload and download. To support another brand of NAS or another cloud, implement this interface. OneDrive implements it too, so copying, transfers, search and previews work the same as for a NAS.
+`NasProvider` in `src/nas/types.ts` defines list, create, rename, delete, copy, upload and download. To support another brand of NAS or another cloud, implement this interface. The clouds implement it too, so copying, transfers, search and previews work the same as for a NAS.
 
 ## Transfers
 

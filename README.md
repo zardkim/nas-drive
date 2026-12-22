@@ -15,7 +15,7 @@
 - **빠른 찾기:** NAS의 파일 이름을 미리 모아 두고, 모든 NAS에서 한 번에 찾습니다.
 - **즐겨찾기:** 자주 쓰는 폴더를 모아 두고 위쪽의 별 단추로 바로 엽니다.
 - **연결 방법:** IP 주소, 도메인, DDNS, QuickConnect. 2단계 인증(OTP)도 됩니다.
-- **OneDrive:** 개인 계정을 브라우저로 로그인해 NAS처럼 추가하고, NAS나 내 컴퓨터와 서로 복사합니다.
+- **클라우드:** OneDrive, Google Drive, Dropbox, Box 개인 계정을 브라우저로 로그인해 NAS처럼 추가하고, NAS나 내 컴퓨터와 서로 복사합니다.
 - **화면:** Windows 11과 Mac 스타일, 라이트와 다크, 한국어와 영어.
 
 | 모든 NAS에서 찾기 | 사진 보기 |
@@ -53,8 +53,8 @@ xattr -cr "/Applications/NAS Drive.app"
 ## 개인정보
 
 - 비밀번호는 운영체제의 보안 저장소로 암호화해 이 컴퓨터에만 저장합니다.
-- OneDrive는 비밀번호를 앱이 보지 않고, 로그인 뒤 받은 토큰만 같은 방법으로 암호화해 저장합니다.
-- 앱이 연결하는 곳은 등록한 NAS, 업데이트를 확인하는 GitHub, QuickConnect를 쓸 때의 Synology 서버, OneDrive를 추가했을 때의 Microsoft 서버입니다.
+- 클라우드는 비밀번호를 앱이 보지 않고, 로그인 뒤 받은 토큰과 클라이언트 비밀키만 같은 방법으로 암호화해 저장합니다.
+- 앱이 연결하는 곳은 등록한 NAS, 업데이트를 확인하는 GitHub, QuickConnect를 쓸 때의 Synology 서버, 클라우드를 추가했을 때의 그 서비스(Microsoft, Google, Dropbox, Box) 서버입니다.
 - 사용 기록을 모으지 않습니다.
 
 ## 문서

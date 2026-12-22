@@ -4,11 +4,15 @@ import { resolve } from '../nas/quickconnect.ts'
 import { isDsm, SynologyError, SynologyProvider } from '../nas/synology.ts'
 import type { LocalProvider } from '../nas/local.ts'
 import { login, LoginError, type OAuth, type Page } from '../nas/oauth.ts'
+import { BOX, BoxProvider } from '../nas/box.ts'
+import type { CloudOptions, CloudProvider } from '../nas/cloud.ts'
+import { DROPBOX, DropboxProvider } from '../nas/dropbox.ts'
+import { GOOGLE, GoogleDriveProvider } from '../nas/gdrive.ts'
 import { ONEDRIVE, OneDriveProvider } from '../nas/onedrive.ts'
 import type { FileItem, NasProvider } from '../nas/types.ts'
 import { LOCAL } from '../shared/api.ts'
 import type { CloudInput, ConnectionInput, ConnectionStatus, ConnectionView, ConnectResult } from '../shared/api.ts'
-import { CLOUDS } from '../shared/cloud.ts'
+import { CLOUDS, type CloudKind } from '../shared/cloud.ts'
 import { freeColor } from '../shared/themes.ts'
 import { message } from './errors.ts'
 import type { Portable } from './portable.ts'
@@ -131,7 +135,7 @@ export class Connections {
     const clientSecret = i.clientSecret || kept?.clientSecret
     if (CLOUDS[i.kind].secret && !clientSecret) return { ok: false, reason: 'login', message: '클라이언트 비밀키를 넣으세요' }
     const saved: Saved = { id: old?.id ?? randomUUID(), name, cloud: i.kind, clientId: i.clientId, host: '', port: 0, account: '', save: true, remember: false, color }
-    let provider: OneDriveProvider | undefined
+    let provider: CloudProvider | undefined
     try {
       const tokens = await login(this.#auth(saved, clientSecret), open, page, signal)
       provider = this.#cloud(saved, { refresh: tokens.refresh, clientSecret }, tokens)
@@ -252,17 +256,25 @@ export class Connections {
     if (live.status === 'connected' && before !== 'connected') this.#connected(id)
   }
 
+  /** 시험할 때 서비스 대신 쓸 주소 */
+  #base(s: Saved): string | undefined {
+    if (!this.cloudTest) return undefined
+    return s.cloud === 'onedrive' ? this.cloudTest : `${this.cloudTest}/${s.cloud}`
+  }
+
   #auth(s: Saved, clientSecret?: string): OAuth {
-    const base = this.cloudTest
+    const base = this.#base(s)
+    const svc = SERVICES[s.cloud ?? 'onedrive'].auth
     return {
-      authorize: base ? `${base}/authorize` : ONEDRIVE.authorize, token: base ? `${base}/token` : ONEDRIVE.token, scope: ONEDRIVE.scope, extra: ONEDRIVE.extra,
+      authorize: base ? `${base}/authorize` : svc.authorize, token: base ? `${base}/token` : svc.token, scope: svc.scope, extra: svc.extra,
       clientId: s.clientId ?? '', ...(clientSecret ? { clientSecret } : {}),
     }
   }
 
-  #cloud(s: Saved, secret: Secret, tokens?: Awaited<ReturnType<typeof login>>): OneDriveProvider {
-    return new OneDriveProvider({
-      auth: this.#auth(s, secret.clientSecret), refresh: secret.refresh ?? '', ...(tokens ? { tokens } : {}), ...(this.cloudTest ? { api: `${this.cloudTest}/v1.0` } : {}),
+  #cloud(s: Saved, secret: Secret, tokens?: Awaited<ReturnType<typeof login>>): CloudProvider {
+    const base = this.#base(s)
+    return SERVICES[s.cloud ?? 'onedrive'].make({
+      auth: this.#auth(s, secret.clientSecret), refresh: secret.refresh ?? '', ...(tokens ? { tokens } : {}), ...(base ? { base } : {}),
       saveRefresh: (refresh) => void this.#rotate(s.id, refresh),
     })
   }
@@ -347,4 +359,12 @@ export async function listAll(nas: NasProvider, path: string, signal?: AbortSign
     for (const i of items) found.set(i.path, i)
     if (!items.length || offset + items.length >= total) return [...found.values()]
   }
+}
+
+/** 서비스마다 로그인 주소와 파일을 다루는 것 */
+const SERVICES: Record<CloudKind, { auth: Pick<OAuth, 'authorize' | 'token' | 'scope' | 'extra'>; make: (o: CloudOptions) => CloudProvider }> = {
+  onedrive: { auth: ONEDRIVE, make: (o) => new OneDriveProvider(o) },
+  google: { auth: GOOGLE, make: (o) => new GoogleDriveProvider(o) },
+  dropbox: { auth: DROPBOX, make: (o) => new DropboxProvider(o) },
+  box: { auth: BOX, make: (o) => new BoxProvider(o) },
 }

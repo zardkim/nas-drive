@@ -15,7 +15,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
 - **Favorites:** Keep the folders you use most and open them from the star button at the top.
 - **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.
-- **OneDrive:** Sign in to a personal account in your browser to add it like a NAS, and copy between it and your NAS or computer.
+- **Clouds:** Sign in to personal OneDrive, Google Drive, Dropbox and Box accounts in your browser to add them like a NAS, and copy between them and your NAS or computer.
 - **Looks:** Windows 11 and Mac styles, light and dark, Korean and English.
 
 | Search every NAS | View photos |
@@ -53,8 +53,8 @@ The app tells you when a new version is out and updates when you click.
 ## Privacy
 
 - Passwords are encrypted with the operating system's secure storage and kept only on your computer.
-- For OneDrive, the app never sees your password. Only the token received after signing in is stored, encrypted the same way.
-- The app connects to the NAS you add, GitHub to check for updates, Synology's servers when you use QuickConnect, and Microsoft's servers when you add OneDrive.
+- For clouds, the app never sees your password. Only the token received after signing in and the client secret are stored, encrypted the same way.
+- The app connects to the NAS you add, GitHub to check for updates, Synology's servers when you use QuickConnect, and the service's servers (Microsoft, Google, Dropbox, Box) when you add a cloud.
 - No usage data is collected.
 
 ## Documentation
