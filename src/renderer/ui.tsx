@@ -1,5 +1,5 @@
 // 여러 화면이 같이 쓰는 부품. 모양은 style.css, 글자는 부르는 쪽이 정한다.
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DOMAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Icon, type IconName } from './icons.tsx'
 
 export const count = (n: number): string => n.toLocaleString('ko-KR')
@@ -92,6 +92,9 @@ export function Toggle({ icon, label, hint, on, onChange }: { icon?: IconName; l
 export function Empty({ title, text, icon, children }: { title?: string; text: string; icon?: ReactNode; children?: ReactNode }) {
   return <div className="empty">{icon}{title && <h2>{title}</h2>}<p>{text}</p>{children}</div>
 }
+
+/** 끌어 놓을 수 있는 곳이 받는 이벤트 */
+export type DropProps = Pick<DOMAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>
 
 export type NoticeKind = 'success' | 'info' | 'warn' | 'error'
 const NOTICE_ICON: Record<NoticeKind, IconName> = { success: 'online', info: 'info', warn: 'warn', error: 'offline' }

@@ -15,7 +15,7 @@ import { SettingsPage } from './Settings.tsx'
 import { localView, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
 import { Tooltips } from './Tooltip.tsx'
 import { KIND, percent, Transfers } from './Transfers.tsx'
-import { count, Empty, IconButton, Notice, PopupMenu, Segmented, useMedia, type MenuItem, type NoticeKind } from './ui.tsx'
+import { count, Empty, IconButton, Notice, PopupMenu, Segmented, useMedia, type DropProps, type MenuItem, type NoticeKind } from './ui.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
 import { setLang, t } from '../shared/i18n.ts'
 
@@ -23,6 +23,8 @@ const nas = window.nas
 const mac = nas.platform === 'darwin'
 type Tab = { key: number; at: Place; back: Place[]; next: Place[] }
 type Clip = { conn: string; paths: string[]; move: boolean }
+/** 앱 안에서 끄는 항목의 표시. 다른 프로그램에서 끌어 온 파일과 구별한다 */
+const DRAG = 'application/x-nas-drive'
 let nextTab = 1
 
 export function App({ first }: { first: State }) {
@@ -241,10 +243,17 @@ export function App({ first }: { first: State }) {
     await nas.copyText(from === LOCAL && at !== '/' ? await nas.realPath(at) : at)
     notify('success', t('경로를 복사했습니다'))
   })
-  const uploadStaged = async (s: Staged | null) => {
+  const uploadStaged = async (s: Staged | null, to: Place = { conn, path }) => {
     if (!s) return
-    askPolicy(await nas.existing(conn, path, s.names), true, (p) => attempt(() => nas.upload(s.token, conn, path, p)))
+    askPolicy(await nas.existing(to.conn, to.path, s.names), true, (p) => attempt(() => nas.upload(s.token, to.conn, to.path, p)))
   }
+  /** 붙여넣기와 끌어 놓기: 같은 이름이 있으면 어떻게 할지 묻고 보낸다 */
+  const send = (from: string, paths: string[], to: Place, move: boolean, sent?: () => void) => attempt(async () => {
+    askPolicy(await nas.existing(to.conn, to.path, paths.map(nameOf)), from !== to.conn, (p) => attempt(async () => {
+      await nas.transfer(from, paths, to.conn, to.path, move, p)
+      sent?.()
+    }))
+  })
   const act = {
     newFolder: () => setDialog(<NameDialog title={t('새 폴더')} initial={t('새 폴더')} action={t('만들기')} isDir onClose={close} onSubmit={async (n) => { await nas.mkdir(conn, path, n); refresh() }} />),
     upload: () => attempt(async () => uploadStaged(await nas.pickUpload(false))),
@@ -255,13 +264,7 @@ export function App({ first }: { first: State }) {
       if (s) askPolicy(s.conflicts, true, (p) => attempt(() => nas.download(s.token, p)))
     }),
     copy: (move: boolean) => setClip({ conn, paths: picked.map((i) => i.path), move }),
-    paste: () => attempt(async () => {
-      if (!clip) return
-      askPolicy(await nas.existing(conn, path, clip.paths.map(nameOf)), clip.conn !== conn, (p) => attempt(async () => {
-        await nas.transfer(clip.conn, clip.paths, conn, path, clip.move, p)
-        if (clip.move) setClip(undefined)
-      }))
-    }),
+    paste: () => clip && send(clip.conn, clip.paths, { conn, path }, clip.move, () => clip.move && setClip(undefined)),
     rename: () => {
       const i = picked[0]
       if (i) setDialog(<NameDialog title={t('이름 변경')} warnExt={settings.warnExt} initial={i.name} action={t('변경')} isDir={i.isDir} onClose={close} onSubmit={async (n) => { await nas.rename(conn, i.path, n); refresh() }} />)
@@ -438,18 +441,71 @@ export function App({ first }: { first: State }) {
   }
 
   // ---- 끌어 놓기 ----
-  const [dragging, setDragging] = useState(false)
-  const onDrag = (e: DragEvent) => {
-    e.preventDefault()
-    e.dataTransfer.dropEffect = uploadable ? 'copy' : 'none'
-    if (uploadable && e.dataTransfer.types.includes('Files')) setDragging(true)
+  // 앱 안에서 끄는 항목. 탐색기처럼 같은 NAS 안에서는 옮기고, 다른 곳으로는 복사한다.
+  // Shift를 누르면 옮기고, Ctrl(Mac은 Option)을 누르면 복사한다
+  const dragged = useRef<Clip | undefined>(undefined)
+  const [over, setOver] = useState<Place & { mode: 'upload' | 'copy' | 'move' }>()
+  const springing = useRef<{ key: number; timer: number } | undefined>(undefined)
+  const onDrag = (index: number, e: DragEvent) => {
+    const i = items[index]
+    if (!i || !online || path === '/') return e.preventDefault()
+    const paths = selected.has(i.path) ? picked.map((x) => x.path) : [i.path]
+    if (!selected.has(i.path)) { setSelected(new Set([i.path])); setCursor(index) }
+    dragged.current = { conn, paths, move: false }
+    e.dataTransfer.effectAllowed = 'copyMove'
+    e.dataTransfer.setData(DRAG, paths.join('\n'))
+    if (paths.length > 1) {
+      const ghost = Object.assign(document.createElement('div'), { className: 'ghost', textContent: t('{0}개 항목', count(paths.length)) })
+      document.body.append(ghost)
+      e.dataTransfer.setDragImage(ghost, -12, -12)
+      setTimeout(() => ghost.remove())
+    }
   }
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault()
-    setDragging(false)
-    const files = [...e.dataTransfer.files]
-    if (uploadable && files.length) attempt(async () => uploadStaged(await nas.stageFiles(files)))
+  const dragEnd = () => { dragged.current = undefined; setOver(undefined) }
+  const dropMode = (e: DragEvent, to: Place) => {
+    const c = places.find((x) => x.id === to.conn)
+    if (to.path === '/' || c?.status !== 'connected') return
+    const d = dragged.current
+    if (!d || !e.dataTransfer.types.includes(DRAG)) return e.dataTransfer.types.includes('Files') && to.conn !== LOCAL ? 'upload' : undefined
+    // 자기 안이나 원래 있던 폴더에는 놓지 않는다
+    if (d.conn === to.conn && d.paths.some((x) => to.path === x || to.path.startsWith(`${x}/`) || parentOf(x) === to.path)) return
+    if (e.shiftKey) return 'move'
+    if (mac ? e.altKey : e.ctrlKey) return 'copy'
+    return d.conn === to.conn ? 'move' : 'copy'
   }
+  const dropTo = (to: Place, tabKey?: number): DropProps => ({
+    onDragOver: (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const mode = dropMode(e, to)
+      e.dataTransfer.dropEffect = mode === 'move' ? 'move' : mode ? 'copy' : 'none'
+      setOver((o) => (!mode ? (o?.conn === to.conn && o.path === to.path ? undefined : o) : o?.conn === to.conn && o.path === to.path && o.mode === mode ? o : { ...to, mode }))
+      // 다른 탭 위에서 잠시 머물면 그 탭을 연다
+      if (tabKey !== undefined && tabKey !== active && springing.current?.key !== tabKey) {
+        clearTimeout(springing.current?.timer)
+        springing.current = { key: tabKey, timer: window.setTimeout(() => setActive(tabKey), 700) }
+      }
+    },
+    onDragLeave: (e) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node)) return
+      setOver((o) => (o?.conn === to.conn && o.path === to.path ? undefined : o))
+      if (tabKey !== undefined && springing.current?.key === tabKey) { clearTimeout(springing.current.timer); springing.current = undefined }
+    },
+    onDrop: (e) => {
+      e.preventDefault()
+      e.stopPropagation()
+      clearTimeout(springing.current?.timer)
+      springing.current = undefined
+      const mode = dropMode(e, to)
+      const d = dragged.current
+      dragEnd()
+      if (mode === 'upload') {
+        const files = [...e.dataTransfer.files]
+        if (files.length) attempt(async () => uploadStaged(await nas.stageFiles(files), to))
+      } else if (mode && d) send(d.conn, d.paths, to, mode === 'move')
+    },
+  })
+  const overText = over && t(over.mode === 'upload' ? '{0}에 업로드' : over.mode === 'move' ? '{0}(으)로 옮기기' : '{0}에 복사', nameOf(over.path))
 
   const crumbs = path === '/' ? [] : path.slice(1).split('/')
   const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
@@ -477,17 +533,18 @@ export function App({ first }: { first: State }) {
   else {
     content = (
       <Files items={items} view={settings.view} rowHeight={rowHeight} settings={settings} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])}
+        onDrag={onDrag} onDragEnd={dragEnd} drop={(i) => dropTo({ conn, path: i.path })} over={over?.conn === conn ? over.path : undefined}
         onSort={(k: SortKey) => setSettings({ sortKey: k, sortDesc: settings.sortKey === k ? !settings.sortDesc : false })} onPick={pick} onOpen={act.open} onMenu={fileMenu} onColumns={onColumns} />
     )
   }
 
   return (
-    <div className={`app ${key}`} onDragOver={(e) => { e.preventDefault(); if (!(e.target as HTMLElement).closest('main')) e.dataTransfer.dropEffect = 'none' }} onDrop={(e) => e.preventDefault()}>
+    <div className={`app ${key}`} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; setOver(undefined) }} onDrop={(e) => e.preventDefault()}>
       <header className="titlebar">
         {!mac && <div className="brand"><Logo /><span>NAS Drive</span></div>}
         <TabStrip watch={`${tab.key}${lastTabs}`}>
           {tabs.map((x) => { const c = places.find((y) => y.id === x.at.conn); const top = x.at.path === '/'; return (
-            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}`} style={tabTint(c, dark)} data-tip={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
+            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}${over && x.key !== tab.key && over.conn === x.at.conn && over.path === x.at.path ? ' over' : ''}`} {...dropTo(x.at, x.key)} style={tabTint(c, dark)} data-tip={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
               <button type="button" className="go" aria-pressed={x.key === tab.key} onClick={() => setActive(x.key)}>
                 <PlaceIcon of={c} size={15} dark={dark} /><b>{!top ? nameOf(x.at.path) : c?.id === LOCAL ? c.name : t('공유 폴더')}</b>{!(top && c?.id === LOCAL) && <small>{c?.name}</small>}
               </button>
@@ -517,9 +574,9 @@ export function App({ first }: { first: State }) {
         <IconButton icon="settings" label={t('설정')} onClick={() => setSettingsOpen(true)} />
       </div>
       <div className="body" ref={body} style={{ '--info': `${settings.infoWidth}px` } as CSSProperties}>
-        <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} />
-        <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { e.preventDefault(); main.current!.focus() } }}
-          onDragOver={onDrag} onDragLeave={(e) => { if (!main.current!.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
+        <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} drop={dropTo} over={over} />
+        <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { /* 끌 수 있는 줄에서 막으면 끌기가 시작되지 않는다 */ if (!(e.target as HTMLElement).closest('[draggable=true]')) e.preventDefault(); main.current!.focus() } }}
+          {...dropTo({ conn, path })}>
           <div className="commands">
             {commands.map(([label, icon, on, run, tip]) => <button key={label} type="button" className="plain" aria-label={label} data-tip={tip} disabled={!on} onClick={run}><Icon name={icon} size={17} /><span>{label}</span></button>)}
             <div className="right">
@@ -534,7 +591,7 @@ export function App({ first }: { first: State }) {
             </div>
           </div>
           {content}
-          {dragging && <div className="drop">{t('{0}에 업로드', crumbs.at(-1))}</div>}
+          {over && over.conn === conn && over.path === path && <div className="drop">{overText}</div>}
         </main>
         {pane && <Grip body={body} width={settings.infoWidth} onChange={(w) => setSettings({ infoWidth: w })} />}
         {pane && <aside className="info" aria-label={t('선택한 항목 정보')}>

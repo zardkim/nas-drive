@@ -8,7 +8,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron, type ElectronApplication, type Page } from 'playwright-core'
+import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core'
 import { docx, ole, xlsx } from '../files.ts'
 import { startMock } from '../mock-dsm.ts'
 
@@ -638,6 +638,57 @@ try {
     await side.getByRole('button', { name: '내 컴퓨터' }).click()
     await row('보낼 것').waitFor()
   })
+  await step('끌어 놓기: 같은 NAS의 폴더로 옮기고, 다른 NAS의 탭에 복사하고, Shift로 사이드바에 옮긴다', async () => {
+    const side = page.getByLabel('NAS 목록')
+    const center = async (l: Locator) => { const b = (await l.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
+    const drag = async (from: Locator, to: Locator, key?: string, check?: () => Promise<void>) => {
+      await from.hover()
+      await page.mouse.down()
+      const [x, y] = await center(to)
+      await page.mouse.move(x, y, { steps: 6 })
+      if (key) await page.keyboard.down(key)
+      await page.mouse.move(x + 2, y, { steps: 2 })
+      await check?.()
+      await page.mouse.up()
+      if (key) await page.keyboard.up(key)
+    }
+    await mkdir(join(cabin.root, 'photo', '상자'))
+    for (const n of ['가.txt', '나.txt']) await writeFile(join(cabin.root, 'photo', n), n)
+    await side.getByRole('button', { name: '별장 NAS' }).click()
+    await row('느린 파일.bin').waitFor()
+    await button('새로 고침').click()
+    await row('가.txt').waitFor()
+
+    // 같은 NAS: 폴더 위에 놓으면 옮긴다. 놓기 전에 그 폴더가 눈에 띈다
+    await drag(row('사본.txt'), row('상자'), undefined, async () => { await page.locator('.row.over', { hasText: '상자' }).waitFor() })
+    await until(async () => existsSync(join(cabin.root, 'photo', '상자', '사본.txt')) && !existsSync(join(cabin.root, 'photo', '사본.txt')))
+    await row('사본.txt').waitFor({ state: 'detached' })
+
+    // 자기가 있던 폴더에는 놓지 않는다
+    await drag(row('가.txt'), page.getByRole('main').locator('.scroll'))
+    assert.equal(await page.getByRole('dialog').count(), 0)
+    assert.ok(existsSync(join(cabin.root, 'photo', '가.txt')))
+
+    // 여러 개를 골라 다른 NAS의 탭에 놓으면 복사한다
+    await row('가.txt').click()
+    await row('나.txt').click({ modifiers: ['ControlOrMeta'] })
+    await drag(row('나.txt'), page.locator('.tab', { hasText: '사무실 NAS' }), undefined, async () => { await page.locator('.tab.over', { hasText: '사무실 NAS' }).waitFor() })
+    await until(async () => existsSync(join(office.root, 'test', '가.txt')) && existsSync(join(office.root, 'test', '나.txt')))
+    assert.ok(existsSync(join(cabin.root, 'photo', '가.txt')) && existsSync(join(cabin.root, 'photo', '나.txt')))
+    assert.equal(await page.getByRole('row', { selected: true }).count(), 2)
+
+    // Shift를 누르고 다른 NAS의 사이드바 폴더에 놓으면 옮긴다
+    const officeTest = side.locator(':scope > div').filter({ hasText: '사무실 NAS' }).getByRole('button', { name: 'test', exact: true })
+    await drag(row('상자'), officeTest, 'Shift')
+    await until(async () => existsSync(join(office.root, 'test', '상자', '사본.txt')) && !existsSync(join(cabin.root, 'photo', '상자')))
+    await row('상자').waitFor({ state: 'detached' })
+    await shot('끌어 놓기')
+
+    // 다음 단계는 내 컴퓨터의 '내 폴더'에서 시작한다
+    await side.getByRole('button', { name: '내 컴퓨터' }).click()
+    await row('보낼 것').waitFor()
+  })
+
   await step('즐겨찾기: 추가, 이동, 순서, 이름 변경, 제거', async () => {
     const side = page.getByLabel('NAS 목록')
     const menu = page.getByRole('menu', { name: '즐겨찾기 목록' })

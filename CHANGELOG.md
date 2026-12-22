@@ -2,6 +2,22 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.13
+
+**바뀐 점**
+- 파일과 폴더를 끌어 놓아 복사하고 옮길 수 있습니다. 목록의 폴더, 사이드바의 폴더, 탭에 놓으세요. 같은 NAS 안에서는 옮기고, 다른 NAS나 내 컴퓨터로는 복사합니다. Shift를 누르면 옮기고, Ctrl(Mac은 Option)을 누르면 복사합니다
+- 컴퓨터의 파일을 목록의 폴더나 사이드바의 폴더에 바로 놓아 그 폴더에 올릴 수 있습니다
+- 다른 탭 위에서 잠시 머물면 그 탭이 열립니다
+
+**Changed**
+- Drag and drop to copy and move files and folders. Drop them on a folder in the list, a folder in the sidebar or a tab. Within the same NAS items are moved; to another NAS or this computer they're copied. Hold Shift to move or Ctrl (Option on Mac) to copy
+- Drop files from your computer straight onto a folder in the list or the sidebar to upload them there
+- Hover over another tab for a moment while dragging to open it
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.12
 
 **바뀐 점**

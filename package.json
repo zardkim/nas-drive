@@ -1,6 +1,6 @@
 {
   "name": "nas-drive",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "description": "여러 NAS를 탐색기처럼 쓰는 Windows·Mac 앱",
   "author": "nuricom",
   "private": true,

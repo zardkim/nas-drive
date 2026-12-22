@@ -1,9 +1,10 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type MouseEvent } from 'react'
 import type { FileItem, Settings } from '../shared/api.ts'
 import { date, kind, shownName, size, type SortKey } from './format.ts'
 import { FileIcon } from './icons.tsx'
 import { t } from '../shared/i18n.ts'
+import type { DropProps } from './ui.tsx'
 
 export type FilesProps = {
   items: FileItem[]; view: 'list' | 'tile'; rowHeight: number; selected: Set<string>; cursor: number; cut: Set<string>
@@ -13,6 +14,12 @@ export type FilesProps = {
   onOpen: (i: FileItem, newTab: boolean) => void
   onMenu: (e: MouseEvent, index: number) => void
   onColumns: (n: number) => void
+  /** 끌기 시작. 끌 항목의 경로를 돌려준다 */
+  onDrag: (index: number, e: DragEvent) => void
+  onDragEnd: () => void
+  /** 폴더 줄에 놓기. 놓을 수 있는 폴더 위에 있으면 over */
+  drop: (i: FileItem) => DropProps
+  over?: string
 }
 const COLS: [SortKey, string][] = [['name', '이름'], ['mtime', '수정한 날짜'], ['kind', '종류'], ['size', '크기']]
 const GAP = 8, TILE = 68 + GAP
@@ -43,14 +50,29 @@ export function Files(p: FilesProps) {
     <input type="checkbox" tabIndex={-1} aria-label={t('{0} 선택', i.name)} checked={p.selected.has(i.path)} readOnly
       onMouseDown={(e) => { e.stopPropagation(); if (e.button === 0) p.onPick(index, { ctrl: true, shift: e.shiftKey }) }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} />
   )
+  // 이미 고른 항목을 누르면 여러 개를 함께 끌 수 있도록, 고르기는 손을 뗄 때 한다
+  const later = useRef(-1)
   const cell = (i: FileItem, index: number) => ({
     role: 'row', 'aria-selected': p.selected.has(i.path), 'aria-rowindex': index + 1, 'data-tip': [i.name, kind(i), ...(i.isDir ? [] : [size(i.size)]), date(i.mtime, relativeDate)].join('\n'),
-    onMouseDown: (e: MouseEvent) => { if (e.button === 0) p.onPick(index, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }) },
-    onClick: (e: MouseEvent) => { if (single && !e.shiftKey && !e.ctrlKey && !e.metaKey) p.onOpen(i, false) },
+    onMouseDown: (e: MouseEvent) => {
+      if (e.button !== 0) return
+      const plain = !e.ctrlKey && !e.metaKey && !e.shiftKey
+      later.current = plain && p.selected.has(i.path) && p.selected.size > 1 ? index : -1
+      if (later.current < 0) p.onPick(index, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey })
+    },
+    onClick: (e: MouseEvent) => {
+      if (later.current === index) p.onPick(index, { ctrl: false, shift: false })
+      later.current = -1
+      if (single && !e.shiftKey && !e.ctrlKey && !e.metaKey) p.onOpen(i, false)
+    },
+    draggable: true,
+    onDragStart: (e: DragEvent) => { later.current = -1; p.onDrag(index, e) },
+    onDragEnd: p.onDragEnd,
+    ...(i.isDir ? p.drop(i) : {}),
     onDoubleClick: (e: MouseEvent) => { if (!single || e.ctrlKey || e.metaKey) p.onOpen(i, e.ctrlKey || e.metaKey) },
     onContextMenu: (e: MouseEvent) => p.onMenu(e, index),
   })
-  const cls = (i: FileItem, index: number) => `${p.selected.has(i.path) ? ' sel' : ''}${index === p.cursor ? ' cursor' : ''}${p.cut.has(i.path) ? ' cut' : ''}`
+  const cls = (i: FileItem, index: number) => `${p.selected.has(i.path) ? ' sel' : ''}${index === p.cursor ? ' cursor' : ''}${p.cut.has(i.path) ? ' cut' : ''}${p.over === i.path ? ' over' : ''}`
   return (
     <>
       {!tile && (

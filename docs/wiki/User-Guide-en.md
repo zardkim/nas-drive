@@ -90,6 +90,7 @@ Press F1 in the app to see the same help.
 
 - Drop files on the window or click **Upload**. If a name already exists, the app asks what to do.
 - **Copy** or **Cut**, then **Paste** in another folder.
+- You can also drag items onto a folder, a folder in the sidebar or a tab. Within the same NAS they're moved; to another NAS or this computer they're copied. Hold Shift when dropping to move, or Ctrl (Option on Mac) to copy.
 - Open drives and folders under **This computer** on the left. You can copy and move between a NAS and this computer.
 - Moving deletes the originals only after everything has been transferred. Skipped files stay where they were.
 - You can also copy or move from one NAS to another. Files pass through this computer without being saved to its disk, so the speed is limited by the slower of the two connections.
