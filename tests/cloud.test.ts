@@ -42,7 +42,7 @@ async function drive(g: MockGraph, chunk?: number) {
   const auth = { authorize: `${g.origin}/authorize`, token: `${g.origin}/token`, scope: ONEDRIVE.scope, clientId: g.clientId }
   const tokens = await login(auth, browser, page, new AbortController().signal)
   const saved: string[] = []
-  const d = new OneDriveProvider({ base: g.origin, auth, refresh: tokens.refresh, tokens, saveRefresh: (r) => saved.push(r), ...(chunk ? { chunk } : {}) })
+  const d = new OneDriveProvider({ base: g.origin, auth, refresh: tokens.refresh, tokens, saveRefresh: (r) => void saved.push(r), ...(chunk ? { chunk } : {}) })
   await d.connect()
   return { d, saved }
 }

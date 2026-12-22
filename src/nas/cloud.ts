@@ -8,7 +8,7 @@ import type { Conflict, Download, FileItem, FileList, Job, NasProvider, UploadSo
 export type CloudOptions = {
   auth: OAuth; refresh: string
   /** 서비스가 새 refresh 토큰을 주면 저장한다 */
-  saveRefresh: (token: string) => void
+  saveRefresh: (token: string) => void | Promise<void>
   /** 방금 로그인해 받은 토큰 */
   tokens?: Tokens
   /** 시험할 때 서비스 대신 쓸 주소 */
@@ -124,9 +124,11 @@ export abstract class CloudProvider implements NasProvider {
   protected async token(force = false): Promise<string> {
     if (!force && this.#tokens && this.#tokens.expires - 60_000 > Date.now()) return this.#tokens.access
     // 여러 요청이 함께 만료를 알아도 한 번만 새로 받는다
-    this.#renewing ??= refresh(this.o.auth, this.refreshToken).then((t) => {
-      if (t.refresh !== this.refreshToken) this.o.saveRefresh(t.refresh)
+    // 바뀐 refresh 토큰을 저장한 뒤에 쓴다. 옛 것은 곧 쓸 수 없게 된다
+    this.#renewing ??= refresh(this.o.auth, this.refreshToken).then(async (t) => {
+      const changed = t.refresh !== this.refreshToken
       this.#tokens = t
+      if (changed) await this.o.saveRefresh(t.refresh)
       return t
     }).finally(() => { this.#renewing = undefined })
     return (await this.#renewing).access

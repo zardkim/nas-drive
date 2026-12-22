@@ -275,7 +275,7 @@ export class Connections {
     const base = this.#base(s)
     return SERVICES[s.cloud ?? 'onedrive'].make({
       auth: this.#auth(s, secret.clientSecret), refresh: secret.refresh ?? '', ...(tokens ? { tokens } : {}), ...(base ? { base } : {}),
-      saveRefresh: (refresh) => void this.#rotate(s.id, refresh),
+      saveRefresh: (refresh) => this.#rotate(s.id, refresh),
     })
   }
 
