@@ -105,6 +105,7 @@ const until = async (f: () => Promise<boolean>) => {
   for (const end = Date.now() + 10_000; !(await f()); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error('기다리던 상태가 되지 않았습니다')
 }
 
+let passed = false
 try {
   await launch()
   await step('첫 NAS 추가: 인증서 승인과 OTP', async () => {
@@ -555,7 +556,8 @@ try {
     await item.getByText('취소됨').waitFor()
     assert.ok(!(await readdir(join(work, 'down'))).some((n) => n.startsWith('느린')))
     await item.getByRole('button', { name: '다시 시도' }).click()
-    await item.getByText('다운로드 완료, 400 MB').waitFor()
+    // 느린 컴퓨터(GitHub의 Intel Mac)에서는 400 MB를 받는 데 10초가 넘게 걸린다
+    await item.getByText('다운로드 완료, 400 MB').waitFor({ timeout: 90_000 })
     await item.getByRole('button', { name: '다시 다운로드' }).click()
     await until(async () => existsSync(join(work, 'down', '느린 파일 (2).bin')))
     await item.getByRole('button', { name: '폴더에서 보기' }).waitFor()
@@ -1126,11 +1128,20 @@ try {
   })
   assert.deepEqual(errors, [])
   console.log('모두 통과')
+  passed = true
 } finally {
-  await app!?.close().catch(() => {})
-  updates.close()
-  await home.stop()
-  await cabin.stop()
-  await cloud.stop()
-  await office.stop().catch(() => {})
+  // 실패한 뒤 받던 파일 등이 남아 정리가 끝나지 않을 수 있다. 오래 걸리면 기다리지 않는다
+  const cleanup = (async () => {
+    await app!?.close().catch(() => {})
+    updates.close()
+    await home.stop()
+    await cabin.stop()
+    await cloud.stop()
+    await office.stop().catch(() => {})
+  })()
+  if (!(await Promise.race([cleanup.then(() => true, () => true), new Promise((ok) => setTimeout(() => ok(false), 30_000).unref())]))) {
+    console.log('정리가 끝나지 않아 멈춥니다')
+    app!?.process().kill('SIGKILL')
+    setTimeout(() => process.exit(passed ? 0 : 1), 1000).unref()
+  }
 }
