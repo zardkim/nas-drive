@@ -37,7 +37,7 @@ This app isn't registered with any cloud company. The first time, register your 
 
 **Add it**
 
-1. In **Add drive**, choose **Cloud** as the type, then the service.
+1. In **Add drive**, choose **Cloud** as the type, then the service. Click the question mark next to the service to open its registration steps in the app's Help.
 2. Enter the values of your app. When you add another account of the same service, they're filled in for you.
 3. Click **Sign in with browser** to open your default browser. Sign in and allow access, and you'll come back to the app with the account in the list on the left.
 
@@ -50,29 +50,29 @@ This app isn't registered with any cloud company. The first time, register your 
 
 ### Register an app for OneDrive
 
-1. In the Microsoft Entra admin center or the Azure portal, choose **App registrations > New registration**. If it doesn't open with a personal account, you may need to create a free Azure account first.
+1. In [Microsoft Entra app registrations](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) or [Azure portal app registrations](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), choose **New registration**. If it doesn't open with a personal account, you may need to create a free Azure account first.
 2. For **Supported account types**, choose **Personal Microsoft accounts only**.
 3. For **Redirect URI**, choose **Public client/native (mobile & desktop)** and enter `http://localhost:53980/`.
 4. Copy the **Application (client) ID** from the Overview page. You don't need a client secret.
 
 ### Register an app for Google Drive
 
-1. In the Google Cloud Console, create a new project and enable the **Google Drive API** in **APIs & Services > Library**.
-2. In **Google Auth Platform (OAuth consent screen)**, choose **External** for the audience and enter an app name and your email. Then change the publishing status to **In production**. If you leave it in **Testing**, you must sign in again every 7 days.
-3. In **Clients > Create client**, set the application type to **Desktop app**. You don't need a redirect URI.
+1. In the Google Cloud Console, create a [new project](https://console.cloud.google.com/projectcreate) and enable the [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com).
+2. In [Branding](https://console.cloud.google.com/auth/branding) of **Google Auth Platform**, choose **External** for the audience and enter an app name and your email. Then click **Publish app** in [Audience](https://console.cloud.google.com/auth/audience) to move it to **In production**. If you leave it in **Testing**, you must sign in again every 7 days.
+3. In [Clients](https://console.cloud.google.com/auth/clients), choose **Create client** and set the application type to **Desktop app**. You don't need a redirect URI.
 4. Copy the **Client ID** and **Client secret**.
 5. If Google says the app isn't verified when you sign in, choose **Advanced > Go to the app (unsafe)**. It's your own app, so this is fine.
 
 ### Register an app for Dropbox
 
-1. In the Dropbox App Console, click **Create app** and choose **Scoped access** and **Full Dropbox**.
+1. In [Dropbox Create app](https://www.dropbox.com/developers/apps/create), choose **Scoped access** and **Full Dropbox**.
 2. On the **Permissions** tab, turn on `files.metadata.read`, `files.content.read` and `files.content.write`, then click **Submit**. Do this before you sign in.
 3. On the **Settings** tab, enter `http://localhost:53980/` in **Redirect URIs** and click **Add**.
 4. Copy the **App key**. You don't need the App secret.
 
 ### Register an app for Box
 
-1. In the Box Developer Console, choose **Create New App > Custom App** and choose **User Authentication (OAuth 2.0)**.
+1. In the [Box Developer Console](https://app.box.com/developers/console), choose **Create New App > Custom App** and choose **User Authentication (OAuth 2.0)**.
 2. On the **Configuration** tab, enter `http://localhost:53980/` as the **Redirect URI**.
 3. Under **Application Scopes**, turn on **Write all files and folders stored in Box** and save.
 4. Copy the **Client ID** and **Client Secret** from **OAuth 2.0 Credentials** on the same tab.

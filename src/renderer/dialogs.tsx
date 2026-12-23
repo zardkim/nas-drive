@@ -3,7 +3,7 @@ import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
 import { CLOUDS, REDIRECT, type CloudKind } from '../shared/cloud.ts'
 import { OtpInput } from './OtpInput.tsx'
-import { Check, Modal } from './ui.tsx'
+import { Check, IconButton, Modal } from './ui.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 import { t } from '../shared/i18n.ts'
 
@@ -77,24 +77,27 @@ export function ConflictDialog({ names, keep, onPick, onClose }: { names: string
 }
 
 type Kind = 'nas' | CloudKind
-/** 새로 추가할 때 NAS와 클라우드 중에 고르고, 클라우드면 서비스를 고른다 */
-function KindPick({ kind, onKind }: { kind: Kind; onKind: (k: Kind) => void }) {
+/** 새로 추가할 때 NAS와 클라우드 중에 고르고, 클라우드면 서비스를 고른다. 고른 것 옆의 물음표로 등록 방법을 연다 */
+function KindPick({ kind, onKind, onHelp }: { kind: Kind; onKind: (k: Kind) => void; onHelp: (k: Kind) => void }) {
   const [last, setLast] = useState<CloudKind>(kind === 'nas' ? 'onedrive' : kind)
   const cloud = (k: CloudKind) => { setLast(k); onKind(k) }
   return (
     <>
       <fieldset className="protocol"><legend>{t('종류')}</legend>
-        <label className="check"><input type="radio" name="kind" checked={kind === 'nas'} onChange={() => onKind('nas')} />Synology NAS</label>
+        <span className="pick"><label className="check"><input type="radio" name="kind" checked={kind === 'nas'} onChange={() => onKind('nas')} />Synology NAS</label>{kind === 'nas' && <HelpButton label={t('NAS 추가 방법')} onClick={() => onHelp('nas')} />}</span>
         <label className="check"><input type="radio" name="kind" checked={kind !== 'nas'} onChange={() => onKind(last)} />{t('클라우드')}</label>
       </fieldset>
       {kind !== 'nas' && (
         <fieldset className="protocol"><legend>{t('서비스')}</legend>
-          {(Object.entries(CLOUDS) as [CloudKind, (typeof CLOUDS)[CloudKind]][]).map(([v, c]) => <label key={v} className="check"><input type="radio" name="cloud" checked={kind === v} onChange={() => cloud(v)} />{c.name}</label>)}
+          {(Object.entries(CLOUDS) as [CloudKind, (typeof CLOUDS)[CloudKind]][]).map(([v, c]) => (
+            <span key={v} className="pick"><label className="check"><input type="radio" name="cloud" checked={kind === v} onChange={() => cloud(v)} />{c.name}</label>{kind === v && <HelpButton label={t('{0} 등록 방법', c.name)} onClick={() => onHelp(v)} />}</span>
+          ))}
         </fieldset>
       )}
     </>
   )
 }
+const HelpButton = ({ label, onClick }: { label: string; onClick: () => void }) => <IconButton icon="help" label={label} size={16} className="helpme" onClick={onClick} />
 function ColorPick({ color, dark, onColor }: { color: number; dark: boolean; onColor: (c: number) => void }) {
   return (
     <fieldset className="colors"><legend>{t('아이콘 색')}</legend>
@@ -103,10 +106,10 @@ function ColorPick({ color, dark, onColor }: { color: number; dark: boolean; onC
   )
 }
 
-type DialogProps = { edit?: ConnectionView; others: ConnectionView[]; dark: boolean; onDone: (id: string) => void; onClose: () => void }
+type DialogProps = { edit?: ConnectionView; others: ConnectionView[]; dark: boolean; onDone: (id: string) => void; onClose: () => void; /** 도움말의 등록 방법을 연다 */ onHelp: (k: Kind) => void }
 
 /** 클라우드: 기본 브라우저에서 로그인하면 돌아와 연결된다 */
-function CloudDialog({ kind, edit, others, dark, onKind, onDone, onClose }: DialogProps & { kind: CloudKind; onKind: (k: Kind) => void }) {
+function CloudDialog({ kind, edit, others, dark, onKind, onHelp, onDone, onClose }: DialogProps & { kind: CloudKind; onKind: (k: Kind) => void }) {
   const info = CLOUDS[kind]
   const [f, setF] = useState({ name: edit?.name ?? '', clientId: edit?.clientId ?? others.find((c) => c.cloud === kind && c.clientId)?.clientId ?? '', clientSecret: '', color: edit?.color ?? freeColor(others.map((c) => c.color)) })
   const [error, setError] = useState('')
@@ -146,11 +149,11 @@ function CloudDialog({ kind, edit, others, dark, onKind, onDone, onClose }: Dial
       <p className="sub">{t('개인 계정만 연결합니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); void run(true) }}>
         <div className="fields">
-          {!edit && <KindPick kind={kind} onKind={onKind} />}
+          {!edit && <KindPick kind={kind} onKind={onKind} onHelp={onHelp} />}
           <label style={{ gridColumn: 'span 6' }}>{t('표시 이름')}<input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={info.name} autoComplete="off" spellCheck={false} autoFocus={!edit} /></label>
           <label style={{ gridColumn: `span ${info.secret ? 3 : 6}` }}>{info.appKey ? t('앱 키') : t('클라이언트 ID')}<input value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} required autoComplete="off" spellCheck={false} /></label>
           {info.secret && <label style={{ gridColumn: 'span 3' }}>{t('클라이언트 비밀키')}<input type="password" value={f.clientSecret} onChange={(e) => set({ clientSecret: e.target.value })} placeholder={edit && !changed ? t('바꿀 때만 입력') : ''} required={!edit || changed} autoComplete="off" /></label>}
-          <p className="sub hint">{t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요. 자세한 방법은 도움말의 \'클라우드 연결\'을 보세요.', info.name, REDIRECT)}</p>
+          <p className="sub hint">{t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요.', info.name, REDIRECT)} <button type="button" className="link" onClick={() => onHelp(kind)}>{t('등록 방법 보기')}</button></p>
         </div>
         <ColorPick color={f.color} dark={dark} onColor={(color) => set({ color })} />
         {error && <p className="error" role="alert">{error}</p>}
@@ -169,7 +172,7 @@ export function ConnectDialog(p: DialogProps) {
   return kind === 'nas' ? <NasDialog {...p} onKind={setKind} /> : <CloudDialog key={kind} {...p} kind={kind} onKind={setKind} />
 }
 
-function NasDialog({ edit, others, dark, onDone, onClose, onKind }: DialogProps & { onKind: (k: Kind) => void }) {
+function NasDialog({ edit, others, dark, onDone, onClose, onKind, onHelp }: DialogProps & { onKind: (k: Kind) => void }) {
   const [f, setF] = useState({ name: edit?.name ?? '', protocol: edit?.protocol ?? ('https' as Protocol), host: edit ? addressText(edit) : '', port: String(edit?.protocol === 'http' ? edit.port : 5000), account: edit?.account ?? '', password: '', otp: '', save: edit?.save ?? true, useOtp: edit?.useOtp ?? false, remember: edit?.remember ?? false, color: edit?.color ?? freeColor(others.map((c) => c.color)) })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -240,7 +243,7 @@ function NasDialog({ edit, others, dark, onDone, onClose, onKind }: DialogProps 
       <p className="sub">{t('Synology DSM 7 이상에 연결합니다.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); void connect() }}>
         <div className="fields">
-          {!edit && <KindPick kind="nas" onKind={onKind} />}
+          {!edit && <KindPick kind="nas" onKind={onKind} onHelp={onHelp} />}
           {field(t('표시 이름'), 'name', 6, t('예: 집 NAS'), { autoFocus: !edit })}
           <fieldset className="protocol"><legend>{t('연결 방식')}</legend>
             {([['https', 'https'], ['http', 'http'], ['quickconnect', 'QuickConnect']] as const).map(([v, text]) => <label key={v} className="check"><input type="radio" name="protocol" checked={f.protocol === v} onChange={() => { approved.current = undefined; set({ protocol: v }) }} />{text}</label>)}

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { CLOUDS, REDIRECT, SETUP_LINKS, type CloudKind, type SetupLink } from '../shared/cloud.ts'
 import { getLang, t } from '../shared/i18n.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { PagesDialog } from './ui.tsx'
@@ -7,9 +8,12 @@ const mac = window.nas.platform === 'darwin'
 // 화면은 시험과 같은 자료로 다시 찍는다 (npm run screenshots). README와 위키도 같은 그림을 쓴다
 const IMAGES = import.meta.glob<string>('../../docs/images/*.png', { eager: true, query: '?url', import: 'default' })
 
-const PAGES = { start: '시작하기', cloud: '클라우드 연결', screen: '화면 구성', tools: '도구 모음', files: '파일 작업', find: '즐겨찾기와 찾기', view: '보기와 미리보기', jobs: '전송 목록', settings: '설정', keys: '단축키', trouble: '문제 해결' }
-const PAGE_ICON: Record<keyof typeof PAGES, IconName> = { start: 'plus', cloud: 'cloud', screen: 'panel', tools: 'tiles', files: 'files', find: 'search', view: 'eye', jobs: 'download', settings: 'settings', keys: 'click', trouble: 'pulse' }
-type Page = keyof typeof PAGES
+const PAGES = { start: '시작하기', cloud: '클라우드 연결', onedrive: '', google: '', dropbox: '', box: '', screen: '화면 구성', tools: '도구 모음', files: '파일 작업', find: '즐겨찾기와 찾기', view: '보기와 미리보기', jobs: '전송 목록', settings: '설정', keys: '단축키', trouble: '문제 해결' }
+const PAGE_ICON: Record<keyof typeof PAGES, IconName> = { start: 'plus', cloud: 'cloud', onedrive: 'cloud', google: 'cloud', dropbox: 'cloud', box: 'cloud', screen: 'panel', tools: 'tiles', files: 'files', find: 'search', view: 'eye', jobs: 'download', settings: 'settings', keys: 'click', trouble: 'pulse' }
+export type HelpPageName = keyof typeof PAGES
+type Page = HelpPageName
+/** 이름이 없는 장은 클라우드 서비스의 등록 방법이다 */
+const pageLabel = (k: Page) => (PAGES[k] ? t(PAGES[k]) : CLOUDS[k as CloudKind].name)
 
 function Shot({ name, alt }: { name: string; alt: string }) {
   const src = IMAGES[`../../docs/images/${name}-${getLang()}.png`]
@@ -23,11 +27,23 @@ const Tools = ({ list, numbered = true }: { list: Tool[]; numbered?: boolean }) 
   ))}</tbody></table>
 )
 const Parts = ({ list }: { list: [string, string][] }) => <ol className="parts">{list.map(([name, text]) => <li key={name}><b>{name}</b><span>{text}</span></li>)}</ol>
+/** 따라 하는 순서. 등록 화면을 바로 여는 단추가 붙을 수 있다 */
+type Step = [name: string, text: string, ...links: SetupLink[]]
+const LINK_NAME: Record<SetupLink, () => string> = {
+  'entra-apps': () => t('Microsoft Entra 앱 등록'), 'azure-apps': () => t('Azure Portal 앱 등록'),
+  'google-project': () => t('새 프로젝트'), 'google-drive-api': () => 'Google Drive API', 'google-branding': () => t('브랜딩'), 'google-audience': () => t('대상'), 'google-clients': () => t('클라이언트'),
+  'dropbox-create': () => t('앱 만들기'), 'dropbox-apps': () => t('내 앱 목록'), 'box-console': () => 'Box Developer Console',
+}
+const Steps = ({ list }: { list: Step[] }) => (
+  <ol className="parts">{list.map(([name, text, ...links]) => (
+    <li key={name}><b>{name}</b><span>{text}{links.length > 0 && <span className="golinks">{links.map((l) => <button key={l} type="button" data-tip={SETUP_LINKS[l]} onClick={() => void window.nas.openLink(l)}><Icon name="open" size={13} />{LINK_NAME[l]()}</button>)}</span>}</span></li>
+  ))}</ol>
+)
 const List = ({ of }: { of: string[] }) => <ul>{of.map((x) => <li key={x}>{x}</li>)}</ul>
 const K = (win: string, m: string) => (mac ? m : win)
 
-export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () => void }) {
-  const [page, setPage] = useState<Page>('start')
+export function HelpPage({ start = 'start', onLink, onClose }: { start?: Page; onLink: () => void; onClose: () => void }) {
+  const [page, setPage] = useState<Page>(start)
   const content: Record<Page, () => ReactNode> = {
     start: () => <>
       <p>{t('여러 대의 Synology NAS와 내 컴퓨터를 한 창에서 탐색기나 Finder처럼 씁니다. DSM 7 이상이 필요합니다.')}</p>
@@ -44,10 +60,12 @@ export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () 
     cloud: () => <>
       <p>{t('OneDrive, Google Drive, Dropbox, Box의 개인 계정을 NAS처럼 추가해 탐색하고, 올리고 받고, NAS나 내 컴퓨터와 서로 복사할 수 있습니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
       <p>{t('이 앱은 클라우드 회사에 등록된 앱이 아닙니다. 처음 한 번은 쓰려는 서비스에 내 앱을 직접 등록하고, 받은 값을 넣어야 합니다. 돌아올 주소(리디렉션 URI)는 모든 서비스에 http://localhost:53980/ 을 넣습니다.')}</p>
+      <h3>{t('서비스별 등록 방법')}</h3>
+      <div className="links">{(Object.keys(CLOUDS) as CloudKind[]).map((k) => <button key={k} type="button" onClick={() => setPage(k)}><Icon name="cloud" size={14} />{CLOUDS[k].name}</button>)}</div>
       <h3>{t('클라우드 추가하기')}</h3>
       <Shot name="cloud" alt={t('드라이브 추가 창에서 클라우드를 고른 모습')} />
       <Parts list={[
-        [t('드라이브 추가에서 클라우드를 고릅니다'), t('왼쪽 목록의 맨 아래에 있습니다. 클라우드를 고른 뒤 서비스를 고릅니다.')],
+        [t('드라이브 추가에서 클라우드를 고릅니다'), t('왼쪽 목록의 맨 아래에 있습니다. 클라우드를 고른 뒤 서비스를 고릅니다. 서비스 옆의 물음표를 누르면 그 서비스의 등록 방법이 열립니다.')],
         [t('등록한 앱의 값을 넣습니다'), t('같은 서비스의 계정을 또 추가할 때는 저절로 채워집니다.')],
         [t('브라우저로 로그인을 누릅니다'), t('기본 브라우저에서 로그인하고 권한을 허락하면 앱으로 돌아와 왼쪽 목록에 나타납니다.')],
       ]} />
@@ -57,32 +75,50 @@ export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () 
         t('Google 문서, 시트, 슬라이드는 Word, Excel, PowerPoint 파일로 바꿔 받습니다. 그 밖의 Google 양식 같은 것은 보이지 않습니다.'),
         t('NAS 설정을 내보낼 때 클라우드는 넣지 않습니다. 다른 컴퓨터에서는 다시 로그인하세요.'),
         t('로그인이 풀리면 목록에 로그인 필요가 나옵니다. 이름을 눌러 다시 로그인하세요.'),
+        t('로그인하는 동안 앱이 이 컴퓨터의 53980 포트에서 브라우저가 돌아오기를 기다립니다. 다른 프로그램이 이 포트를 쓰고 있으면 로그인할 수 없습니다.'),
       ]} />
-      <h3>OneDrive</h3>
-      <Parts list={[
-        [t('앱 등록 화면을 엽니다'), t('Microsoft Entra 관리 센터나 Azure Portal에서 앱 등록, 새 등록을 누릅니다. 개인 계정으로 열리지 않으면 무료 Azure 계정을 먼저 만들어야 할 수 있습니다.')],
-        [t('계정 종류와 돌아올 주소를 정합니다'), t('지원되는 계정 유형은 개인 Microsoft 계정만을 고릅니다. 리디렉션 URI는 공용 클라이언트(모바일 및 데스크톱)를 고르고 http://localhost:53980/ 을 넣습니다.')],
-        [t('클라이언트 ID를 복사합니다'), t('개요에 있는 애플리케이션(클라이언트) ID입니다. 클라이언트 비밀키는 만들지 않아도 됩니다.')],
+    </>,
+    onedrive: () => <>
+      <p>{t('Microsoft에 내 앱을 등록하고 클라이언트 ID를 받습니다. 비밀키는 필요 없습니다. 개인 Microsoft 계정(outlook.com, hotmail.com 등)으로 로그인합니다.')}</p>
+      <Steps list={[
+        [t('앱 등록 화면을 엽니다'), t('Microsoft Entra 관리 센터나 Azure Portal의 앱 등록 화면에서 새 등록을 누릅니다. 개인 계정으로 열리지 않으면 무료 Azure 계정을 먼저 만드세요.'), 'entra-apps', 'azure-apps'],
+        [t('이름과 계정 유형을 정합니다'), t('이름은 NAS Drive처럼 아무것이나 넣습니다. 지원되는 계정 유형은 개인 Microsoft 계정만을 고릅니다.')],
+        [t('돌아올 주소를 넣습니다'), t('리디렉션 URI에서 공용 클라이언트/네이티브(모바일 및 데스크톱)를 고르고 {0} 을 넣은 뒤 등록을 누릅니다.', REDIRECT)],
+        [t('클라이언트 ID를 복사합니다'), t('개요에 있는 애플리케이션(클라이언트) ID입니다.')],
+        [t('NAS Drive에 넣고 로그인합니다'), t('드라이브 추가에서 클라우드와 {0}을(를) 고르고, 복사한 값을 넣은 뒤 브라우저로 로그인을 누릅니다.', 'OneDrive')],
       ]} />
-      <h3>Google Drive</h3>
-      <Parts list={[
-        [t('프로젝트를 만들고 Drive API를 켭니다'), t('Google Cloud Console에서 새 프로젝트를 만들고, API 및 서비스의 라이브러리에서 Google Drive API를 사용 설정합니다.')],
-        [t('동의 화면을 만듭니다'), t('Google 인증 플랫폼(OAuth 동의 화면)에서 대상은 외부를 고르고 앱 이름과 내 메일을 넣습니다. 만든 뒤 게시 상태를 프로덕션으로 바꾸세요. 테스트 상태로 두면 7일마다 다시 로그인해야 합니다.')],
-        [t('클라이언트를 만듭니다'), t('클라이언트, 클라이언트 만들기에서 애플리케이션 유형을 데스크톱 앱으로 고릅니다. 돌아올 주소는 넣지 않아도 됩니다. 클라이언트 ID와 클라이언트 보안 비밀번호를 복사합니다.')],
-        [t('로그인할 때 경고가 나옵니다'), t('Google이 확인하지 않은 앱이라는 화면이 나오면 고급, 이동(안전하지 않음)을 눌러 계속합니다. 내가 만든 앱이므로 괜찮습니다.')],
+    </>,
+    google: () => <>
+      <p>{t('Google Cloud에 내 앱을 만들고 클라이언트 ID와 비밀키를 받습니다. 비용은 들지 않습니다.')}</p>
+      <Steps list={[
+        [t('프로젝트를 만듭니다'), t('Google Cloud Console에서 새 프로젝트를 만듭니다. 이름은 아무것이나 괜찮습니다.'), 'google-project'],
+        [t('Drive API를 켭니다'), t('방금 만든 프로젝트가 선택된 상태에서 Google Drive API의 사용을 누릅니다.'), 'google-drive-api'],
+        [t('앱 정보를 넣습니다'), t('Google 인증 플랫폼의 브랜딩에서 시작하기를 누르고, 앱 이름과 내 메일을 넣고, 대상은 외부를 고릅니다.'), 'google-branding'],
+        [t('앱을 게시합니다'), t('대상 화면에서 앱 게시를 눌러 프로덕션으로 바꿉니다. 테스트 상태로 두면 7일마다 다시 로그인해야 합니다.'), 'google-audience'],
+        [t('클라이언트를 만듭니다'), t('클라이언트 만들기에서 애플리케이션 유형을 데스크톱 앱으로 고르고 만듭니다. 돌아올 주소는 넣지 않습니다.'), 'google-clients'],
+        [t('ID와 비밀키를 복사합니다'), t('만든 클라이언트의 클라이언트 ID와 클라이언트 보안 비밀번호를 복사합니다.')],
+        [t('NAS Drive에 넣고 로그인합니다'), t('드라이브 추가에서 클라우드와 {0}을(를) 고르고, 복사한 값을 넣은 뒤 브라우저로 로그인을 누릅니다.', 'Google Drive')],
+        [t('경고 화면이 나오면 계속합니다'), t('Google에서 확인하지 않은 앱이라는 화면이 나오면 고급을 누르고 앱 이름으로 이동(안전하지 않음)을 누릅니다. 내가 만든 앱이므로 괜찮습니다.')],
       ]} />
-      <h3>Dropbox</h3>
-      <Parts list={[
-        [t('앱을 만듭니다'), t('Dropbox App Console에서 Create app을 누르고 Scoped access와 Full Dropbox를 고릅니다.')],
-        [t('권한을 고릅니다'), t('Permissions 탭에서 files.metadata.read, files.content.read, files.content.write를 켜고 Submit을 누릅니다. 로그인하기 전에 해야 합니다.')],
-        [t('돌아올 주소를 넣습니다'), t('Settings 탭의 Redirect URIs에 http://localhost:53980/ 을 넣고 Add를 누릅니다.')],
-        [t('앱 키를 복사합니다'), t('Settings 탭의 App key입니다. App secret은 넣지 않아도 됩니다.')],
+    </>,
+    dropbox: () => <>
+      <p>{t('Dropbox에 내 앱을 만들고 앱 키를 받습니다. App secret은 필요 없습니다.')}</p>
+      <Steps list={[
+        [t('앱을 만듭니다'), t('Scoped access와 Full Dropbox를 고르고 앱 이름을 넣은 뒤 Create app을 누릅니다. 이름은 다른 사람의 앱과 겹치지 않아야 합니다.'), 'dropbox-create'],
+        [t('권한을 고릅니다'), t('Permissions 탭에서 files.metadata.read, files.content.read, files.content.write를 켜고 아래의 Submit을 누릅니다. 로그인하기 전에 해야 합니다.')],
+        [t('돌아올 주소를 넣습니다'), t('Settings 탭의 Redirect URIs에 {0} 을 넣고 Add를 누릅니다.', REDIRECT)],
+        [t('앱 키를 복사합니다'), t('Settings 탭의 App key입니다. 만든 앱은 언제든 앱 목록에서 다시 열 수 있습니다.'), 'dropbox-apps'],
+        [t('NAS Drive에 넣고 로그인합니다'), t('드라이브 추가에서 클라우드와 {0}을(를) 고르고, 복사한 값을 넣은 뒤 브라우저로 로그인을 누릅니다.', 'Dropbox')],
       ]} />
-      <h3>Box</h3>
-      <Parts list={[
-        [t('앱을 만듭니다'), t('Box Developer Console에서 새 앱 만들기, 사용자 지정 앱을 고르고 인증 방법은 사용자 인증(OAuth 2.0)을 고릅니다.')],
-        [t('돌아올 주소와 권한을 정합니다'), t('구성 탭의 리디렉션 URI에 http://localhost:53980/ 을 넣고, 애플리케이션 범위에서 Box에 저장된 모든 파일과 폴더의 읽기와 쓰기를 켠 뒤 저장합니다.')],
+    </>,
+    box: () => <>
+      <p>{t('Box Developer Console에 내 앱을 만들고 클라이언트 ID와 비밀키를 받습니다.')}</p>
+      <Steps list={[
+        [t('앱을 만듭니다'), t('새 앱 만들기에서 사용자 지정 앱을 고르고, 인증 방법은 사용자 인증(OAuth 2.0)을 고른 뒤 이름을 넣어 만듭니다.'), 'box-console'],
+        [t('돌아올 주소를 넣습니다'), t('구성 탭의 OAuth 2.0 리디렉션 URI에 {0} 을 넣습니다.', REDIRECT)],
+        [t('권한을 고릅니다'), t('애플리케이션 범위에서 Box에 저장된 모든 파일과 폴더 쓰기를 켜고 변경 사항 저장을 누릅니다.')],
         [t('클라이언트 ID와 비밀키를 복사합니다'), t('같은 구성 탭의 OAuth 2.0 자격 증명에 있습니다.')],
+        [t('NAS Drive에 넣고 로그인합니다'), t('드라이브 추가에서 클라우드와 {0}을(를) 고르고, 복사한 값을 넣은 뒤 브라우저로 로그인을 누릅니다.', 'Box')],
       ]} />
     </>,
     screen: () => <>
@@ -197,7 +233,7 @@ export function HelpPage({ onLink, onClose }: { onLink: () => void; onClose: () 
   }
   return (
     <PagesDialog className="help" title={t('도움말')} navLabel={t('도움말 차례')} closeLabel={t('도움말 닫기')} page={page} onPage={setPage} onClose={onClose}
-      pages={Object.fromEntries((Object.keys(PAGES) as Page[]).map((k) => [k, { label: t(PAGES[k]), icon: PAGE_ICON[k] }])) as Record<Page, { label: string; icon: IconName }>}>
+      pages={Object.fromEntries((Object.keys(PAGES) as Page[]).map((k) => [k, { label: pageLabel(k), icon: PAGE_ICON[k], sub: !PAGES[k] }])) as Record<Page, { label: string; icon: IconName; sub?: boolean }>}>
       {content[page]()}
     </PagesDialog>
   )

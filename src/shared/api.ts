@@ -1,6 +1,7 @@
 // 화면과 메인 프로세스가 주고받는 것. 비밀번호 원문과 세션은 화면으로 보내지 않는다.
 import type { FileItem } from '../nas/types.ts'
 import type { Lang } from './i18n.ts'
+import type { SetupLink } from './cloud.ts'
 import type { Protocol } from './address.ts'
 import type { CloudKind } from './cloud.ts'
 export type { FileItem }
@@ -102,7 +103,7 @@ export type State = { lang: Lang; settings: Settings; connections: ConnectionVie
 /** 설정 > 정보 */
 export type License = { name: string; version: string; license: string; text: string }
 export type About = { os: string; electron: string; chromium: string; licenses: License[] }
-export type Link = 'source' | 'wiki' | 'issues' | 'changes' | 'chromium'
+export type Link = 'source' | 'wiki' | 'issues' | 'changes' | 'chromium' | SetupLink
 
 export type Api = {
   state(): Promise<State>

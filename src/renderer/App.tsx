@@ -8,7 +8,7 @@ import { Files } from './Files.tsx'
 import { date, isHidden, kind, nameOf, parentOf, size, sorted, type SortKey } from './format.ts'
 import { FileIcon, Icon, Logo, type IconName } from './icons.tsx'
 import { FileInfo } from './Preview.tsx'
-import { HelpPage } from './Help.tsx'
+import { HelpPage, type HelpPageName } from './Help.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
 import { localView, placeAddress, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
@@ -216,6 +216,8 @@ export function App({ first }: { first: State }) {
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  /** 드라이브 추가 창에서 열면 그 서비스의 등록 방법부터 보인다 */
+  const [helpAt, setHelpAt] = useState<HelpPageName>('start')
   const close = () => setDialog(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[]; label?: string }>()
   const [panel, setPanel] = useState(false)
@@ -223,7 +225,7 @@ export function App({ first }: { first: State }) {
   const main = useRef<HTMLElement>(null)
   const body = useRef<HTMLDivElement>(null)
 
-  const openConnect = (edit?: ConnectionView) => setDialog(<ConnectDialog edit={edit} others={connections.filter((c) => c.id !== edit?.id)} dark={dark} onClose={close} onDone={(id) => attempt(async () => {
+  const openConnect = (edit?: ConnectionView) => setDialog(<ConnectDialog edit={edit} onHelp={(k) => { setHelpAt(k === 'nas' ? 'start' : k); setHelpOpen(true) }} others={connections.filter((c) => c.id !== edit?.id)} dark={dark} onClose={close} onDone={(id) => attempt(async () => {
     // 새 NAS가 목록에 들어온 뒤에 이동해야 한다. 먼저 이동하면 없는 NAS로 보고 되돌린다
     receive(await nas.state())
     close()
@@ -616,7 +618,7 @@ export function App({ first }: { first: State }) {
       {menu && <PopupMenu key={`${menu.x},${menu.y}`} {...menu} onClose={() => { setMenu(undefined); main.current?.focus() }} />}
       {viewing && <Viewer {...viewing} local={viewing.conn === LOCAL} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i], viewing.conn) }} onOutside={(i) => { setViewing(undefined); act.outside(i, viewing.conn) }} />}
       {settingsOpen && <SettingsPage state={state} dark={dark} set={setSettings} attempt={attempt} notify={notify} onAdd={() => openConnect()} onEdit={openConnect} onRemove={removeNas} onClose={() => setSettingsOpen(false)} />}
-      {helpOpen && <HelpPage onLink={() => attempt(() => nas.openLink('wiki'))} onClose={() => { setHelpOpen(false); main.current?.focus() }} />}
+      {helpOpen && <HelpPage start={helpAt} onLink={() => attempt(() => nas.openLink('wiki'))} onClose={() => { setHelpOpen(false); setHelpAt('start'); if (!dialog) main.current?.focus() }} />}
       {dialog}
       <Tooltips />
       {notice && <Notice key={notice.id} kind={notice.kind} text={notice.text} closeLabel={t('알림 닫기')} onClose={() => setNotice(undefined)} />}

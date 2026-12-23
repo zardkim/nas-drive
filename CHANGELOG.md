@@ -2,6 +2,20 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.15
+
+**바뀐 점**
+- 도움말에 OneDrive, Google Drive, Dropbox, Box 장을 따로 두고, 앱을 등록하는 방법을 단계별로 적었습니다. 단계마다 등록 화면을 바로 여는 단추가 있습니다
+- 드라이브 추가에서 서비스를 고르면 옆에 물음표가 나옵니다. 누르면 그 서비스의 등록 방법이 열립니다
+
+**Changed**
+- Help now has separate OneDrive, Google Drive, Dropbox and Box pages with step-by-step app registration. Each step has a button that opens the registration page
+- In Add drive, a question mark appears next to the chosen service. Click it to see how to register that service
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.14
 
 **바뀐 점**

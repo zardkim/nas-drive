@@ -153,14 +153,16 @@ try {
     await page.keyboard.press('F1')
     const help = page.getByRole('dialog', { name: '도움말' })
     await help.waitFor()
-    for (const k of ['시작하기', '클라우드 연결', '화면 구성', '도구 모음', '파일 작업', '즐겨찾기와 찾기', '보기와 미리보기', '전송 목록', '설정', '단축키', '문제 해결']) {
+    for (const k of ['시작하기', '클라우드 연결', 'OneDrive', 'Google Drive', 'Dropbox', 'Box', '화면 구성', '도구 모음', '파일 작업', '즐겨찾기와 찾기', '보기와 미리보기', '전송 목록', '설정', '단축키', '문제 해결']) {
       await help.getByRole('navigation').getByRole('button', { name: k, exact: true }).click()
       await help.getByRole('heading', { name: k, exact: true }).first().waitFor()
       const pictures = help.locator('figure img')
       await until(() => pictures.evaluateAll((l) => (l as HTMLImageElement[]).every((i) => i.complete && i.naturalWidth > 300)))
       // 그림이 앱의 다른 스타일에 걸려 제자리를 벗어나지 않는다
       assert.ok(await help.locator('figure').evaluateAll((l) => l.every((e) => { const [f, r] = [e.getBoundingClientRect(), e.parentElement!.getBoundingClientRect()]; return getComputedStyle(e).position === 'static' && f.left >= r.left && f.right <= r.right + 1 })), `그림 자리: ${k}`)
-      assert.ok(['단축키', '문제 해결'].includes(k) || (await pictures.count()) > 0, `그림이 없는 장: ${k}`)
+      // 서비스의 등록 방법은 그림 대신 등록 화면을 여는 단추가 있다
+      if (['OneDrive', 'Google Drive', 'Dropbox', 'Box'].includes(k)) assert.ok((await help.locator('.golinks button').count()) > 0, `등록 화면 단추가 없는 장: ${k}`)
+      else assert.ok(['단축키', '문제 해결'].includes(k) || (await pictures.count()) > 0, `그림이 없는 장: ${k}`)
       await shot(`도움말-${k}`)
       const also: Record<string, string[]> = { '보기와 미리보기': ['이전 파일', '다음 파일', '다운로드', '닫기', '재생', '재생 위치', '소리 끄기', '음량', '전체 화면'], '전송 목록': ['취소', '폴더에서 보기', '다시 시도', '목록에서 지우기', '모두 취소', '끝난 항목 지우기'] }
       if (also[k]) { const told = await help.locator('.tools th').allInnerTexts(); assert.deepEqual(also[k].filter((x) => !told.includes(x)), []) }
@@ -755,6 +757,17 @@ try {
     const d = page.getByRole('dialog')
     await d.getByRole('radio', { name: '클라우드' }).check()
     await d.getByRole('radio', { name: 'Google Drive' }).check()
+    // 물음표를 누르면 그 서비스의 등록 방법이 열리고, 단추로 등록 화면을 연다
+    await app.evaluate(({ shell }) => { (globalThis as { opened?: string[] }).opened = []; shell.openExternal = async (url: string) => { (globalThis as unknown as { opened: string[] }).opened.push(url) } })
+    await d.getByRole('button', { name: 'Google Drive 등록 방법' }).click()
+    const help = page.getByRole('dialog', { name: '도움말' })
+    await help.getByRole('heading', { name: 'Google Drive', exact: true }).waitFor()
+    await help.getByRole('button', { name: '새 프로젝트' }).click()
+    await until(async () => (await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).includes('https://console.cloud.google.com/projectcreate'))
+    await page.keyboard.press('Escape')
+    await help.waitFor({ state: 'detached' })
+    await d.getByLabel('클라이언트 ID').waitFor()
+    await app.evaluate(({ shell }) => { shell.openExternal = async (url: string) => { await (await fetch(url)).text() } })
     await d.getByLabel('클라이언트 ID').fill(google.clientId)
     await d.getByLabel('클라이언트 비밀키').fill('틀린 비밀키')
     await d.getByRole('button', { name: '브라우저로 로그인' }).click()

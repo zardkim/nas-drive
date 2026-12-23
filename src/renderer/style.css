@@ -161,3 +161,7 @@ input[role=switch]{position:relative;flex:none;width:40px;height:20px;appearance
 .help ol.parts{display:grid;gap:8px;padding:0;list-style:none;counter-reset:n}.parts li{display:grid;grid-template-columns:22px 150px minmax(0,1fr);gap:10px;margin:0;counter-increment:n}.parts li::before,.tools .no b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#c2255c;color:#fff;font-size:11px;font-weight:700}.parts li::before{content:counter(n)}
 .help table{width:100%;border-collapse:collapse;border:1px solid var(--line);background:var(--surface)}.help tr+tr>*{border-top:1px solid var(--line)}.help td,.help th{padding:8px 10px;text-align:left;vertical-align:middle}.help th{width:150px;font-weight:600}.tools .no{width:40px}.tools .pic{width:36px;padding-left:4px;color:var(--link)}.tools .pic .icon{display:block}
 kbd{padding:1px 6px;border:1px solid var(--edge);border-radius:4px;font:12px var(--font);white-space:nowrap}.keys th{width:260px}
+.settings nav button.sub{padding-left:30px;font-size:12.5px}
+.golinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.golinks button{display:inline-flex;align-items:center;gap:5px;height:auto;min-height:0;padding:3px 10px;font-size:12px;line-height:1.5;color:var(--link)}
+dialog .pick{display:inline-flex;align-items:center;gap:2px}dialog .pick .helpme{width:24px;height:24px;color:var(--link)}
+dialog .hint button.link{height:auto;min-height:0;padding:0;border:0;background:none;line-height:inherit;color:var(--link);font:inherit;text-decoration:underline;cursor:pointer}

@@ -55,13 +55,13 @@ export function Modal({ title, onClose, children, warn }: { title: string; /** �
 }
 
 /** 왼쪽에 차례, 오른쪽에 내용이 있는 큰 창. 설정과 도움말이 쓴다 */
-export function PagesDialog<K extends string>({ title, navLabel, closeLabel, className = '', pages, page, onPage, onClose, children }: { title: string; navLabel: string; closeLabel: string; className?: string; pages: Record<K, { label: string; icon: IconName }>; page: K; onPage: (k: K) => void; onClose: () => void; children: ReactNode }) {
+export function PagesDialog<K extends string>({ title, navLabel, closeLabel, className = '', pages, page, onPage, onClose, children }: { title: string; navLabel: string; closeLabel: string; className?: string; pages: Record<K, { label: string; icon: IconName; /** 앞 장에 딸린 장. 들여 쓴다 */ sub?: boolean }>; page: K; onPage: (k: K) => void; onClose: () => void; children: ReactNode }) {
   const now = pages[page]
   return (
     <Dialog label={title} className={`settings ${className}`.trim()} onClose={onClose}>
       <nav aria-label={navLabel}>
         <h2>{title}</h2>
-        {(Object.keys(pages) as K[]).map((k) => <button key={k} type="button" className="plain" aria-current={k === page ? 'page' : undefined} onClick={() => onPage(k)}><Icon name={pages[k].icon} size={17} />{pages[k].label}</button>)}
+        {(Object.keys(pages) as K[]).map((k) => <button key={k} type="button" className={pages[k].sub ? 'plain sub' : 'plain'} aria-current={k === page ? 'page' : undefined} onClick={() => onPage(k)}><Icon name={pages[k].icon} size={17} />{pages[k].label}</button>)}
       </nav>
       <section aria-label={now.label}>
         <header><h2><Icon name={now.icon} size={21} />{now.label}</h2><IconButton icon="close" label={closeLabel} onClick={onClose} /></header>

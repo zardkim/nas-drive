@@ -37,7 +37,7 @@ OneDrive, Google Drive, Dropbox, Box의 개인 계정을 NAS처럼 추가합니�
 
 **추가하기**
 
-1. **드라이브 추가**에서 종류는 **클라우드**를, 이어서 서비스를 고릅니다.
+1. **드라이브 추가**에서 종류는 **클라우드**를, 이어서 서비스를 고릅니다. 서비스 옆의 물음표를 누르면 앱의 도움말에서 그 서비스의 등록 방법이 열립니다.
 2. 등록한 앱의 값을 넣습니다. 같은 서비스의 계정을 또 추가할 때는 저절로 채워집니다.
 3. **브라우저로 로그인**을 누르면 기본 브라우저가 열립니다. 로그인하고 권한을 허락하면 앱으로 돌아와 왼쪽 목록에 나타납니다.
 
@@ -50,29 +50,29 @@ OneDrive, Google Drive, Dropbox, Box의 개인 계정을 NAS처럼 추가합니�
 
 ### OneDrive 앱 등록
 
-1. Microsoft Entra 관리 센터나 Azure Portal에서 **앱 등록 > 새 등록**을 누릅니다. 개인 계정으로 열리지 않으면 무료 Azure 계정을 먼저 만들어야 할 수 있습니다.
+1. [Microsoft Entra 앱 등록](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade)이나 [Azure Portal 앱 등록](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade)에서 **새 등록**을 누릅니다. 개인 계정으로 열리지 않으면 무료 Azure 계정을 먼저 만들어야 할 수 있습니다.
 2. **지원되는 계정 유형**은 **개인 Microsoft 계정만**을 고릅니다.
 3. **리디렉션 URI**는 **공용 클라이언트/네이티브(모바일 및 데스크톱)**를 고르고 `http://localhost:53980/` 을 넣습니다.
 4. 개요의 **애플리케이션(클라이언트) ID**를 복사합니다. 클라이언트 비밀키는 만들지 않아도 됩니다.
 
 ### Google Drive 앱 등록
 
-1. Google Cloud Console에서 새 프로젝트를 만들고, **API 및 서비스 > 라이브러리**에서 **Google Drive API**를 사용 설정합니다.
-2. **Google 인증 플랫폼(OAuth 동의 화면)**에서 대상은 **외부**를 고르고 앱 이름과 내 메일을 넣습니다. 만든 뒤 게시 상태를 **프로덕션**으로 바꾸세요. **테스트** 상태로 두면 7일마다 다시 로그인해야 합니다.
-3. **클라이언트 > 클라이언트 만들기**에서 애플리케이션 유형을 **데스크톱 앱**으로 고릅니다. 돌아올 주소는 넣지 않아도 됩니다.
+1. Google Cloud Console에서 [새 프로젝트](https://console.cloud.google.com/projectcreate)를 만들고, [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)를 사용 설정합니다.
+2. **Google 인증 플랫폼**의 [브랜딩](https://console.cloud.google.com/auth/branding)에서 대상은 **외부**를 고르고 앱 이름과 내 메일을 넣습니다. 만든 뒤 [대상](https://console.cloud.google.com/auth/audience)에서 **앱 게시**를 눌러 **프로덕션**으로 바꾸세요. **테스트** 상태로 두면 7일마다 다시 로그인해야 합니다.
+3. [클라이언트](https://console.cloud.google.com/auth/clients)의 **클라이언트 만들기**에서 애플리케이션 유형을 **데스크톱 앱**으로 고릅니다. 돌아올 주소는 넣지 않아도 됩니다.
 4. **클라이언트 ID**와 **클라이언트 보안 비밀번호**를 복사합니다.
 5. 로그인할 때 Google이 확인하지 않은 앱이라는 화면이 나오면 **고급 > 이동(안전하지 않음)**을 눌러 계속합니다. 내가 만든 앱이므로 괜찮습니다.
 
 ### Dropbox 앱 등록
 
-1. Dropbox App Console에서 **Create app**을 누르고 **Scoped access**와 **Full Dropbox**를 고릅니다.
+1. [Dropbox 앱 만들기](https://www.dropbox.com/developers/apps/create)에서 **Scoped access**와 **Full Dropbox**를 고릅니다.
 2. **Permissions** 탭에서 `files.metadata.read`, `files.content.read`, `files.content.write`를 켜고 **Submit**을 누릅니다. 로그인하기 전에 해야 합니다.
 3. **Settings** 탭의 **Redirect URIs**에 `http://localhost:53980/` 을 넣고 **Add**를 누릅니다.
 4. **App key**를 복사합니다. App secret은 넣지 않아도 됩니다.
 
 ### Box 앱 등록
 
-1. Box Developer Console에서 **새 앱 만들기 > 사용자 지정 앱**을 고르고 인증 방법은 **사용자 인증(OAuth 2.0)**을 고릅니다.
+1. [Box Developer Console](https://app.box.com/developers/console)에서 **새 앱 만들기 > 사용자 지정 앱**을 고르고 인증 방법은 **사용자 인증(OAuth 2.0)**을 고릅니다.
 2. **구성** 탭의 **리디렉션 URI**에 `http://localhost:53980/` 을 넣습니다.
 3. **애플리케이션 범위**에서 **Box에 저장된 모든 파일과 폴더의 읽기와 쓰기**를 켜고 저장합니다.
 4. 같은 탭의 **OAuth 2.0 자격 증명**에서 **클라이언트 ID**와 **클라이언트 비밀키**를 복사합니다.

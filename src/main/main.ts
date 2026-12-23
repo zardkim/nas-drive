@@ -10,7 +10,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nati
 import { LOCAL } from '../shared/api.ts'
 import type { Api, Command, FileItem, License, Policy, Settings, State } from '../shared/api.ts'
 import { parseAddress, portIn } from '../shared/address.ts'
-import { isCloud } from '../shared/cloud.ts'
+import { isCloud, isSetupLink, SETUP_LINKS } from '../shared/cloud.ts'
 import { canOpenOutside, fileUrl, openKind, SCHEME } from '../shared/open.ts'
 import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { LocalProvider, systemRoots } from '../nas/local.ts'
@@ -603,6 +603,8 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   async openLink(to) {
     const site = 'https://github.com/zardkim/nas-drive'
     const links = { source: site, wiki: `${site}/wiki`, issues: `${site}/issues`, changes: `${site}/releases/tag/v${app.getVersion()}` }
+    // 클라우드 앱을 등록하는 화면 (도움말)
+    if (isSetupLink(to)) return shell.openExternal(SETUP_LINKS[to])
     const link = oneOf(to, 'source', 'wiki', 'issues', 'changes', 'chromium')
     if (link !== 'chromium') return shell.openExternal(links[link])
     // Windows는 실행 파일 옆에, Mac은 앱 안의 Resources에 있다
