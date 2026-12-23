@@ -1,7 +1,8 @@
-// NAS 목록을 파일로 내보내고 가져온다. 비밀번호는 사용자가 정한 암호로 잠근 파일에만 넣는다.
+// NAS와 클라우드 목록을 파일로 내보내고 가져온다. 비밀번호와 클라우드 로그인 정보는 사용자가 정한 암호로 잠근 파일에만 넣는다.
 import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb } from 'node:crypto'
 import { promisify } from 'node:util'
 import { parseAddress, addressText } from '../shared/address.ts'
+import { isCloud } from '../shared/cloud.ts'
 import { NAS_COLORS } from '../shared/themes.ts'
 import type { Saved } from './store.ts'
 
@@ -9,7 +10,10 @@ const scrypt = promisify<Buffer, Buffer, number, { N: number; r: number; p: numb
   (pw, salt, n, o, cb) => scryptCb(pw, salt, n, o, cb))
 const COST = { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 2 ** 20 }
 const APP = 'nas-drive'
-export type Portable = Omit<Saved, 'id' | 'secret'> & { password?: string }
+/** refresh와 clientSecret은 클라우드 로그인 정보다 */
+export type Portable = Omit<Saved, 'id' | 'secret'> & { password?: string; refresh?: string; clientSecret?: string }
+/** 잠그지 않은 파일에는 넣지 않는 값 */
+const open = ({ password: _p, fingerprint: _f, refresh: _r, clientSecret: _s, ...c }: Portable): Portable => c
 type Locked = { salt: string; iv: string; tag: string; data: string }
 type File = { app: string; format: number; connections?: unknown; locked?: Locked }
 
@@ -18,7 +22,7 @@ const key = (passphrase: string, salt: Buffer) => scrypt(Buffer.from(passphrase.
 export async function pack(list: Portable[], passphrase?: string): Promise<string> {
   if (passphrase === undefined) {
     // 잠그지 않은 파일은 누구나 고칠 수 있어 승인한 인증서도 빼고, 가져온 뒤 다시 확인받는다
-    const connections = list.map(({ password: _p, fingerprint: _f, ...c }) => c)
+    const connections = list.map(open)
     return JSON.stringify({ app: APP, format: 1, connections }, null, 2)
   }
   const [salt, iv] = [randomBytes(16), randomBytes(12)]
@@ -38,7 +42,7 @@ export function read(text: string): { locked: boolean; open: (passphrase?: strin
   if (f?.app !== APP) throw new Error('NAS Drive에서 내보낸 파일이 아닙니다')
   if (f.format !== 1) throw new Error('더 새로운 버전에서 내보낸 파일입니다. 앱을 업데이트하세요')
   const l = f.locked
-  if (!l) return { locked: false, open: async () => check(f.connections).map(({ password: _p, fingerprint: _f, ...c }) => c) }
+  if (!l) return { locked: false, open: async () => check(f.connections).map(open) }
   return {
     locked: true,
     async open(passphrase = '') {
@@ -60,7 +64,16 @@ export function read(text: string): { locked: boolean; open: (passphrase?: strin
 function check(list: unknown): Portable[] {
   if (!Array.isArray(list) || list.length > 200) throw new Error('파일의 내용이 올바르지 않습니다')
   return list.map((x: Record<string, unknown>): Portable => {
-    const str = (k: string) => (typeof x?.[k] === 'string' && (x[k] as string).length <= 1024 ? (x[k] as string) : '')
+    const str = (k: string, max = 1024) => (typeof x?.[k] === 'string' && (x[k] as string).length <= max ? (x[k] as string) : '')
+    const color = Number.isInteger(x?.color) && NAS_COLORS[x.color as number] ? { color: x.color as number } : {}
+    if (x?.cloud !== undefined) {
+      const clientId = str('clientId')
+      if (!isCloud(x.cloud) || !clientId) throw new Error('파일의 내용이 올바르지 않습니다')
+      return {
+        name: str('name') || x.cloud, cloud: x.cloud, clientId, host: '', port: 0, account: str('account'), save: true, remember: false, ...color,
+        ...(str('refresh', 8192) ? { refresh: str('refresh', 8192) } : {}), ...(str('clientSecret') ? { clientSecret: str('clientSecret') } : {}),
+      }
+    }
     const protocol = x?.protocol === 'http' || x?.protocol === 'quickconnect' ? x.protocol : 'https'
     const host = str('host')
     const account = str('account')
@@ -70,7 +83,7 @@ function check(list: unknown): Portable[] {
     const useOtp = x.useOtp === true
     return {
       name: str('name') || addressText({ protocol, ...at }), protocol, ...at, account, save, useOtp, remember: save && useOtp && x.remember === true,
-      ...(Number.isInteger(x.color) && NAS_COLORS[x.color as number] ? { color: x.color as number } : {}),
+      ...color,
       ...(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(str('fingerprint')) ? { fingerprint: str('fingerprint') } : {}),
       ...(str('password') ? { password: str('password') } : {}),
     }

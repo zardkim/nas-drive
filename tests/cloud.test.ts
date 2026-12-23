@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { test, type TestContext } from 'node:test'
 import { Connections, listAll, type Crypto } from '../src/main/connections.ts'
+import { pack, read } from '../src/main/portable.ts'
 import { Store } from '../src/main/store.ts'
 import { relayJob } from '../src/main/transfer.ts'
 import { login } from '../src/nas/oauth.ts'
@@ -76,8 +77,10 @@ test('OneDrive: 브라우저로 로그인하고, 다시 켜면 저장한 토큰�
   await third.c.startAll()
   assert.equal(third.c.views()[0]!.status, 'connected', third.c.views()[0]!.error)
 
-  // 내보내기에는 넣지 않는다
-  assert.deepEqual(await third.c.exportList(true), [])
+  // 비밀번호까지 내보낼 때는 저장한 refresh 토큰을 넣는다
+  const [out] = await third.c.exportList(true)
+  assert.deepEqual([out?.cloud, out?.clientId, out?.account, !!out?.refresh, 'secret' in (out ?? {})], ['onedrive', g.clientId, 'me@outlook.com', true, false])
+  assert.ok(!('refresh' in (await third.c.exportList(false))[0]!))
 })
 
 test('OneDrive 로그인: 틀린 클라이언트 ID, 거절, 취소, 같은 계정은 알려 주고 추가하지 않는다', async (t) => {
@@ -368,4 +371,28 @@ test('Google Drive: Google 문서는 Office 파일로 받고, 이름을 바꿔�
   await d.rename('/보고서.docx', '결과.docx')
   assert.ok('/결과' in g.tree())
   await assert.rejects(d.upload('/', '결과.docx', src(Buffer.from('x')), 'overwrite'), /이미 있습니다/)
+})
+
+test('클라우드도 내보낸다: 잠근 파일은 로그인 정보까지 옮겨 바로 연결하고, 잠그지 않은 파일은 다시 로그인하게 한다', async (t) => {
+  const { g, c } = await setup(t, 'google')
+  await added(c, g)
+  const plain = await pack(await c.exportList(false))
+  assert.ok(!plain.includes(g.clientSecret!), '잠그지 않은 파일에 비밀키가 들어갔다')
+  const locked = await pack(await c.exportList(true), '파일 암호 123')
+  assert.ok(!locked.includes(g.clientSecret!) && !locked.includes(g.clientId))
+
+  const other = await manager2(t, g)
+  const logins = g.seen.logins
+  assert.deepEqual(await other.c.importList(await read(locked).open('파일 암호 123')), { added: 1, skipped: 0 })
+  for (let i = 0; i < 200 && other.c.views()[0]!.status === 'connecting'; i++) await new Promise((ok) => setTimeout(ok, 20))
+  const v = other.c.views()[0]!
+  assert.deepEqual([v.cloud, v.account, v.clientId, v.status], ['google', g.account, g.clientId, 'connected'], v.error)
+  assert.equal(g.seen.logins, logins)
+  assert.ok(!(await readFile(other.path, 'utf8')).includes(g.clientSecret!), '가져온 비밀키를 암호화하지 않고 저장했다')
+  assert.deepEqual(await other.c.importList(await read(locked).open('파일 암호 123')), { added: 0, skipped: 1 })
+
+  const third = await manager2(t, g)
+  assert.deepEqual(await third.c.importList(await read(plain).open()), { added: 1, skipped: 0 })
+  for (let i = 0; i < 200 && third.c.views()[0]!.status === 'connecting'; i++) await new Promise((ok) => setTimeout(ok, 20))
+  assert.equal(third.c.views()[0]!.status, 'login')
 })

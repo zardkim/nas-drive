@@ -2,6 +2,24 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.16
+
+**바뀐 점**
+- 왼쪽 목록과 탭에서 클라우드를 각 서비스의 공식 로고로 보여 줍니다
+- 도움말과 드라이브 추가 창에서 돌아올 주소(리디렉션 URI)를 누르면 클립보드에 복사됩니다
+- NAS 설정을 내보낼 때 클라우드도 함께 넣습니다. 파일을 암호로 잠그면 로그인 정보도 넣어 다른 컴퓨터에서 다시 로그인하지 않아도 됩니다
+- Box는 개인 계정이 아닌 개발자 계정을 만들어 로그인해야 한다고 도움말에 적었습니다
+
+**Changed**
+- Clouds show each service's official logo in the list on the left and in tabs
+- Click the redirect URI in Help or the Add drive window to copy it to the clipboard
+- Exporting NAS settings includes clouds too. If you lock the file with a password, sign-in information is included so you don't have to sign in again on another computer
+- Help now explains that Box needs a developer account, not a personal account
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.15
 
 **바뀐 점**

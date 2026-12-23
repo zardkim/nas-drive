@@ -182,10 +182,10 @@ function NasSection(p: Props) {
       )}
       <Row icon="plus" label={t('드라이브 추가')}><button type="button" onClick={p.onAdd}><Icon name="plus" size={15} />{t('추가')}</button></Row>
       <h3>{t('내보내기와 가져오기')}</h3>
-      <Row icon="exportTo" label={t('NAS 설정 내보내기')} hint={withPassword ? t('저장된 비밀번호를 함께 넣고 파일을 암호로 잠급니다') : t('이름, 주소, 계정, 색을 저장합니다. 비밀번호는 넣지 않습니다')}>
+      <Row icon="exportTo" label={t('NAS 설정 내보내기')} hint={withPassword ? t('저장된 비밀번호와 클라우드 로그인 정보를 함께 넣고 파일을 암호로 잠급니다') : t('NAS와 클라우드의 이름, 주소, 계정, 색을 저장합니다. 비밀번호와 로그인 정보는 넣지 않습니다')}>
         <button type="button" disabled={busy || !connections.length} onClick={doExport}>{t('내보내기')}</button>
       </Row>
-      <Check on={withPassword} onChange={setWithPassword}>{t('비밀번호도 포함')}</Check>
+      <Check on={withPassword} onChange={setWithPassword}>{t('비밀번호와 로그인 정보도 포함')}</Check>
       {withPassword && (
         <div className="pass">
           <label>{t('파일 암호')}<input type="password" autoComplete="off" value={pass[0]} onChange={(e) => setPass([e.target.value, pass[1]!])} placeholder={t('8자 이상')} /></label>

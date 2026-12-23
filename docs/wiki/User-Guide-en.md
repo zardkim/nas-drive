@@ -24,9 +24,9 @@ If the certificate isn't publicly trusted, the app asks you to check it. Approve
 
 ![The Add drive window with Cloud chosen](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/cloud-en.png)
 
-Add personal OneDrive, Google Drive, Dropbox and Box accounts like a NAS. Work or school accounts aren't supported. Browsing, uploading and downloading, drag and drop, and copying between them and your NAS or computer all work.
+Add personal OneDrive, Google Drive and Dropbox accounts and a Box developer account like a NAS. Work or school accounts aren't supported. Browsing, uploading and downloading, drag and drop, and copying between them and your NAS or computer all work.
 
-This app isn't registered with any cloud company. The first time, register your own app with the service you want to use and enter the values you get. For every service, the redirect URI is `http://localhost:53980/`.
+This app isn't registered with any cloud company. The first time, register your own app with the service you want to use and enter the values you get. For every service, the redirect URI is `http://localhost:53980/`. In the app's Help, click this address to copy it to the clipboard.
 
 | Service | Values to enter |
 |---|---|
@@ -45,7 +45,8 @@ This app isn't registered with any cloud company. The first time, register your 
 - If you get signed out, the list shows **Sign-in required**. Click the name to sign in again.
 - Deleted files can be restored from each service's trash.
 - Google Docs, Sheets and Slides are downloaded as Word, Excel and PowerPoint files. Other items such as Google Forms aren't shown.
-- Clouds aren't included when you export NAS settings. Sign in again on the other computer.
+- Exporting NAS settings includes clouds too. If you turn on **Include passwords and sign-in information** and lock the file with a password, sign-in information is included so you don't have to sign in again on the other computer. Otherwise, sign in again.
+- OneDrive and Box replace their sign-in information each time it is used. If you use an exported one on another computer, you may have to sign in again on the original one.
 - While you sign in, the app waits for the browser on port 53980 of this computer. If another program is using that port, you can't sign in.
 
 ### Register an app for OneDrive
@@ -72,10 +73,14 @@ This app isn't registered with any cloud company. The first time, register your 
 
 ### Register an app for Box
 
-1. In the [Box Developer Console](https://app.box.com/developers/console), choose **Create New App > Custom App** and choose **User Authentication (OAuth 2.0)**.
-2. On the **Configuration** tab, enter `http://localhost:53980/` as the **Redirect URI**.
-3. Under **Application Scopes**, turn on **Write all files and folders stored in Box** and save.
-4. Copy the **Client ID** and **Client Secret** from **OAuth 2.0 Credentials** on the same tab.
+With a Box personal account you can't create an app or sign in. Create a free developer account and use it both to register the app and to sign in to NAS Drive. Files in your personal account aren't shown.
+
+1. Sign up at [Create a developer account](https://account.box.com/signup/developer). You may need an email different from your personal account.
+2. Signed in with the developer account, in the [Box Developer Console](https://app.box.com/developers/console), choose **Create New App > Custom App** and choose **User Authentication (OAuth 2.0)**.
+3. On the **Configuration** tab, enter `http://localhost:53980/` as the **Redirect URI**.
+4. Under **Application Scopes**, turn on **Write all files and folders stored in Box** and save.
+5. Copy the **Client ID** and **Client Secret** from **OAuth 2.0 Credentials** on the same tab.
+6. When you sign in from NAS Drive, use the developer account, not your personal one. If the browser is signed in with your personal account, sign out and try again.
 
 ## Window and toolbars
 

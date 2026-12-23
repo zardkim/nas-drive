@@ -25,6 +25,7 @@ export const SETUP_LINKS = {
   'google-clients': 'https://console.cloud.google.com/auth/clients',
   'dropbox-create': 'https://www.dropbox.com/developers/apps/create',
   'dropbox-apps': 'https://www.dropbox.com/developers/apps',
+  'box-signup': 'https://account.box.com/signup/developer',
   'box-console': 'https://app.box.com/developers/console',
 } as const
 export type SetupLink = keyof typeof SETUP_LINKS

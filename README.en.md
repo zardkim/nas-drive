@@ -15,7 +15,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
 - **Favorites:** Keep the folders you use most and open them from the star button at the top.
 - **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.
-- **Clouds:** Sign in to personal OneDrive, Google Drive, Dropbox and Box accounts in your browser to add them like a NAS, and copy between them and your NAS or computer.
+- **Clouds:** Sign in to personal OneDrive, Google Drive and Dropbox accounts and a Box developer account in your browser to add them like a NAS, and copy between them and your NAS or computer.
 - **Looks:** Windows 11 and Mac styles, light and dark, Korean and English.
 
 | Search every NAS | View photos |
@@ -66,4 +66,4 @@ The app tells you when a new version is out and updates when you click.
 
 Licenses for the open source software in the app are listed under **Settings > About**. Video playback uses [FFmpeg](https://ffmpeg.org) (GPL), a separate program included with the app.
 
-NAS Drive is a personal project and is not affiliated with Synology Inc.
+NAS Drive is a personal project and is not affiliated with Synology Inc., Microsoft, Google, Dropbox or Box. Their names and logos are trademarks of their owners and are used only to identify each service.

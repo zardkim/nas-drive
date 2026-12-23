@@ -170,24 +170,26 @@ export class Connections {
   }
 
   async exportList(withPassword: boolean): Promise<Portable[]> {
-    // 클라우드는 브라우저에서 다시 로그인해야 하므로 내보내지 않는다
-    return Promise.all(this.#store.data.connections.filter((c) => !c.cloud).map(async ({ id, secret: _s, ...c }) => {
+    return Promise.all(this.#store.data.connections.map(async ({ id, secret: _s, ...c }) => {
       // 저장하지 않기로 한 비밀번호는 내보내지 않는다
-      const password = withPassword && c.save ? (await this.#secret(this.#saved(id)))?.password : undefined
-      return { ...c, ...(password ? { password } : {}) }
+      const secret = withPassword && c.save ? await this.#secret(this.#saved(id)) : undefined
+      if (c.cloud) return { ...c, ...(secret?.refresh ? { refresh: secret.refresh } : {}), ...(secret?.clientSecret ? { clientSecret: secret.clientSecret } : {}) }
+      return { ...c, ...(secret?.password ? { password: secret.password } : {}) }
     }))
   }
 
   async importList(list: Portable[]): Promise<{ added: number; skipped: number }> {
     const all = this.#store.data.connections
-    const same = (a: Portable | Saved) => JSON.stringify([a.protocol ?? 'https', a.host, a.port, a.account])
+    // 클라우드는 서비스와 계정이 같으면 같은 것이다. 계정을 모르면 앱 ID로 가린다
+    const same = (a: Portable | Saved) => JSON.stringify(a.cloud ? [a.cloud, a.account || a.clientId] : [a.protocol ?? 'https', a.host, a.port, a.account])
     const have = new Set(all.map(same))
     const fresh: Saved[] = []
-    for (const { password, ...c } of list) {
+    for (const { password, refresh, clientSecret, ...c } of list) {
       if (have.has(same(c))) continue
       have.add(same(c))
       const s: Saved = { ...c, id: randomUUID(), color: c.color ?? freeColor([...all, ...fresh].map((x) => x.color)) }
-      if (password) s.secret = await this.#crypto.encrypt(JSON.stringify({ password } satisfies Secret))
+      const secret: Secret = c.cloud ? { ...(refresh ? { refresh } : {}), ...(clientSecret ? { clientSecret } : {}) } : password ? { password } : {}
+      if (Object.keys(secret).length) s.secret = await this.#crypto.encrypt(JSON.stringify(secret))
       fresh.push(s)
     }
     all.push(...fresh)

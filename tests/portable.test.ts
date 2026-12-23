@@ -35,6 +35,18 @@ test('암호로 잠근 파일은 맞는 암호로만 열리고, 내용이 드러
   await assert.rejects(read(JSON.stringify(broken)).open('파일 암호 1'), /손상/)
 })
 
+test('클라우드는 서비스와 앱 ID를 옮기고, 로그인 정보는 잠근 파일에만 넣는다', async () => {
+  const cloud: Portable = { name: '내 Box', cloud: 'box', clientId: 'app-id', host: '', port: 0, account: 'me@example.com', save: true, remember: false, color: 2, refresh: 'refresh-token', clientSecret: 'client-secret' }
+  const plain = await pack([cloud])
+  assert.ok(!plain.includes('refresh-token') && !plain.includes('client-secret'))
+  const { refresh: _r, clientSecret: _s, ...bare } = cloud
+  assert.deepEqual(await read(plain).open(), [bare])
+  assert.deepEqual(await read(await pack([cloud], '12345678')).open('12345678'), [cloud])
+  for (const c of [{ cloud: 'icloud', clientId: 'x' }, { cloud: 'box' }]) {
+    await assert.rejects(read(JSON.stringify({ app: 'nas-drive', format: 1, connections: [c] })).open())
+  }
+})
+
 test('다른 파일이나 이상한 값은 받지 않는다', async () => {
   for (const t of ['', '[]', 'null', '{"app":"x"}', '{"app":"nas-drive","format":2}']) assert.throws(() => read(t), t)
   for (const c of [{}, { host: 'a/b', account: 'x', port: 1 }, { host: 'a', account: 'x', port: 99999 }, { host: 'a', port: 1 }, null]) {

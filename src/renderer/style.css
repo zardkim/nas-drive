@@ -163,5 +163,8 @@ input[role=switch]{position:relative;flex:none;width:40px;height:20px;appearance
 kbd{padding:1px 6px;border:1px solid var(--edge);border-radius:4px;font:12px var(--font);white-space:nowrap}.keys th{width:260px}
 .settings nav button.sub{padding-left:30px;font-size:12.5px}
 .golinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.golinks button{display:inline-flex;align-items:center;gap:5px;height:auto;min-height:0;padding:3px 10px;font-size:12px;line-height:1.5;color:var(--link)}
+.logo{flex:none;object-fit:contain}
+.copytext{display:inline-flex;align-items:center;gap:4px;height:auto;min-height:0;margin:0 2px;padding:0 6px;vertical-align:baseline;font:inherit;line-height:1.5;color:var(--link)}.copytext code{font:12px ui-monospace,Consolas,Menlo,monospace}
+.sronly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 dialog .pick{display:inline-flex;align-items:center;gap:2px}dialog .pick .helpme{width:24px;height:24px;color:var(--link)}
 dialog .hint button.link{height:auto;min-height:0;padding:0;border:0;background:none;line-height:inherit;color:var(--link);font:inherit;text-decoration:underline;cursor:pointer}

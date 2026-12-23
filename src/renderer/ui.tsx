@@ -23,6 +23,24 @@ export function IconButton({ icon, label, tip = label, size, className = '', chi
   return <button type="button" className={`plain square ${className}`.trim()} aria-label={label} data-tip={tip} {...rest}><Icon name={icon} size={size} />{children}</button>
 }
 
+/** 누르면 클립보드에 복사되는 글자. tip은 누르기 전, done은 복사한 뒤의 설명이다 */
+export function CopyText({ value, tip, done }: { value: string; tip: string; done: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const id = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(id)
+  }, [copied])
+  return (
+    <button type="button" className="copytext" data-tip={copied ? done : tip} onClick={() => void window.nas.copyText(value).then(() => setCopied(true), () => {})}>
+      <code>{value}</code><Icon name={copied ? 'check' : 'copy'} size={12} /><span className="sronly" aria-live="polite">{copied ? done : ''}</span>
+    </button>
+  )
+}
+/** 문장 속의 value를 복사 단추로 바꾼다 */
+export const withCopy = (text: string, value: string, tip: string, done: string): ReactNode =>
+  text.split(value).flatMap((part, i) => (i ? [<CopyText key={i} value={value} tip={tip} done={done} />, part] : [part]))
+
 /** 여럿 중 하나를 고르는 단추 묶음 */
 export function Segmented<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: { value: V; label: string; icon?: IconName; tip?: string }[]; onChange: (v: V) => void }) {
   return (

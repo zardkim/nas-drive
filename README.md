@@ -15,7 +15,7 @@
 - **빠른 찾기:** NAS의 파일 이름을 미리 모아 두고, 모든 NAS에서 한 번에 찾습니다.
 - **즐겨찾기:** 자주 쓰는 폴더를 모아 두고 위쪽의 별 단추로 바로 엽니다.
 - **연결 방법:** IP 주소, 도메인, DDNS, QuickConnect. 2단계 인증(OTP)도 됩니다.
-- **클라우드:** OneDrive, Google Drive, Dropbox, Box 개인 계정을 브라우저로 로그인해 NAS처럼 추가하고, NAS나 내 컴퓨터와 서로 복사합니다.
+- **클라우드:** OneDrive, Google Drive, Dropbox 개인 계정과 Box 개발자 계정을 브라우저로 로그인해 NAS처럼 추가하고, NAS나 내 컴퓨터와 서로 복사합니다.
 - **화면:** Windows 11과 Mac 스타일, 라이트와 다크, 한국어와 영어.
 
 | 모든 NAS에서 찾기 | 사진 보기 |
@@ -66,4 +66,4 @@ xattr -cr "/Applications/NAS Drive.app"
 
 앱에 포함한 오픈 소스의 라이선스는 앱의 **설정 > 정보**에서 볼 수 있습니다. 영상 재생에는 별도 프로그램인 [FFmpeg](https://ffmpeg.org)(GPL)를 함께 넣었습니다.
 
-NAS Drive는 Synology Inc.와 관계없는 개인 프로젝트입니다.
+NAS Drive는 Synology Inc., Microsoft, Google, Dropbox, Box와 관계없는 개인 프로젝트입니다. 각 이름과 로고는 그 회사의 상표이며, 어느 서비스인지 알리는 데만 씁니다.

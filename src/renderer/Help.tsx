@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CLOUDS, REDIRECT, SETUP_LINKS, type CloudKind, type SetupLink } from '../shared/cloud.ts'
 import { getLang, t } from '../shared/i18n.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { PagesDialog } from './ui.tsx'
+import { PagesDialog, withCopy } from './ui.tsx'
 
 const mac = window.nas.platform === 'darwin'
 // 화면은 시험과 같은 자료로 다시 찍는다 (npm run screenshots). README와 위키도 같은 그림을 쓴다
@@ -32,11 +32,13 @@ type Step = [name: string, text: string, ...links: SetupLink[]]
 const LINK_NAME: Record<SetupLink, () => string> = {
   'entra-apps': () => t('Microsoft Entra 앱 등록'), 'azure-apps': () => t('Azure Portal 앱 등록'),
   'google-project': () => t('새 프로젝트'), 'google-drive-api': () => 'Google Drive API', 'google-branding': () => t('브랜딩'), 'google-audience': () => t('대상'), 'google-clients': () => t('클라이언트'),
-  'dropbox-create': () => t('앱 만들기'), 'dropbox-apps': () => t('내 앱 목록'), 'box-console': () => 'Box Developer Console',
+  'dropbox-create': () => t('앱 만들기'), 'dropbox-apps': () => t('내 앱 목록'), 'box-signup': () => t('개발자 계정 만들기'), 'box-console': () => 'Box Developer Console',
 }
+/** 돌아올 주소는 눌러서 복사한다 */
+const uri = (text: string) => withCopy(text, REDIRECT, t('눌러서 복사'), t('복사했습니다'))
 const Steps = ({ list }: { list: Step[] }) => (
   <ol className="parts">{list.map(([name, text, ...links]) => (
-    <li key={name}><b>{name}</b><span>{text}{links.length > 0 && <span className="golinks">{links.map((l) => <button key={l} type="button" data-tip={SETUP_LINKS[l]} onClick={() => void window.nas.openLink(l)}><Icon name="open" size={13} />{LINK_NAME[l]()}</button>)}</span>}</span></li>
+    <li key={name}><b>{name}</b><span>{uri(text)}{links.length > 0 && <span className="golinks">{links.map((l) => <button key={l} type="button" data-tip={SETUP_LINKS[l]} onClick={() => void window.nas.openLink(l)}><Icon name="open" size={13} />{LINK_NAME[l]()}</button>)}</span>}</span></li>
   ))}</ol>
 )
 const List = ({ of }: { of: string[] }) => <ul>{of.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -58,8 +60,8 @@ export function HelpPage({ start = 'start', onLink, onClose }: { start?: Page; o
       <p className="sub">{t('비밀번호는 이 컴퓨터에 암호화해 저장하며, 등록한 NAS로만 보냅니다.')}</p>
     </>,
     cloud: () => <>
-      <p>{t('OneDrive, Google Drive, Dropbox, Box의 개인 계정을 NAS처럼 추가해 탐색하고, 올리고 받고, NAS나 내 컴퓨터와 서로 복사할 수 있습니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
-      <p>{t('이 앱은 클라우드 회사에 등록된 앱이 아닙니다. 처음 한 번은 쓰려는 서비스에 내 앱을 직접 등록하고, 받은 값을 넣어야 합니다. 돌아올 주소(리디렉션 URI)는 모든 서비스에 http://localhost:53980/ 을 넣습니다.')}</p>
+      <p>{t('OneDrive, Google Drive, Dropbox의 개인 계정과 Box의 개발자 계정을 NAS처럼 추가해 탐색하고, 올리고 받고, NAS나 내 컴퓨터와 서로 복사할 수 있습니다. 회사나 학교 계정은 쓸 수 없습니다.')}</p>
+      <p>{uri(t('이 앱은 클라우드 회사에 등록된 앱이 아닙니다. 처음 한 번은 쓰려는 서비스에 내 앱을 직접 등록하고, 받은 값을 넣어야 합니다. 돌아올 주소(리디렉션 URI)는 모든 서비스에 http://localhost:53980/ 을 넣습니다.'))}</p>
       <h3>{t('서비스별 등록 방법')}</h3>
       <div className="links">{(Object.keys(CLOUDS) as CloudKind[]).map((k) => <button key={k} type="button" onClick={() => setPage(k)}><Icon name="cloud" size={14} />{CLOUDS[k].name}</button>)}</div>
       <h3>{t('클라우드 추가하기')}</h3>
@@ -73,7 +75,8 @@ export function HelpPage({ start = 'start', onLink, onClose }: { start?: Page; o
         t('비밀번호는 앱이 보지 않습니다. 로그인 뒤 받은 토큰과 비밀키만 이 컴퓨터에 암호화해 저장합니다.'),
         t('지운 파일은 각 서비스의 휴지통에서 되살릴 수 있습니다.'),
         t('Google 문서, 시트, 슬라이드는 Word, Excel, PowerPoint 파일로 바꿔 받습니다. 그 밖의 Google 양식 같은 것은 보이지 않습니다.'),
-        t('NAS 설정을 내보낼 때 클라우드는 넣지 않습니다. 다른 컴퓨터에서는 다시 로그인하세요.'),
+        t('NAS 설정을 내보낼 때 클라우드도 함께 넣습니다. 파일을 암호로 잠그면 로그인 정보도 넣어 다른 컴퓨터에서 다시 로그인하지 않아도 됩니다. 잠그지 않으면 다시 로그인하세요.'),
+        t('OneDrive와 Box는 로그인 정보를 쓸 때마다 새것으로 바꿉니다. 내보낸 것을 다른 컴퓨터에서 쓰면 원래 컴퓨터에서는 다시 로그인해야 할 수 있습니다.'),
         t('로그인이 풀리면 목록에 로그인 필요가 나옵니다. 이름을 눌러 다시 로그인하세요.'),
         t('로그인하는 동안 앱이 이 컴퓨터의 53980 포트에서 브라우저가 돌아오기를 기다립니다. 다른 프로그램이 이 포트를 쓰고 있으면 로그인할 수 없습니다.'),
       ]} />
@@ -112,13 +115,15 @@ export function HelpPage({ start = 'start', onLink, onClose }: { start?: Page; o
       ]} />
     </>,
     box: () => <>
-      <p>{t('Box Developer Console에 내 앱을 만들고 클라이언트 ID와 비밀키를 받습니다.')}</p>
+      <p>{t('Box는 개인 계정으로는 앱을 만들거나 로그인할 수 없습니다. 무료 개발자 계정을 만들고, 그 계정에 앱을 만들어 클라이언트 ID와 비밀키를 받습니다. NAS Drive에서도 이 개발자 계정으로 로그인하며, 개인 계정의 파일은 보이지 않습니다.')}</p>
       <Steps list={[
-        [t('앱을 만듭니다'), t('새 앱 만들기에서 사용자 지정 앱을 고르고, 인증 방법은 사용자 인증(OAuth 2.0)을 고른 뒤 이름을 넣어 만듭니다.'), 'box-console'],
+        [t('개발자 계정을 만듭니다'), t('이름, 메일, 비밀번호를 넣어 가입합니다. 개인 계정과 다른 메일을 써야 할 수 있습니다. 받은 메일에서 가입을 확인합니다.'), 'box-signup'],
+        [t('앱을 만듭니다'), t('개발자 계정으로 로그인한 Developer Console의 새 앱 만들기에서 사용자 지정 앱을 고르고, 인증 방법은 사용자 인증(OAuth 2.0)을 고른 뒤 이름을 넣어 만듭니다.'), 'box-console'],
         [t('돌아올 주소를 넣습니다'), t('구성 탭의 OAuth 2.0 리디렉션 URI에 {0} 을 넣습니다.', REDIRECT)],
         [t('권한을 고릅니다'), t('애플리케이션 범위에서 Box에 저장된 모든 파일과 폴더 쓰기를 켜고 변경 사항 저장을 누릅니다.')],
         [t('클라이언트 ID와 비밀키를 복사합니다'), t('같은 구성 탭의 OAuth 2.0 자격 증명에 있습니다.')],
         [t('NAS Drive에 넣고 로그인합니다'), t('드라이브 추가에서 클라우드와 {0}을(를) 고르고, 복사한 값을 넣은 뒤 브라우저로 로그인을 누릅니다.', 'Box')],
+        [t('개발자 계정으로 로그인합니다'), t('브라우저에 Box 로그인 화면이 나오면 개인 계정이 아닌 개발자 계정으로 로그인합니다. 이미 개인 계정으로 로그인돼 있으면 로그아웃하고 다시 하세요.')],
       ]} />
     </>,
     screen: () => <>

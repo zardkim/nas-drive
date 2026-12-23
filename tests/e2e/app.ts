@@ -165,6 +165,12 @@ try {
       if (['OneDrive', 'Google Drive', 'Dropbox', 'Box'].includes(k)) assert.ok((await help.locator('.golinks button').count()) > 0, `등록 화면 단추가 없는 장: ${k}`)
       else assert.ok(['단축키', '문제 해결'].includes(k) || (await pictures.count()) > 0, `그림이 없는 장: ${k}`)
       await shot(`도움말-${k}`)
+      // 돌아올 주소는 눌러서 복사한다
+      if (k === 'Dropbox') {
+        await help.locator('.copytext').first().click()
+        await help.locator('.copytext').first().getByText('복사했습니다').waitFor({ state: 'attached' })
+        assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), 'http://localhost:53980/')
+      }
       const also: Record<string, string[]> = { '보기와 미리보기': ['이전 파일', '다음 파일', '다운로드', '닫기', '재생', '재생 위치', '소리 끄기', '음량', '전체 화면'], '전송 목록': ['취소', '폴더에서 보기', '다시 시도', '목록에서 지우기', '모두 취소', '끝난 항목 지우기'] }
       if (also[k]) { const told = await help.locator('.tools th').allInnerTexts(); assert.deepEqual(also[k].filter((x) => !told.includes(x)), []) }
       if (k !== '도구 모음') continue
@@ -1039,13 +1045,13 @@ try {
     await page.getByText('NAS 설정을 내보냈습니다').waitFor()
     const plain = await readFile(file, 'utf8')
     assert.ok(plain.includes('별장 NAS') && !plain.includes(home.password))
-    await page.getByLabel('비밀번호도 포함').check()
+    await page.getByLabel('비밀번호와 로그인 정보도 포함').check()
     await page.getByLabel('파일 암호').fill('12345678')
     await page.getByLabel('암호 다시 입력').fill('12345678')
     await shot('설정-NAS')
     await button('내보내기').click()
     await until(async () => (await readFile(file, 'utf8')).includes('"locked"'))
-    await page.getByLabel('비밀번호도 포함').uncheck()
+    await page.getByLabel('비밀번호와 로그인 정보도 포함').uncheck()
     await button('별장 NAS 진단').click()
     await page.getByText('주소로 요청: 실패').waitFor()
     await page.getByText('본문으로 요청: 정상').waitFor()

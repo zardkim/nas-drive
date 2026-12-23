@@ -3,7 +3,7 @@ import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
 import { CLOUDS, REDIRECT, type CloudKind } from '../shared/cloud.ts'
 import { OtpInput } from './OtpInput.tsx'
-import { Check, IconButton, Modal } from './ui.tsx'
+import { Check, IconButton, Modal, withCopy } from './ui.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 import { t } from '../shared/i18n.ts'
 
@@ -153,7 +153,7 @@ function CloudDialog({ kind, edit, others, dark, onKind, onHelp, onDone, onClose
           <label style={{ gridColumn: 'span 6' }}>{t('표시 이름')}<input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={info.name} autoComplete="off" spellCheck={false} autoFocus={!edit} /></label>
           <label style={{ gridColumn: `span ${info.secret ? 3 : 6}` }}>{info.appKey ? t('앱 키') : t('클라이언트 ID')}<input value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} required autoComplete="off" spellCheck={false} /></label>
           {info.secret && <label style={{ gridColumn: 'span 3' }}>{t('클라이언트 비밀키')}<input type="password" value={f.clientSecret} onChange={(e) => set({ clientSecret: e.target.value })} placeholder={edit && !changed ? t('바꿀 때만 입력') : ''} required={!edit || changed} autoComplete="off" /></label>}
-          <p className="sub hint">{t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요.', info.name, REDIRECT)} <button type="button" className="link" onClick={() => onHelp(kind)}>{t('등록 방법 보기')}</button></p>
+          <p className="sub hint">{withCopy(t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요.', info.name, REDIRECT), REDIRECT, t('눌러서 복사'), t('복사했습니다'))} <button type="button" className="link" onClick={() => onHelp(kind)}>{t('등록 방법 보기')}</button></p>
         </div>
         <ColorPick color={f.color} dark={dark} onColor={(color) => set({ color })} />
         {error && <p className="error" role="alert">{error}</p>}

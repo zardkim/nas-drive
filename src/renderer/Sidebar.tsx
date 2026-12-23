@@ -25,7 +25,14 @@ export const tabTint = (c: ConnectionView | undefined, dark: boolean) => (c && c
 export const localView = (): ConnectionView => ({ id: LOCAL, name: t('내 컴퓨터'), protocol: 'https', host: '', port: 0, account: '', save: false, useOtp: false, remember: false, color: 0, status: 'connected', index: { state: 'none', count: 0, at: 0 } })
 /** 정보 창과 설정에 보여 줄 주소. 클라우드는 서비스 이름 */
 export const placeAddress = (c: ConnectionView) => (c.cloud ? CLOUDS[c.cloud].name : fullAddress(c))
-export const PlaceIcon = ({ of: c, size, dark }: { of: ConnectionView | undefined; size: number; dark: boolean }) => c?.id === LOCAL ? <Icon name="computer" size={size} /> : <Icon name={c?.cloud ? 'cloud' : 'nas'} size={size} color={nasColor(c, dark)} />
+// 클라우드는 각 서비스의 공식 로고로 보인다
+const LOGOS = import.meta.glob<string>('./logos/*.svg', { eager: true, query: '?url', import: 'default' })
+export const PlaceIcon = ({ of: c, size, dark }: { of: ConnectionView | undefined; size: number; dark: boolean }) => {
+  if (c?.id === LOCAL) return <Icon name="computer" size={size} />
+  const logo = c?.cloud && LOGOS[`./logos/${c.cloud}.svg`]
+  if (logo) return <img className="logo" src={logo} alt="" width={size} height={size} draggable={false} />
+  return <Icon name={c?.cloud ? 'cloud' : 'nas'} size={size} color={nasColor(c, dark)} />
+}
 
 export function Sidebar(p: Props) {
   // 앱을 시작할 때 이미 있던 NAS는 접어서 보여 준다. 쓰는 중에 추가한 NAS는 펼친다
