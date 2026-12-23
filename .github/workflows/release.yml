@@ -26,7 +26,9 @@ jobs:
       matrix:
         include:
           - { name: windows, os: windows-latest, ffmpeg: win32-x64, args: --win --x64 }
-          - { name: mac, os: macos-latest, ffmpeg: darwin-x64 darwin-arm64, args: --mac dmg zip --x64 --arm64 }
+          # Mac은 CPU마다 그 CPU의 Mac에서 따로 만들고 시험한다. 한쪽 실행기가 밀려도 다른 쪽은 진행된다
+          - { name: mac-arm64, os: macos-latest, ffmpeg: darwin-arm64, args: --mac dmg zip --arm64 }
+          - { name: mac-intel, os: macos-15-intel, ffmpeg: darwin-x64, args: --mac dmg zip --x64 }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -53,7 +55,7 @@ jobs:
         if: matrix.name == 'windows'
         run: node tests/e2e/win-install.ts
       - name: 설치 이미지와 업데이트 교체 확인 (Mac)
-        if: matrix.name == 'mac'
+        if: startsWith(matrix.name, 'mac')
         run: |
           for f in release/*.dmg; do
             hdiutil verify -quiet "$f"
@@ -63,7 +65,8 @@ jobs:
             test -s "$mnt/NAS Drive.app/Contents/Resources/LICENSES.chromium.html"
             case "$f" in *arm64*) cpu=arm64 ;; *) cpu=x86_64 ;; esac
             test "$(lipo -archs "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg")" = "$cpu"
-            if [ "$cpu" = "$(uname -m)" ]; then "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg" -version | head -1; fi
+            test "$cpu" = "$(uname -m)" # 그 CPU의 Mac에서 만든다
+            "$mnt/NAS Drive.app/Contents/Resources/ffmpeg/ffmpeg" -version | head -1
             npx @electron/fuses read --app "$mnt/NAS Drive.app" | tee fuses.txt
             grep -q "RunAsNode is Disabled" fuses.txt
             grep -q "EnableEmbeddedAsarIntegrityValidation is Enabled" fuses.txt

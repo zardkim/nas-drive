@@ -7,7 +7,7 @@ GitHub Actions does all the testing, building and releasing.
 ```text
 scripts/release.sh
   1. Push the commit to GitHub
-  2. GitHub Actions: test and build on Windows and Mac
+  2. GitHub Actions: test and build on Windows, an Apple silicon Mac and an Intel Mac. Each Mac file is built on a Mac with that CPU
   3. If both pass, publish all 6 files at once as a GitHub release
 ```
 

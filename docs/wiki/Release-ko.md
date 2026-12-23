@@ -7,7 +7,7 @@
 ```text
 scripts/release.sh
   1. 커밋을 GitHub에 올린다
-  2. GitHub Actions: Windows와 Mac에서 시험하고 빌드한다
+  2. GitHub Actions: Windows, Apple 실리콘 Mac, Intel Mac에서 각각 시험하고 빌드한다. Mac 파일은 그 CPU의 Mac에서 만든다
   3. 둘 다 통과하면 파일 6개를 한 번에 GitHub 릴리스로 공개한다
 ```
 
