@@ -101,8 +101,8 @@ const step = async (name: string, run: () => Promise<void>) => {
     throw e
   }
 }
-const until = async (f: () => Promise<boolean>) => {
-  for (const end = Date.now() + 10_000; !(await f()); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error('기다리던 상태가 되지 않았습니다')
+const until = async (f: () => Promise<boolean>, ms = 10_000) => {
+  for (const end = Date.now() + ms; !(await f()); await new Promise((ok) => setTimeout(ok, 50))) if (Date.now() > end) throw new Error('기다리던 상태가 되지 않았습니다')
 }
 
 let passed = false
@@ -559,7 +559,7 @@ try {
     // 느린 컴퓨터(GitHub의 Intel Mac)에서는 400 MB를 받는 데 10초가 넘게 걸린다
     await item.getByText('다운로드 완료, 400 MB').waitFor({ timeout: 90_000 })
     await item.getByRole('button', { name: '다시 다운로드' }).click()
-    await until(async () => existsSync(join(work, 'down', '느린 파일 (2).bin')))
+    await until(async () => existsSync(join(work, 'down', '느린 파일 (2).bin')), 90_000)
     await item.getByRole('button', { name: '폴더에서 보기' }).waitFor()
     await shot('전송 목록')
     for (const b of await list.locator('button').all()) { // 오른쪽이 잘리지 않는다
