@@ -87,7 +87,7 @@ export const UI: Record<string, string> = {
   '업로드와 다운로드의 진행 상황을 엽니다.': 'Opens the progress of uploads and downloads.',
   'NAS의 연결 상태': 'NAS connection status',
   '바로 쓸 수 있습니다.': 'Ready to use.',
-  'NAS가 꺼졌거나 네트워크가 끊겼습니다. 이름을 우클릭해 다시 연결하세요.': 'The NAS is off or the network is down. Right-click the name to reconnect.',
+  'NAS가 꺼졌거나 네트워크가 끊겼습니다. 앱이 잠시 뒤 저절로 다시 연결하며, 이름을 우클릭해 바로 다시 연결할 수도 있습니다.': "The NAS is off or the network is down. The app reconnects on its own after a moment, or right-click the name to reconnect now.",
   '비밀번호나 OTP를 넣어야 합니다. 이름을 누르세요.': 'A password or OTP is needed. Click the name.',
   'NAS의 응답을 기다리고 있습니다.': 'Waiting for the NAS to answer.',
   '단추에 마우스를 잠시 올리면 같은 설명이 풍선으로 나옵니다. 흐린 단추는 지금 쓸 수 없는 것이며, 풍선에 이유가 나옵니다.': 'Hold the mouse over a button to see the same explanation. Dimmed buttons can\'t be used right now, and the tooltip tells you why.',

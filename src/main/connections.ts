@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { CertificateError, inspectCertificate, type Target } from '../nas/http.ts'
-import { resolve } from '../nas/quickconnect.ts'
-import { isDsm, SynologyError, SynologyProvider } from '../nas/synology.ts'
+import { reachable, resolve } from '../nas/quickconnect.ts'
+import { isDsm, SynologyError, SynologyProvider, type ApiInfo } from '../nas/synology.ts'
 import type { LocalProvider } from '../nas/local.ts'
 import { login, LoginError, type OAuth, type Page } from '../nas/oauth.ts'
 import { BOX, BoxProvider } from '../nas/box.ts'
@@ -33,19 +33,28 @@ export class Connections {
   #changed: () => void
   #connected: (id: string) => void
   #quick: (host: string) => Promise<Target>
+  #reach: (t: Target) => Promise<boolean>
   #live = new Map<string, Live>()
+  /** 끊긴 연결을 다시 시도할 간격(ms). 끝까지 가면 마지막 간격으로 계속한다 */
+  retryDelays = [2_000, 5_000, 10_000, 20_000, 30_000, 60_000, 120_000]
+  #retry = new Map<string, { timer?: NodeJS.Timeout; tries: number }>()
+  /** 앱을 끄는 중이면 다시 시도하지 않는다 */
+  #stopped = false
+  /** NAS마다 지난번에 받은 API 목록. 다시 연결할 때 한 번 덜 묻는다 */
+  #apis = new Map<string, ApiInfo>()
   /** 내 컴퓨터도 NAS처럼 다룬다 */
   local?: LocalProvider
   /** 시험할 때 클라우드 대신 쓸 주소 */
   cloudTest?: string
 
-  constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}, quick: (host: string) => Promise<Target> = resolve) {
+  constructor(store: Store, crypto: Crypto, device: string, changed: () => void, connected: (id: string) => void = () => {}, quick: (host: string) => Promise<Target> = resolve, reach: (t: Target) => Promise<boolean> = (t) => reachable(t)) {
     this.#store = store
     this.#crypto = crypto
     this.#device = device
     this.#changed = changed
     this.#connected = connected
     this.#quick = quick
+    this.#reach = reach
   }
 
   views(): Omit<ConnectionView, 'index'>[] {
@@ -57,12 +66,15 @@ export class Connections {
 
   /** 앱을 켤 때. 한 NAS가 느려도 다른 NAS는 기다리지 않는다 */
   async startAll(): Promise<void> {
+    this.#stopped = false
     const all = this.#store.data.connections
     for (const c of all) c.color ??= freeColor(all.map((x) => x.color))
     await Promise.all(this.#store.data.connections.map((c) => this.reconnect(c.id)))
   }
 
   async reconnect(id: string): Promise<void> {
+    // 기다리던 다시 시도는 지금 하는 것으로 대신한다
+    clearTimeout(this.#retry.get(id)?.timer)
     const saved = this.#saved(id)
     if (this.#live.get(id)?.provider && this.#live.get(id)?.status === 'connected') return
     const secret = await this.#secret(saved)
@@ -104,11 +116,13 @@ export class Connections {
       id: old?.id ?? randomUUID(), name: input.name.trim() || input.host, protocol: input.protocol, host: input.host, port: input.port, account: input.account,
       save: input.save, useOtp: input.useOtp, remember: input.save && input.useOtp && input.remember,
       color: input.color ?? old?.color ?? freeColor(this.#store.data.connections.map((c) => c.color)), ...(fingerprint ? { fingerprint } : {}),
+      ...(same && old.quick ? { quick: old.quick } : {}),
     }
     let provider: SynologyProvider | undefined
     try {
       provider = (await this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)) as SynologyProvider
       await provider.connect()
+      this.#apis.set(this.#nasKey(saved), provider.apis)
     } catch (e) {
       await provider?.close()
       if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') return { ok: false, reason: e.code === 403 || e.code === 404 ? 'otp' : 'login', message: e.message }
@@ -203,12 +217,17 @@ export class Connections {
     const provider = this.#live.get(id)?.provider
     this.#store.data.connections = this.#store.data.connections.filter((c) => c.id !== id)
     this.#live.delete(id)
+    clearTimeout(this.#retry.get(id)?.timer)
+    this.#retry.delete(id)
     this.#changed()
     await this.#store.save()
     await provider?.close()
   }
 
   async closeAll(): Promise<void> {
+    this.#stopped = true
+    for (const r of this.#retry.values()) clearTimeout(r.timer)
+    this.#retry.clear()
     await Promise.all([...this.#live.values()].map((l) => {
       const p = l.provider
       // 닫은 연결이 '연결됨'으로 남으면 다시 연결하지 않는다
@@ -299,11 +318,11 @@ export class Connections {
   /** QuickConnect는 집과 밖에서 주소가 달라지므로 연결할 때마다 다시 찾는다 */
   async #make(s: Saved, secret: Secret, otp?: string): Promise<NasProvider> {
     if (s.cloud) return this.#cloud(s, secret)
-    const target: Target = s.protocol === 'quickconnect' ? await this.#quick(s.host) : { protocol: s.protocol, host: s.host, port: s.port, fingerprint: s.fingerprint }
+    const target: Target = s.protocol === 'quickconnect' ? await this.#quickTarget(s) : { protocol: s.protocol, host: s.host, port: s.port, fingerprint: s.fingerprint }
     return new SynologyProvider(target, {
       account: s.account, password: secret.password ?? '', ...(otp ? { otp } : {}),
       ...(s.remember ? { deviceName: this.#device, ...(secret.deviceId ? { deviceId: secret.deviceId } : {}) } : {}),
-    })
+    }, this.#apis.get(this.#nasKey(s)))
   }
 
   async #secret(s: Saved): Promise<Secret | undefined> {
@@ -324,33 +343,92 @@ export class Connections {
     void before?.close()
     let provider: NasProvider | undefined
     let next: Live
+    let certificate = false
     try {
       provider = await this.#make(s, secret)
       await provider.connect()
+      if (provider instanceof SynologyProvider) this.#apis.set(this.#nasKey(s), provider.apis)
       next = { status: 'connected', provider, secret }
       s.useOtp ??= !!secret.deviceId // 0.0.2까지는 저장하지 않던 값
     } catch (e) {
       void provider?.close()
+      this.#apis.delete(this.#nasKey(s))
+      certificate = e instanceof CertificateError
       next = { status: (e instanceof SynologyError && e.api === 'SYNO.API.Auth') || e instanceof LoginError ? 'login' : 'offline', error: message(e), secret }
     }
     // 연결하는 동안 목록에서 지웠을 수 있다
-    if (this.#store.data.connections.some((c) => c.id === s.id) && this.#live.get(s.id)?.status === 'connecting') this.#set(s.id, next)
-    else void provider?.close()
+    if (this.#store.data.connections.some((c) => c.id === s.id) && this.#live.get(s.id)?.status === 'connecting') {
+      this.#set(s.id, next)
+      // 인증서가 바뀐 것은 다시 시도해도 같다. 사용자가 확인해야 한다
+      this.#later(s.id, next.status === 'offline' && !certificate)
+    } else void provider?.close()
+  }
+
+  /** 끊기면 점점 긴 간격으로 다시 연결한다. 앱을 켤 때 네트워크가 아직 준비되지 않았거나 NAS가 잠시 꺼진 경우 */
+  #later(id: string, offline: boolean): void {
+    const r = this.#retry.get(id)
+    clearTimeout(r?.timer)
+    if (!offline || this.#stopped) return void this.#retry.delete(id)
+    const tries = (r?.tries ?? 0) + 1
+    const ms = this.retryDelays[Math.min(tries, this.retryDelays.length) - 1]!
+    const timer = setTimeout(() => {
+      if (this.#live.get(id)?.status === 'offline' && this.#store.data.connections.some((c) => c.id === id)) void this.reconnect(id)
+    }, ms)
+    timer.unref?.()
+    this.#retry.set(id, { timer, tries })
+  }
+
+  /** 네트워크가 돌아왔거나 잠에서 깼을 때. 기다리지 않고 끊긴 것을 모두 다시 연결한다 */
+  retryNow(): void {
+    for (const [id, r] of this.#retry) { clearTimeout(r.timer); this.#retry.set(id, { tries: 0 }) }
+    for (const c of this.views()) if (c.status === 'offline') void this.reconnect(c.id)
+  }
+
+  #nasKey(s: Saved): string {
+    return `${s.protocol ?? 'https'}|${s.host}|${s.port}`
+  }
+
+  /** QuickConnect: 지난번에 바로 닿은 주소가 지금도 닿으면 안내 서버에 묻지 않는다 */
+  async #quickTarget(s: Saved): Promise<Target> {
+    const hint: Target | undefined = s.quick && { protocol: s.quick.protocol ?? 'https', host: s.quick.host, port: s.quick.port }
+    if (hint && (await this.#reach(hint))) return hint
+    const t = await this.#quick(s.host)
+    // 릴레이는 쿠키가 붙고 오래가지 않아 기억하지 않는다
+    const keep = t.headers ? undefined : { host: t.host, port: t.port, ...(t.protocol === 'http' ? { protocol: 'http' as const } : {}) }
+    if (JSON.stringify(keep) !== JSON.stringify(s.quick)) {
+      if (keep) s.quick = keep
+      else delete s.quick
+      if (this.#store.data.connections.includes(s)) void this.#store.save()
+    }
+    return t
   }
 }
 
-/** 인증서는 아직 승인 전이다. 로그인 정보 없이 DSM인지만 묻고, 승인은 그다음에 받는다 */
-async function findPort(host: string, ports: number[]): Promise<number> {
-  const tries = ports.map(async (port) => {
-    try {
-      const { fingerprint } = await inspectCertificate({ host, port }, 6000)
-      return await isDsm({ host, port, fingerprint })
-    } catch {
-      return false
+/** 인증서는 아직 승인 전이다. 로그인 정보 없이 DSM인지만 묻고, 승인은 그다음에 받는다.
+ *  앞의 포트를 먼저 고르되, 뒤의 포트가 DSM으로 답했으면 앞의 포트는 잠깐만 더 기다린다 (막힌 443이 6초를 잡지 않게) */
+async function findPort(host: string, ports: number[], grace = 600): Promise<number> {
+  const got: (boolean | undefined)[] = ports.map(() => undefined)
+  return new Promise((resolve) => {
+    let late: NodeJS.Timeout | undefined
+    const ok = (p: number) => { clearTimeout(late); resolve(p) }
+    const decide = (force: boolean) => {
+      for (const [i, g] of got.entries()) {
+        if (g === undefined && !force) return
+        if (g) return ok(ports[i]!)
+      }
+      if (got.every((g) => g === false)) ok(ports[0]!)
     }
+    ports.forEach(async (port, i) => {
+      try {
+        const { fingerprint } = await inspectCertificate({ host, port }, 6000)
+        got[i] = await isDsm({ host, port, fingerprint })
+      } catch {
+        got[i] = false
+      }
+      if (got[i] && !late) late = setTimeout(() => decide(true), grace)
+      decide(false)
+    })
   })
-  for (const [i, t] of tries.entries()) if (await t) return ports[i]!
-  return ports[0]!
 }
 
 export async function listAll(nas: NasProvider, path: string, signal?: AbortSignal): Promise<FileItem[]> {

@@ -18,6 +18,8 @@ export type Deps = {
 }
 const PING = '/webman/pingpong.cgi?action=cors&quickconnect=true'
 const PING_MS = 6000
+/** 앞선 후보가 답을 기다리는 동안 뒤의 후보가 먼저 닿았으면, 이만큼만 더 기다린다 */
+const GRACE_MS = 600
 
 const real: Deps = {
   async post(host, body) {
@@ -37,6 +39,16 @@ const real: Deps = {
       http.close()
     }
   },
+}
+
+/** 지난번에 닿은 주소가 지금도 DSM인지 짧게 확인한다. 인증서는 공인 인증서여야 한다 */
+export async function reachable(t: Target, ms = 2500, deps: Pick<Deps, 'ping'> = real): Promise<boolean> {
+  try {
+    const { body } = await deps.ping(t, AbortSignal.timeout(ms))
+    return (body as { success?: unknown })?.success === true
+  } catch {
+    return false
+  }
 }
 
 const name = (x: unknown): string | undefined => (typeof x === 'string' && /^(?=.*[a-z])[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(x) ? x : undefined)
@@ -101,28 +113,38 @@ function candidates(i: Info): Target[] {
   return list.filter(([h, p]) => !seen.has(`${h}:${p}`) && seen.add(`${h}:${p}`)).slice(0, 24).map(([host, p]) => ({ protocol: 'https', host, port: p }))
 }
 
-/** 한꺼번에 확인하고, 앞선 후보가 모두 실패한 뒤에야 뒤의 것을 고른다 */
-async function first(list: Target[], proof: string | undefined, deps: Deps, ms = PING_MS): Promise<Target | undefined> {
-  if (!proof) return
+/** 한꺼번에 확인하고 가까운 후보를 고른다. 뒤의 후보가 먼저 닿으면 앞선 후보를 조금만 더 기다린다.
+ *  닿지 않는 주소(밖에서 본 집 안 주소)가 시간이 다 될 때까지 붙잡지 않게 한다 */
+export async function first(list: Target[], proof: string | undefined, deps: Pick<Deps, 'ping'>, ms = PING_MS, grace = GRACE_MS): Promise<Target | undefined> {
+  if (!proof || !list.length) return
   const stop = new AbortController()
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(ms)])
-  const tries = list.map(async (t): Promise<Target | undefined> => {
-    try {
-      const { body, cookies } = await deps.ping(t, signal)
-      const r = body as { success?: unknown; ezid?: unknown }
-      if (r?.success !== true || typeof r.ezid !== 'string' || r.ezid.toLowerCase() !== proof) return
-      return t.headers && cookies.length ? { ...t, headers: { ...t.headers, Cookie: cookies.join('; ') } } : t
-    } catch {
-      return
-    }
-  })
+  /** undefined: 아직 기다리는 중, null: 실패 */
+  const got: (Target | null | undefined)[] = list.map(() => undefined)
   try {
-    for (const t of tries) {
-      const hit = await t
-      if (hit) return hit
-    }
+    return await new Promise<Target | undefined>((resolve) => {
+      let late: NodeJS.Timeout | undefined
+      const ok = (t: Target | undefined) => { clearTimeout(late); resolve(t) }
+      const decide = (force: boolean) => {
+        for (const g of got) {
+          if (g === undefined && !force) return
+          if (g) return ok(g)
+        }
+        if (got.every((g) => g === null)) ok(undefined)
+      }
+      list.forEach(async (t, i) => {
+        try {
+          const { body, cookies } = await deps.ping(t, signal)
+          const r = body as { success?: unknown; ezid?: unknown }
+          got[i] = r?.success === true && typeof r.ezid === 'string' && r.ezid.toLowerCase() === proof ? (t.headers && cookies.length ? { ...t, headers: { ...t.headers, Cookie: cookies.join('; ') } } : t) : null
+        } catch {
+          got[i] = null
+        }
+        if (got[i] && !late) late = setTimeout(() => decide(true), grace)
+        decide(false)
+      })
+    })
   } finally {
     stop.abort()
   }
-  return
 }

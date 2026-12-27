@@ -30,8 +30,12 @@ export class OneDriveProvider extends CloudProvider {
   }
 
   async connect(): Promise<void> {
-    this.#drive = (await this.json<{ id: string }>(`${this.#api}/me/drive?$select=id`)).id
-    const me = await this.json<{ userPrincipalName?: string; mail?: string; displayName?: string }>(`${this.#api}/me?$select=userPrincipalName,mail,displayName`)
+    // 두 요청은 서로 기다리지 않는다
+    const [drive, me] = await Promise.all([
+      this.json<{ id: string }>(`${this.#api}/me/drive?$select=id`),
+      this.json<{ userPrincipalName?: string; mail?: string; displayName?: string }>(`${this.#api}/me?$select=userPrincipalName,mail,displayName`),
+    ])
+    this.#drive = drive.id
     this.account = me.mail || me.userPrincipalName || me.displayName || ''
   }
 

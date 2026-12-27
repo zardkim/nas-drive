@@ -71,7 +71,7 @@ export class SynologyError extends Error {
 }
 
 export type Credentials = { account: string; password: string; otp?: string; deviceId?: string; deviceName?: string }
-type ApiInfo = Record<string, { path: string; minVersion: number; maxVersion: number }>
+export type ApiInfo = Record<string, { path: string; minVersion: number; maxVersion: number }>
 type Params = Record<string, unknown>
 type Reply = { success?: boolean; data?: Record<string, unknown>; error?: { code: number; errors?: unknown } }
 type RawFile = { path: string; name: string; isdir: boolean; additional?: { size?: number; time?: { mtime?: number } } }
@@ -101,13 +101,25 @@ export class SynologyProvider implements NasProvider {
   /** 로그인할 때 DSM이 준 기기 값. 저장해 두면 다음부터 OTP를 생략할 수 있다 */
   deviceId: string | undefined
 
-  constructor(target: Target, credentials: Credentials) {
+  /** 지난번 연결에서 받은 API 목록. 있으면 묻지 않고 바로 로그인한다 */
+  #known: ApiInfo | undefined
+  constructor(target: Target, credentials: Credentials, known?: ApiInfo) {
+    this.#known = known
     this.#http = new NasHttp(target)
     this.#cred = { ...credentials }
     this.deviceId = credentials.deviceId
   }
 
   async connect(): Promise<void> {
+    if (this.#known) {
+      this.apis = this.#known
+      try {
+        return await this.#signIn()
+      } catch (e) {
+        // DSM이 업데이트돼 API가 바뀌었으면 다시 묻는다. 비밀번호가 틀린 것은 다시 보내지 않는다
+        if (!(e instanceof SynologyError) || ![102, 103, 104].includes(e.code)) throw e
+      }
+    }
     const q = new URLSearchParams({ api: 'SYNO.API.Info', version: '1', method: 'query', query: 'SYNO.API.Auth,SYNO.FileStation.' })
     this.apis = unwrap('SYNO.API.Info', await this.#json('/webapi/query.cgi', q)) as ApiInfo
     for (const api of ['SYNO.API.Auth', 'SYNO.FileStation.List']) if (!this.apis[api]) throw new SynologyError(api, 102)

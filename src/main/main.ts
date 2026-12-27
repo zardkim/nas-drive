@@ -135,9 +135,15 @@ async function start(): Promise<void> {
 
   app.on('second-instance', openWindow)
   app.on('activate', openWindow)
-  powerMonitor.on('resume', () => {
-    for (const c of connections.views()) if (c.status === 'offline') void connections.reconnect(c.id)
-  })
+  // 잠에서 깨거나 네트워크가 돌아오면 끊긴 것을 바로 다시 연결한다
+  powerMonitor.on('resume', () => connections.retryNow())
+  powerMonitor.on('unlock-screen', () => connections.retryNow())
+  let online = net.isOnline()
+  setInterval(() => {
+    const now = net.isOnline()
+    if (now && !online) connections.retryNow()
+    online = now
+  }, 3000).unref()
 }
 
 /** 내 컴퓨터의 이미지와 영상은 Windows와 Mac이 만드는 미리보기를 쓴다. HEIC도 된다 */

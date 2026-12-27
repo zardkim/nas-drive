@@ -94,7 +94,7 @@ Press F1 in the app to see the same help.
 
 1. **Tabs:** Each NAS and folder opens in its own tab. The background is the color you chose for that NAS.
 2. **Address bar:** Navigation, refresh, favorites, current location and search.
-3. **NAS list:** Browse the folders of each NAS and of this computer. Right-click a name to reconnect or edit the connection.
+3. **NAS list:** Browse the folders of each NAS and of this computer. Right-click a name to reconnect or edit the connection. When the app starts, it connects to every drive you added, and retries ones that are offline at growing intervals (2 seconds up to 2 minutes). It reconnects right away after waking from sleep or when the network comes back.
 4. **Toolbar:** File actions such as new folder, upload and download, plus the view modes.
 5. **Files:** Click a heading to change the sort order. Drop files from your computer here to upload them.
 6. **Info pane:** Shows a preview and details of the selected file. Drag its left edge to change the width.

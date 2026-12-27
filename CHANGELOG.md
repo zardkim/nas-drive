@@ -2,6 +2,26 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.18
+
+**바뀐 점**
+- 앱을 켤 때 등록한 드라이브에 모두 저절로 연결하고, 끊긴 것은 2초부터 2분까지 점점 긴 간격으로 다시 시도합니다. 켤 때 네트워크가 아직 준비되지 않아 여러 드라이브가 끊김으로 남던 문제를 고쳤습니다
+- 잠에서 깨거나, 화면 잠금을 풀거나, 네트워크가 돌아오면 끊긴 드라이브를 바로 다시 연결합니다
+- 다시 연결이 빨라졌습니다. DSM의 API 목록을 다시 묻지 않고, QuickConnect는 지난번에 닿은 주소를 먼저 시험해 안내 서버를 거치지 않습니다
+- QuickConnect와 포트를 적지 않은 https 연결에서, 닿지 않는 주소나 막힌 포트의 답을 오래 기다리지 않습니다
+- OneDrive 연결 때의 두 요청을 동시에 보냅니다
+
+**Changed**
+- When the app starts, it connects to every drive you added and retries offline ones at growing intervals from 2 seconds to 2 minutes. Fixes several drives staying offline when the network wasn't ready at startup
+- Offline drives reconnect right away after waking from sleep, unlocking the screen, or when the network comes back
+- Reconnecting is faster. The DSM API list isn't fetched again, and QuickConnect first tries the address that worked last time without going through Synology's servers
+- QuickConnect and https without a port no longer wait long for unreachable addresses or blocked ports
+- OneDrive sends its two connection requests at the same time
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.17
 
 **바뀐 점**

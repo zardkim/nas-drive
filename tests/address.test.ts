@@ -10,7 +10,7 @@ import { Connections, type Crypto } from '../src/main/connections.ts'
 import { pack, read } from '../src/main/portable.ts'
 import { Store } from '../src/main/store.ts'
 import type { Target } from '../src/nas/http.ts'
-import { resolve, type Deps } from '../src/nas/quickconnect.ts'
+import { first, resolve, type Deps } from '../src/nas/quickconnect.ts'
 import { SynologyProvider } from '../src/nas/synology.ts'
 import { addressText, fullAddress, parseAddress, quickConnect } from '../src/shared/address.ts'
 import { startMock } from './mock-dsm.ts'
@@ -73,10 +73,11 @@ test('QuickConnect: 다른 지역 안내와 실패 이유, 이상한 답은 따�
 })
 
 const crypto: Crypto = { encrypt: async (s) => Buffer.from(s).toString('base64'), decrypt: async (s) => Buffer.from(s, 'base64').toString() }
-async function manager(t: { after: (f: () => Promise<unknown>) => void }, quick?: (h: string) => Promise<Target>) {
+async function manager(t: { after: (f: () => Promise<unknown>) => void }, quick?: (h: string) => Promise<Target>, reach?: (t: Target) => Promise<boolean>) {
   const d = await mkdtemp(join(tmpdir(), 'addr-'))
   const store = new Store(join(d, 'c.json'))
-  const c = new Connections(store, crypto, 'test', () => {}, () => {}, quick)
+  await store.load()
+  const c = new Connections(store, crypto, 'test', () => {}, () => {}, quick, reach)
   t.after(async () => { await c.closeAll(); await rm(d, { recursive: true, force: true }) })
   return { c, store }
 }
@@ -124,4 +125,70 @@ test('포트를 적지 않으면 웹 페이지가 아닌 DSM 쪽 포트를 고�
   assert.equal(dsm.seen.logins, 0) // 승인 전에는 로그인 정보를 보내지 않는다
   assert.ok((await ask([closed.port, dsm.port], cert.certificate.fingerprint)).ok)
   assert.equal(c.views()[0]!.port, dsm.port)
+})
+
+test('QuickConnect: 가까운 후보가 답이 없으면 오래 붙잡지 않고, 둘 다 닿으면 가까운 쪽을 고른다', async () => {
+  const proof = createHash('md5').update(ID).digest('hex')
+  const ok = { body: { success: true, ezid: proof }, cookies: [] }
+  const hang = (signal: AbortSignal) => new Promise<never>((_, no) => signal.addEventListener('abort', () => no(new Error('멈춤'))))
+  const list: Target[] = [{ protocol: 'https', host: 'lan', port: 1 }, { protocol: 'https', host: 'wan', port: 2 }]
+  let at = Date.now()
+  assert.equal((await first(list, proof, { ping: async (t, signal) => (t.host === 'lan' ? hang(signal) : ok) }, 6000, 200))?.host, 'wan')
+  assert.ok(Date.now() - at < 1500, `${Date.now() - at}ms`)
+  at = Date.now()
+  assert.equal((await first(list, proof, { ping: async (t) => { if (t.host === 'lan') await new Promise((r) => setTimeout(r, 50)); return ok } }, 6000, 200))?.host, 'lan')
+  assert.equal(await first(list, proof, { ping: async () => { throw new Error('없음') } }), undefined)
+})
+
+test('QuickConnect: 바로 닿은 주소를 기억해 다음에는 안내 서버에 묻지 않고, 닿지 않으면 다시 찾는다', async (t) => {
+  const m = await startMock({ plain: true })
+  t.after(() => m.stop())
+  const asked: string[] = []
+  let up = true
+  const { c, store } = await manager(t, async (h) => { asked.push(h); return { protocol: 'http', host: m.host, port: m.port } }, async () => up)
+  const r = await c.connect({ name: '', protocol: 'quickconnect', host: 'mynas.quickconnect.to', port: 443, account: m.account, password: m.password, save: true, useOtp: false, remember: false })
+  assert.ok(r.ok, JSON.stringify(r))
+  assert.deepEqual(store.data.connections[0]!.quick, { host: m.host, port: m.port, protocol: 'http' })
+  await c.closeAll()
+  await c.reconnect(r.id)
+  assert.equal(c.views()[0]!.status, 'connected')
+  assert.equal(asked.length, 1)
+  up = false
+  await c.closeAll()
+  await c.reconnect(r.id)
+  assert.equal(c.views()[0]!.status, 'connected')
+  assert.equal(asked.length, 2)
+})
+
+test('다시 연결할 때는 DSM의 API 목록을 다시 묻지 않는다', async (t) => {
+  const m = await startMock({ plain: true })
+  t.after(() => m.stop())
+  const { c } = await manager(t)
+  const r = await c.connect({ name: '', protocol: 'http', host: m.host, port: m.port, account: m.account, password: m.password, save: true, useOtp: false, remember: false })
+  assert.ok(r.ok, JSON.stringify(r))
+  const queries = () => m.seen.urls.filter((u) => u.includes('query.cgi')).length
+  const before = queries()
+  await c.closeAll()
+  await c.reconnect(r.id)
+  assert.equal(c.views()[0]!.status, 'connected')
+  assert.equal(queries(), before)
+})
+
+test('켤 때 NAS에 닿지 않으면 끊김으로 두고, 잠시 뒤 저절로 다시 연결한다', async (t) => {
+  const m = await startMock({ plain: true })
+  const { c } = await manager(t)
+  const r = await c.connect({ name: '', protocol: 'http', host: m.host, port: m.port, account: m.account, password: m.password, save: true, useOtp: false, remember: false })
+  assert.ok(r.ok, JSON.stringify(r))
+  // 앱을 다시 켠 것처럼 끄고, NAS도 꺼진 채로 시작한다
+  await c.closeAll()
+  await m.stop()
+  c.retryDelays = [100]
+  await c.startAll()
+  assert.equal(c.views()[0]!.status, 'offline')
+  const back = await startMock({ plain: true, port: m.port })
+  t.after(() => back.stop())
+  for (let i = 0; i < 100 && c.views()[0]!.status !== 'connected'; i++) await new Promise((ok) => setTimeout(ok, 50))
+  assert.equal(c.views()[0]!.status, 'connected')
+  // 지우면 더 시도하지 않는다
+  await c.remove(r.id)
 })
