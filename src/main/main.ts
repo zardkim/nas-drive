@@ -88,7 +88,8 @@ async function start(): Promise<void> {
   const places = !app.isPackaged && process.env.NAS_DRIVE_TEST_FOLDER ? [process.env.NAS_DRIVE_TEST_FOLDER] : (['home', 'desktop', 'documents', 'downloads'] as const).flatMap((n) => { try { return [app.getPath(n)] } catch { return [] } })
   if (!app.isPackaged && process.env.NAS_DRIVE_TEST_CLOUD) connections.cloudTest = process.env.NAS_DRIVE_TEST_CLOUD
   local = connections.local = new LocalProvider(() => systemRoots(places, process.platform, userInfo().username), (path) => shell.trashItem(path))
-  search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed)
+  // 켜자마자 여러 NAS의 색인을 한꺼번에 만들면 화면의 목록이 늦어진다
+  search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed, app.isPackaged ? 60_000 : 0)
   ffmpeg = app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`)
   media = new Media(join(ffmpeg, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), (id, run) => connections.use(id, run))
   jobs = new Jobs(changed)
@@ -434,6 +435,10 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     changed()
     await store.save()
     await search.forget(id)
+  },
+  async cached(id, path) {
+    if (text(id) === LOCAL) return null
+    return (await search.cached(text(id), text(path)).catch(() => undefined)) ?? null
   },
   async list(id, path) {
     const items = await connections.listAll(text(id), text(path))

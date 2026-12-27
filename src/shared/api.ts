@@ -116,6 +116,8 @@ export type Api = {
   reconnect(id: string): Promise<void>
   removeConnection(id: string): Promise<void>
   list(id: string, path: string): Promise<FileItem[]>
+  /** 지난번에 읽어 둔 폴더 내용. 연결 전에도 쓸 수 있다. 없으면 null */
+  cached(id: string, path: string): Promise<FileItem[] | null>
   mkdir(id: string, parent: string, name: string): Promise<void>
   rename(id: string, path: string, name: string): Promise<void>
   existing(id: string, dest: string, names: string[]): Promise<string[]>

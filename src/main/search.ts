@@ -25,6 +25,10 @@ class Index {
   #children: StatementSync
   #clear: StatementSync
   #below: StatementSync
+  #dirsBelow: StatementSync
+  #listed: StatementSync
+  #known: StatementSync
+  #inside: StatementSync
   /** 열었을 때의 값. 여기까지 읽혀야 쓸 수 있는 색인이다 */
   readonly start: { at: number; count: number }
   constructor(file: string) {
@@ -33,7 +37,8 @@ class Index {
       this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
         CREATE TABLE IF NOT EXISTS items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
-        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT)`)
+        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT);
+        CREATE TABLE IF NOT EXISTS dirs(dir TEXT PRIMARY KEY, at INT) WITHOUT ROWID`)
       const format = Number(this.#db.prepare('PRAGMA user_version').get()!.user_version)
       if (format > FORMAT) throw new Error()
       this.#db.exec(`PRAGMA user_version=${FORMAT}`)
@@ -41,6 +46,10 @@ class Index {
       this.#children = this.#db.prepare('SELECT path FROM items WHERE dir=? AND isdir=1')
       this.#clear = this.#db.prepare('DELETE FROM items WHERE dir=?')
       this.#below = this.#db.prepare("DELETE FROM items WHERE path>=?||'/' AND path<?||'0'") // '0'은 '/' 바로 다음 글자
+      this.#dirsBelow = this.#db.prepare("DELETE FROM dirs WHERE dir=? OR (dir>=?||'/' AND dir<?||'0')")
+      this.#listed = this.#db.prepare('INSERT OR REPLACE INTO dirs VALUES(?,?)')
+      this.#known = this.#db.prepare('SELECT at FROM dirs WHERE dir=?')
+      this.#inside = this.#db.prepare('SELECT path,name,isdir,size,mtime FROM items WHERE dir=?')
       this.start = { at: this.get('at'), count: this.count }
     } catch (e) {
       this.#db.close() // Windows는 열려 있는 파일을 지우지 못한다
@@ -61,9 +70,10 @@ class Index {
     const now = new Set(items.filter((i) => i.isDir).map((i) => i.path))
     this.#db.exec('BEGIN')
     try {
-      for (const { path } of this.#children.all(dir) as { path: string }[]) if (!now.has(path)) this.#below.run(path, path)
+      for (const { path } of this.#children.all(dir) as { path: string }[]) if (!now.has(path)) { this.#below.run(path, path); this.#dirsBelow.run(path, path, path) }
       this.#clear.run(dir)
       for (const i of items) if (!SKIP.has(i.name)) this.#insert.run(i.path, dir, i.name, key(i.name), Number(i.isDir), i.size, i.mtime, gen)
+      this.#listed.run(dir, Date.now())
       this.#db.exec('COMMIT')
     } catch (e) {
       this.#db.exec('ROLLBACK')
@@ -72,6 +82,12 @@ class Index {
   }
   prune(gen: number): void {
     this.#db.prepare('DELETE FROM items WHERE gen<?').run(gen)
+    this.#db.prepare("DELETE FROM dirs WHERE dir<>'/' AND dir NOT IN (SELECT path FROM items WHERE isdir=1)").run()
+  }
+  /** 지난번에 읽은 폴더의 내용. 읽은 적이 없으면 undefined */
+  folder(dir: string): FileItem[] | undefined {
+    if (!this.#known.get(dir)) return undefined
+    return this.#inside.all(dir).map((r) => ({ path: String(r.path), name: String(r.name), isDir: !!r.isdir, size: Number(r.size), mtime: Number(r.mtime) }))
   }
   find(words: string[], hidden: boolean): FileItem[] {
     const where = words.map(() => 'instr(key,?)>0').join(' AND ')
@@ -91,10 +107,16 @@ export class Search {
   #changed: () => void
   #entries = new Map<string, Promise<Entry>>()
   #views = new Map<string, IndexView>()
-  constructor(folder: string, provider: (id: string) => NasProvider, changed: () => void) {
+  /** 저절로 만드는 색인은 한 번에 한 NAS씩, 앱을 켜고 조금 지나서 한다. 화면의 목록 요청이 먼저다 */
+  #chain: Promise<void> = Promise.resolve()
+  #queued = new Set<string>()
+  #from: number
+  /** wait: 앱을 켠 뒤 저절로 색인을 만들기 시작할 때까지 (ms) */
+  constructor(folder: string, provider: (id: string) => NasProvider, changed: () => void, wait = 0) {
     this.#folder = folder
     this.#provider = provider
     this.#changed = changed
+    this.#from = Date.now() + wait
   }
 
   view(id: string): IndexView {
@@ -140,7 +162,24 @@ export class Search {
   /** 하루가 지났거나 만든 적이 없으면 다시 읽는다 */
   async auto(id: string): Promise<void> {
     const e = await this.open(id)
-    if (Date.now() - e.view.at > DAY) await this.build(id)
+    if (Date.now() - e.view.at <= DAY || e.stop || this.#queued.has(id)) return
+    this.#queued.add(id)
+    const run = this.#chain.then(async () => {
+      try {
+        const wait = this.#from - Date.now()
+        if (wait > 0) await new Promise<void>((ok) => setTimeout(ok, wait).unref())
+        if (this.#entries.has(id)) await this.build(id)
+      } finally {
+        this.#queued.delete(id)
+      }
+    })
+    this.#chain = run.catch(() => {})
+    return run
+  }
+
+  /** 지난번에 읽은 폴더의 내용. 연결되기 전이나 NAS가 답하기 전에 먼저 보여 준다 */
+  async cached(id: string, dir: string): Promise<FileItem[] | undefined> {
+    return (await this.open(id)).index.folder(dir)
   }
 
   async build(id: string): Promise<void> {
@@ -203,9 +242,9 @@ export class Search {
     (await this.#entries.get(id))?.stop?.abort()
   }
   /** 방금 본 폴더로 색인을 새롭게 한다 */
+  /** 앱에서 본 폴더는 색인에 바로 반영하고, 다음에 열 때 먼저 보여 줄 수 있게 둔다 */
   async seen(id: string, dir: string, items: FileItem[]): Promise<void> {
-    const e = await this.#entries.get(id)
-    if (!e || (!e.view.at && !e.stop)) return
+    const e = await this.open(id)
     e.index.put(dir, items, e.index.get('gen'))
   }
 
@@ -215,7 +254,10 @@ export class Search {
     const all: Found[] = []
     for (const id of ids) {
       try {
-        for (const i of (await this.open(id)).index.find(words, hidden)) all.push({ ...i, conn: id })
+        const e = await this.open(id)
+        // 색인을 만들기 전에는 본 폴더만 들어 있어 찾은 결과가 모자라다
+        if (!e.view.at && !e.stop) continue
+        for (const i of e.index.find(words, hidden)) all.push({ ...i, conn: id })
       } catch (e) {
         if (!damaged(e)) throw e
         await this.forget(id) // 깨진 색인은 버린다. 화면에 '색인 만들기'가 나온다

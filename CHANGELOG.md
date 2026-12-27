@@ -2,6 +2,20 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.19
+
+**바뀐 점**
+- 드라이브가 많아도 켤 때 목록이 빨리 나옵니다. 한 번 본 폴더는 기억해 두었다가 연결되기 전이나 NAS가 답하기 전에 먼저 보여 주고, 새 목록이 오면 바꿉니다. 왼쪽 목록의 폴더도 같습니다
+- 하루가 지난 색인을 켜자마자 모든 드라이브에서 한꺼번에 다시 만들던 것을, 1분쯤 뒤부터 한 번에 한 드라이브씩 만듭니다. 색인을 만드는 요청이 화면의 목록 요청을 늦추지 않습니다
+
+**Changed**
+- Lists appear quickly at startup even with many drives. Folders you've opened are remembered and shown first, before the drive connects or answers, then replaced by the new list. Folders in the left pane work the same way
+- Indexes older than a day used to be rebuilt for every drive at once right at startup. They're now rebuilt one drive at a time, starting about a minute later, so indexing no longer slows down the lists you're looking at
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.18
 
 **바뀐 점**

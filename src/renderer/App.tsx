@@ -132,8 +132,18 @@ export function App({ first }: { first: State }) {
   // 사람이 누른 새로 고침만 도는 그림과 알림으로 알려 준다. 금방 끝나도 알아볼 수 있게 잠깐은 돌린다
   const asked = useRef('')
   const [turning, setTurning] = useState<'' | 'busy' | 'done'>('')
-  const [loaded, setLoaded] = useState<{ at: string; items: FileItem[]; error?: string }>()
+  /** stale: 지난번에 읽어 둔 목록. NAS의 답이 오면 바꾼다 */
+  const [loaded, setLoaded] = useState<{ at: string; items: FileItem[]; error?: string; stale?: boolean }>()
   const here = `${conn}:${path}`
+  useEffect(() => {
+    // 연결되기 전이나 NAS가 답하기 전에도 지난번 목록을 먼저 보여 준다
+    let on = true
+    const at = `${conn}:${path}`
+    void nas.cached(conn, path).then((items) => {
+      if (on && items) setLoaded((cur) => (cur?.at === at && !cur.stale ? cur : { at, items, stale: true }))
+    }, () => {})
+    return () => void (on = false)
+  }, [conn, path])
   useEffect(() => {
     if (!online) return
     let on = true
@@ -174,7 +184,10 @@ export function App({ first }: { first: State }) {
     setSelected(new Set())
     setCursor(-1)
   }, [here, tab.key])
-  const ready = loaded?.at === here && online
+  const fresh = loaded?.at === here && !loaded.stale && online
+  // 연결하는 중이거나 읽는 중이면 지난번 목록을 보여 준다. 끊겼거나 로그인이 필요하면 보여 주지 않는다
+  const stale = loaded?.at === here && !!loaded.stale && (online || connection?.status === 'connecting')
+  const ready = fresh || stale
   // 내 컴퓨터는 색인을 만들지 않으므로 보고 있는 폴더에서만 찾는다
   const searchIn = isLocal && settings.searchIn === 'nas' ? 'folder' : settings.searchIn
   const searching = searchIn !== 'folder' && !!filter.trim()
@@ -539,7 +552,7 @@ export function App({ first }: { first: State }) {
   let content: ReactNode
   if (!connections.length && !isLocal) content = <Empty title={t('드라이브를 추가하세요')} text={t('Synology NAS나 클라우드를 여러 개 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('드라이브 추가')}</button></Empty>
   else if (searching) content = <Results query={filter} scope={scope} single={searchIn === 'all' ? undefined : conn} settings={settings} dark={dark} onFound={setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
-  else if (!connection || connection.status === 'connecting') content = <Empty title={t('연결하는 중입니다')} text={connection?.name ?? ''} />
+  else if (!connection || (connection.status === 'connecting' && !stale)) content = <Empty title={t('연결하는 중입니다')} text={connection?.name ?? ''} />
   else if (connection.status === 'login') content = <Empty title={t('로그인이 필요합니다')} text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>{t('로그인')}</button></Empty>
   else if (connection.status === 'offline') {
     content = (
@@ -630,7 +643,7 @@ export function App({ first }: { first: State }) {
         </aside>}
       </div>
       <footer>
-        <span className="count" role="status">{searching ? t('{0}개 찾음', count(foundCount)) : ready ? t('{0}개 항목{1}', count(items.length), picked.length ? t(', {0}개 선택', count(picked.length)) : '') : ''}</span>
+        <span className="count" role="status">{searching ? t('{0}개 찾음', count(foundCount)) : ready ? t('{0}개 항목{1}', count(items.length), picked.length ? t(', {0}개 선택', count(picked.length)) : '') : ''}{!searching && stale && !fresh && <span className="sub stale">{t('지난번 목록입니다. 새로 읽는 중')}</span>}</span>
         <div className="jobs">{running.slice(0, 2).map((j) => <JobLine key={j.id} job={j} connections={places} />)}</div>
         <button type="button" aria-expanded={panel} data-tip={t('업로드, 다운로드, 복사의 진행 상황을 봅니다')} onClick={() => setPanel(!panel)}><Icon name="download" size={15} />{t('전송 목록{0}{1}', running.length ? ` ${running.length}` : '', failed ? t(', 실패 {0}', failed) : '')}</button>
       </footer>

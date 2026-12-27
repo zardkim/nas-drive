@@ -81,8 +81,12 @@ function Branch(p: Props & { conn: string; path: string; depth: number }) {
   const { conn, path, version } = p
   useEffect(() => {
     let on = true
+    let got = false
+    const show = (l: FileItem[]) => setDirs(sorted(l.filter((i) => i.isDir), 'name', false))
+    // 지난번에 읽은 폴더를 먼저 보여 주고, NAS의 답이 오면 바꾼다
+    void window.nas.cached(conn, path).then((l) => { if (on && !got && l) show(l) }, () => {})
     // 실패는 가운데 목록에서 알려 준다
-    window.nas.list(conn, path).then((l) => on && setDirs(sorted(l.filter((i) => i.isDir), 'name', false)), () => {})
+    window.nas.list(conn, path).then((l) => { if (on) { got = true; show(l) } }, () => {})
     return () => void (on = false)
   }, [conn, path, version])
   return dirs.filter((d) => p.showHidden || !isHidden(d.name)).map((d) => <Folder key={d.path} {...p} item={d} />)

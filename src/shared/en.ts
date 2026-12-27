@@ -311,6 +311,7 @@ export const UI: Record<string, string> = {
   "찾지 못했습니다. 같은 네트워크에 있는지, DSM의 파일 서비스 고급 설정에서 Bonjour 서비스 검색이 켜져 있는지 확인하세요.": "None found. Check that the NAS is on the same network and that Bonjour service discovery is turned on in DSM's advanced file services settings.",
   "같은 네트워크의 NAS는 네트워크에서 NAS 찾기를 눌러 고르면 주소가 채워집니다. DSM의 파일 서비스 고급 설정에서 Bonjour 서비스 검색을 켜 두어야 보입니다.": "For a NAS on the same network, click Find NAS on the network and choose it to fill in the address. It only appears when Bonjour service discovery is turned on in DSM's advanced file services settings.",
   "OneDrive에서 공유받아 내 파일에 추가한 바로 가기와 개인 중요 보관소는 보이지 않습니다.": "OneDrive shortcuts to shared items added to My files and the Personal Vault aren't shown.",
+  "지난번 목록입니다. 새로 읽는 중": "Showing the last list. Refreshing",
 }
 /** 메인 프로세스와 NAS 쪽에서 한국어로 만들어지는 말. 화면으로 보내기 전에 tr()로 바꾼다 */
 export const MESSAGES: Record<string, string> = {

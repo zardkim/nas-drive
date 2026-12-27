@@ -194,7 +194,7 @@ Choose the scope next to the search box.
 - **This folder:** names in the folder you are viewing
 - **This NAS**, **All NAS:** includes subfolders
 
-When a NAS first connects, the app builds an index of file names. A spinning icon in the search box shows that this is in progress. The index is stored only on this computer, and file contents are not searched.
+When a NAS first connects, the app builds an index of file names. A spinning icon in the search box shows that this is in progress. The index is stored only on this computer, and file contents are not searched. Indexes older than a day are rebuilt one drive at a time, starting about a minute after the app starts. Folders you've opened are remembered and shown first the next time, then replaced when the NAS answers. The status bar shows **Showing the last list. Refreshing** while this happens.
 
 ## Open files
 

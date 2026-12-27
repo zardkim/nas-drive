@@ -126,6 +126,42 @@ test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜
   assert.equal(s.view('n').state, 'none')
 })
 
+test('색인: 본 폴더를 기억해 다음에 먼저 보여 주고, 색인을 만들기 전에는 찾기에 쓰지 않는다', async (t) => {
+  const { m, nas } = await start(t)
+  const dir = await mkdtemp(join(tmpdir(), 'idx-'))
+  const s = new Search(dir, () => nas, () => {})
+  t.after(async () => { await s.close(); await rm(dir, { recursive: true, force: true }) })
+  await mkdir(join(m.root, 'photo', '안쪽'), { recursive: true })
+  await writeFile(join(m.root, 'photo', '메모.txt'), '')
+  assert.equal(await s.cached('n', '/photo'), undefined)
+  await s.seen('n', '/photo', (await nas.list('/photo')).items)
+  assert.deepEqual((await s.cached('n', '/photo'))!.map((i) => [i.name, i.isDir]).sort(), [['메모.txt', false], ['안쪽', true]])
+  assert.equal(await s.cached('n', '/photo/안쪽'), undefined)
+  assert.deepEqual((await s.find('메모', ['n'], false)).items, [])
+  // 없어진 폴더는 기억에서도 지운다
+  await s.seen('n', '/photo/안쪽', [])
+  assert.deepEqual(await s.cached('n', '/photo/안쪽'), [])
+  await s.seen('n', '/photo', [])
+  assert.equal(await s.cached('n', '/photo/안쪽'), undefined)
+})
+
+test('색인: 저절로 만드는 색인은 정한 시간이 지난 뒤 한 NAS씩 만든다', async (t) => {
+  const { nas } = await start(t)
+  const dir = await mkdtemp(join(tmpdir(), 'idx-'))
+  const s = new Search(dir, () => nas, () => {}, 300)
+  t.after(async () => { await s.close(); await rm(dir, { recursive: true, force: true }) })
+  const at = Date.now()
+  let both = 0
+  const a = s.auto('a').then(() => { if (s.view('b').state === 'building') both++ })
+  const b = s.auto('b')
+  await new Promise((ok) => setTimeout(ok, 100))
+  assert.notEqual(s.view('a').state, 'building')
+  await Promise.all([a, b])
+  assert.ok(Date.now() - at >= 300)
+  assert.equal(both, 0)
+  assert.deepEqual([s.view('a').state, s.view('b').state], ['ready', 'ready'])
+})
+
 test('색인: 깨진 파일은 버리고 다시 만들고, 목록에 없는 NAS의 색인은 지운다', async (t) => {
   const { m, nas } = await start(t)
   const dir = await mkdtemp(join(tmpdir(), 'idx-'))
