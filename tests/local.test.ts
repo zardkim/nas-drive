@@ -125,3 +125,10 @@ test('NAS에서 내 컴퓨터로 이동: 받은 것만 지운다', async (t) => 
   await downloadJob(() => nas, [await nas.stat('/photo/c')], join(d, 'b'), 'overwrite', undefined, true)(ctx)
   assert.ok(!existsSync(at))
 })
+
+test('내 컴퓨터: 폴더가 있는 디스크의 남은 공간', async (t) => {
+  const { nas } = await setup(t)
+  const s = await nas.space('/D:/a')
+  assert.ok(s && s.total > 0 && s.free >= 0 && s.free <= s.total)
+  assert.equal(await nas.space('/'), undefined)
+})

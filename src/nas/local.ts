@@ -1,10 +1,10 @@
 // 내 컴퓨터의 폴더를 NAS와 같은 모양으로 보여 준다. 경로는 '/C:/사진'처럼 첫 칸이 드라이브나 자주 쓰는 폴더다.
 import { createReadStream, createWriteStream, type BigIntStats } from 'node:fs'
-import { chmod, lstat, mkdir, readdir, readlink, realpath, rename, rm, rmdir, stat, symlink, utimes } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readdir, readlink, realpath, rename, rm, rmdir, stat, statfs, symlink, utimes } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { Conflict, Download, FileItem, FileList, Job, NasProvider } from './types.ts'
+import { space, type Conflict, type Download, type FileItem, type FileList, type Job, type NasProvider, type Space } from './types.ts'
 import { replace } from './replace.ts'
 
 export type Root = { name: string; path: string }
@@ -53,6 +53,12 @@ export class LocalProvider implements NasProvider {
     const root = (await (this.#roots ??= this.#find())).find((r) => r.name === top)
     if (!root || rest.some((n) => !n || n === '.' || n === '..' || n.includes('\0') || (sep === '\\' && /[\\:]/.test(n)))) throw new Error('이 컴퓨터에서 파일을 찾을 수 없습니다')
     return join(root.path, ...rest)
+  }
+
+  async space(path: string): Promise<Space | undefined> {
+    if (path === '/') return undefined
+    const s = await statfs(await this.real(path))
+    return space(s.blocks * s.bsize, s.bavail * s.bsize)
   }
 
   async list(path: string): Promise<FileList> {

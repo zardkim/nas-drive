@@ -34,3 +34,16 @@ export const isCloud = (x: unknown): x is CloudKind => typeof x === 'string' && 
 /** 브라우저가 로그인을 마치고 돌아올 주소. 서비스에 등록할 때 이 값을 쓴다 */
 export const REDIRECT_PORT = 53980
 export const REDIRECT = `http://localhost:${REDIRECT_PORT}/`
+
+/** Google Cloud에서 받은 client_secret_*.json. 데스크톱 앱(installed)이나 웹(web) 클라이언트를 읽는다 */
+export function googleClient(text: string): { clientId: string; clientSecret: string } | undefined {
+  try {
+    const j = JSON.parse(text) as Record<string, { client_id?: unknown; client_secret?: unknown } | undefined>
+    const c = j.installed ?? j.web
+    if (typeof c?.client_id !== 'string' || typeof c.client_secret !== 'string') return undefined
+    const [clientId, clientSecret] = [c.client_id.trim(), c.client_secret.trim()]
+    return clientId.endsWith('.apps.googleusercontent.com') && clientSecret ? { clientId, clientSecret } : undefined
+  } catch {
+    return undefined
+  }
+}

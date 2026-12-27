@@ -2,6 +2,24 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.17
+
+**바뀐 점**
+- 드라이브 추가에서 **네트워크에서 NAS 찾기**를 누르면 같은 네트워크의 Synology NAS를 찾아 주소를 채웁니다 (DSM의 Bonjour 서비스 검색이 켜져 있어야 합니다)
+- Google Drive는 Google에서 받은 `client_secret_*.json` 파일로 클라이언트 ID와 비밀키를 한 번에 넣을 수 있습니다
+- 정보 창에서 아무것도 고르지 않으면 남은 공간과 전체 공간을 보여 줍니다 (NAS, 내 컴퓨터, 클라우드)
+- OneDrive에서 공유받아 내 파일에 추가한 바로 가기와 개인 중요 보관소를 목록에서 뺐습니다. 경로로 열 수 없어 오류가 났습니다
+
+**Changed**
+- In Add drive, **Find NAS on the network** finds Synology NAS on the same network and fills in the address (requires Bonjour service discovery in DSM)
+- For Google Drive, you can fill in the client ID and secret at once from the `client_secret_*.json` file downloaded from Google
+- With nothing selected, the info pane shows free and total space (NAS, this computer and clouds)
+- OneDrive shortcuts to shared items and the Personal Vault are no longer listed. They couldn't be opened by path and caused errors
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.16
 
 **바뀐 점**

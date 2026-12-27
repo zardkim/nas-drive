@@ -20,6 +20,7 @@
 | `src/main/docs.ts` | 정보 창에 보여 줄 문서의 앞부분 꺼내기 |
 | `src/main/update.ts` | 앱 업데이트 |
 | `src/main/store.ts`, `portable.ts` | 설정 저장, 내보내기와 가져오기 |
+| `src/main/mdns.ts` | 같은 네트워크의 Synology NAS 찾기 (mDNS, Bonjour) |
 | `src/nas/synology.ts` | DSM File Station API |
 | `src/nas/quickconnect.ts` | QuickConnect 주소 찾기 |
 | `src/nas/cloud.ts`, `oauth.ts` | 클라우드가 함께 쓰는 것 (토큰 갱신, 같은 이름 처리, 나눠 올리기, 경로를 ID로 바꾸기)과 브라우저 로그인 (OAuth, PKCE) |

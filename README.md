@@ -54,7 +54,7 @@ xattr -cr "/Applications/NAS Drive.app"
 
 - 비밀번호는 운영체제의 보안 저장소로 암호화해 이 컴퓨터에만 저장합니다.
 - 클라우드는 비밀번호를 앱이 보지 않고, 로그인 뒤 받은 토큰과 클라이언트 비밀키만 같은 방법으로 암호화해 저장합니다.
-- 앱이 연결하는 곳은 등록한 NAS, 업데이트를 확인하는 GitHub, QuickConnect를 쓸 때의 Synology 서버, 클라우드를 추가했을 때의 그 서비스(Microsoft, Google, Dropbox, Box) 서버입니다.
+- 앱이 연결하는 곳은 등록한 NAS, 업데이트를 확인하는 GitHub, QuickConnect를 쓸 때의 Synology 서버, 클라우드를 추가했을 때의 그 서비스(Microsoft, Google, Dropbox, Box) 서버입니다. **네트워크에서 NAS 찾기**를 누르면 같은 네트워크 안에만 mDNS 질문을 한 번 보냅니다.
 - 사용 기록을 모으지 않습니다.
 
 ## 문서

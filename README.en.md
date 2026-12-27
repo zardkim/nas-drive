@@ -54,7 +54,7 @@ The app tells you when a new version is out and updates when you click.
 
 - Passwords are encrypted with the operating system's secure storage and kept only on your computer.
 - For clouds, the app never sees your password. Only the token received after signing in and the client secret are stored, encrypted the same way.
-- The app connects to the NAS you add, GitHub to check for updates, Synology's servers when you use QuickConnect, and the service's servers (Microsoft, Google, Dropbox, Box) when you add a cloud.
+- The app connects to the NAS you add, GitHub to check for updates, Synology's servers when you use QuickConnect, and the service's servers (Microsoft, Google, Dropbox, Box) when you add a cloud. **Find NAS on the network** sends an mDNS query only within your local network.
 - No usage data is collected.
 
 ## Documentation

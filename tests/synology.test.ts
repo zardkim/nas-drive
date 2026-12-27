@@ -160,3 +160,14 @@ test('쉬던 연결을 NAS가 닫았어도 다음 요청과 업로드가 된다'
   assert.equal((await nas.stat('/test/a.bin')).size, big.length)
   await nas.close()
 })
+
+test('공유 폴더가 있는 볼륨의 남은 공간을 읽는다. 맨 위는 볼륨이 여럿일 수 있어 묻지 않는다', async (t) => {
+  const { nas, mock } = await setup(t)
+  await nas.connect()
+  const share = (await nas.list('/')).items[0]!.path
+  assert.deepEqual(await nas.space(`${share}/아무 폴더`), { total: 4e12, free: 1e12 })
+  assert.equal(await nas.space('/없는 공유'), undefined)
+  const before = mock.seen.requests
+  assert.equal(await nas.space('/'), undefined)
+  assert.equal(mock.seen.requests, before)
+})

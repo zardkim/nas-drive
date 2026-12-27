@@ -2,6 +2,7 @@
 // Google 문서, 시트, 슬라이드는 Office 파일로 바꿔 받는다.
 import { chunks, common, download, exists, IdCloud, missing, nameOf, parentOf, rangeHeader, under, type CloudOptions, type Entry } from './cloud.ts'
 import { LoginError, network } from './oauth.ts'
+import { space, type Space } from './types.ts'
 import type { Conflict, Download, Job, UploadSource } from './types.ts'
 
 export const GOOGLE = {
@@ -39,6 +40,12 @@ export class GoogleDriveProvider extends IdCloud {
   async connect(): Promise<void> {
     const me = await this.json<{ user?: { emailAddress?: string; displayName?: string } }>(`${this.#api}/about?fields=user(emailAddress,displayName)`)
     this.account = me.user?.emailAddress || me.user?.displayName || ''
+  }
+
+  async space(): Promise<Space | undefined> {
+    // 한도가 없는 계정은 limit이 없다
+    const { storageQuota: q } = await this.json<{ storageQuota?: { limit?: string; usage?: string } }>(`${this.#api}/about?fields=storageQuota(limit,usage)`)
+    return space(q?.limit, Number(q?.limit) - Number(q?.usage))
   }
 
   protected async children(id: string): Promise<Omit<Entry, 'path'>[]> {

@@ -117,7 +117,11 @@ export async function startMock(o: MockOptions = {}) {
     session(q)
     switch (`${api.split('.').pop()}.${method}`) {
       case 'List.list_share': {
-        const shares = await Promise.all((await readdir(root)).map(dec).sort().map((n) => item(`/${n}`)))
+        const volume = param(q, 'additional').includes('volume_status')
+        const shares = await Promise.all((await readdir(root)).map(dec).sort().map(async (n) => {
+          const s = await item(`/${n}`)
+          return volume ? { ...s, additional: { ...s.additional, volume_status: { totalspace: 4e12, freespace: 1e12, readonly: false } } } : s
+        }))
         return { total: shares.length, offset: 0, shares }
       }
       case 'List.list': {

@@ -1,6 +1,7 @@
 // Dropbox 개인 계정 (API v2). 경로로 항목을 가리킨다. 큰 파일은 나눠 올린다.
 import { chunks, CloudProvider, common, download, nameOf, parentOf, rangeHeader, under, type CloudOptions } from './cloud.ts'
 import { LoginError } from './oauth.ts'
+import { space, type Space } from './types.ts'
 import type { Conflict, Download, FileItem, FileList, Job, UploadSource } from './types.ts'
 
 export const DROPBOX = {
@@ -42,6 +43,13 @@ export class DropboxProvider extends CloudProvider {
   async connect(): Promise<void> {
     const me = await this.#rpc<{ email?: string; name?: { display_name?: string } }>('users/get_current_account', null)
     this.account = me.email || me.name?.display_name || ''
+  }
+
+  async space(): Promise<Space | undefined> {
+    // 팀 계정은 팀 전체의 할당량과 사용량이다
+    const r = await this.#rpc<{ used?: number; allocation?: { allocated?: number; used?: number } }>('users/get_space_usage', null)
+    const used = r.allocation?.used ?? r.used
+    return space(r.allocation?.allocated, Number(r.allocation?.allocated) - Number(used))
   }
 
   async list(path: string, options: { offset?: number } = {}): Promise<FileList> {

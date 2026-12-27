@@ -20,6 +20,7 @@ Interface (src/renderer)  --  preload  --  Main process (src/main)  --  NAS acce
 | `src/main/docs.ts` | Reads the beginning of documents for the details pane |
 | `src/main/update.ts` | App updates |
 | `src/main/store.ts`, `portable.ts` | Saved settings, export and import |
+| `src/main/mdns.ts` | Finding Synology NAS on the same network (mDNS, Bonjour) |
 | `src/nas/synology.ts` | DSM File Station API |
 | `src/nas/quickconnect.ts` | QuickConnect address lookup |
 | `src/nas/cloud.ts`, `oauth.ts` | What the clouds share (token refresh, name conflicts, chunked uploads, path-to-ID lookup) and browser sign-in (OAuth, PKCE) |

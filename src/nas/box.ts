@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { chunks, common, download, exists, IdCloud, missing, rangeHeader, readAll, under, type CloudOptions, type Entry } from './cloud.ts'
 import { LoginError } from './oauth.ts'
+import { space, type Space } from './types.ts'
 import type { Conflict, Download, Job, UploadSource } from './types.ts'
 
 export const BOX = {
@@ -35,6 +36,11 @@ export class BoxProvider extends IdCloud {
   async connect(): Promise<void> {
     const me = await this.json<{ login?: string; name?: string }>(`${this.#api}/users/me?fields=login,name`)
     this.account = me.login || me.name || ''
+  }
+
+  async space(): Promise<Space | undefined> {
+    const me = await this.json<{ space_amount?: number; space_used?: number }>(`${this.#api}/users/me?fields=space_amount,space_used`)
+    return space(me.space_amount, Number(me.space_amount) - Number(me.space_used))
   }
 
   protected async children(id: string): Promise<Omit<Entry, 'path'>[]> {

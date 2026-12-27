@@ -21,7 +21,7 @@ const home = await startMock({ otp: '123456' })
 const office = await startMock()
 // 파일을 주소로 달라고 하면 막는 NAS
 const cabin = await startMock({ plain: true, quirk: 'block-get' })
-const google = mockCloud('google')
+const google = mockCloud('google', { clientId: 'test-0001.apps.googleusercontent.com' })
 const cloud = await startGraph({ also: [google] })
 for (const d of ['1일차 성산', '2일차 협재', '동영상 원본']) await mkdir(join(home.root, 'photo', '2026 제주 여행', d), { recursive: true })
 for (const [n, s] of [['성산일출봉_01.jpg', 8_400_000], ['성산일출봉_02.jpg', 7_900_000], ['성산일출봉_10.jpg', 7_000_000], ['여행 경비.xlsx', 42_000], ['일정표.docx', 86_000], ['메모.txt', 3000]] as const) await writeFile(join(home.root, 'photo', '2026 제주 여행', n), Buffer.alloc(s))
@@ -110,6 +110,9 @@ try {
   await launch()
   await step('첫 NAS 추가: 인증서 승인과 OTP', async () => {
     await page.getByRole('main').getByRole('button', { name: '드라이브 추가' }).click()
+    // 네트워크가 없는 곳에서는 찾지 못했다고 알린다
+    await button('네트워크에서 NAS 찾기').click()
+    await page.getByText('찾지 못했습니다.').waitFor()
     await page.getByLabel('표시 이름').fill('집 NAS')
     assert.equal(await page.getByLabel('포트').count(), 0)
     await page.getByLabel('주소').fill(`https://${home.host}:${home.port}/`)
@@ -776,8 +779,13 @@ try {
     await help.waitFor({ state: 'detached' })
     await d.getByLabel('클라이언트 ID').waitFor()
     await app.evaluate(({ shell }) => { shell.openExternal = async (url: string) => { await (await fetch(url)).text() } })
-    await d.getByLabel('클라이언트 ID').fill(google.clientId)
-    await d.getByLabel('클라이언트 비밀키').fill('틀린 비밀키')
+    // Google에서 받은 JSON 파일로 ID와 비밀키를 채운다
+    const json = d.locator('input[type=file]')
+    await json.setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"x":1}') })
+    await d.getByText('Google에서 받은 OAuth 클라이언트 JSON 파일이 아닙니다').waitFor()
+    await json.setInputFiles({ name: 'client_secret.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ installed: { client_id: google.clientId, client_secret: '틀린 비밀키' } })) })
+    await until(async () => (await d.getByLabel('클라이언트 ID').inputValue()) === google.clientId)
+    assert.equal(await d.getByLabel('클라이언트 비밀키').inputValue(), '틀린 비밀키')
     await d.getByRole('button', { name: '브라우저로 로그인' }).click()
     await d.getByText('클라이언트 ID나 비밀키가 맞지 않습니다').waitFor()
     await d.getByLabel('클라이언트 비밀키').fill(google.clientSecret!)
@@ -900,6 +908,8 @@ try {
     await page.getByLabel('현재 위치').getByRole('button', { name: 'photo' }).click()
     await row('미리보기').dblclick()
     await page.evaluate(() => window.nas.setSettings({ infoPane: true, infoWidth: 320 }))
+    // 아무것도 고르지 않으면 공유 폴더가 있는 볼륨의 남은 공간을 보여 준다
+    await page.getByLabel('선택한 항목 정보').getByText(/남음, 전체/).waitFor()
     const cdp = await page.context().newCDPSession(page)
     const narrow = await page.evaluate(() => innerWidth <= 1080)
     if (narrow) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: await page.evaluate(() => innerHeight), deviceScaleFactor: 0, mobile: false })

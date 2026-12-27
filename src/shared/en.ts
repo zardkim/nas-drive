@@ -226,7 +226,6 @@ export const UI: Record<string, string> = {
   "대상 화면에서 앱 게시를 눌러 프로덕션으로 바꿉니다. 테스트 상태로 두면 7일마다 다시 로그인해야 합니다.": "On the Audience page, click Publish app to move it to production. If you leave it in testing, you must sign in again every 7 days.",
   "클라이언트 만들기에서 애플리케이션 유형을 데스크톱 앱으로 고르고 만듭니다. 돌아올 주소는 넣지 않습니다.": "In Create client, choose Desktop app as the application type and create it. You don't enter a redirect URI.",
   "ID와 비밀키를 복사합니다": "Copy the ID and secret",
-  "만든 클라이언트의 클라이언트 ID와 클라이언트 보안 비밀번호를 복사합니다.": "Copy the client ID and client secret of the new client.",
   "경고 화면이 나오면 계속합니다": "Continue past the warning",
   "Google에서 확인하지 않은 앱이라는 화면이 나오면 고급을 누르고 앱 이름으로 이동(안전하지 않음)을 누릅니다. 내가 만든 앱이므로 괜찮습니다.": "If Google says the app isn't verified, click Advanced, then Go to (your app name) (unsafe). It's your own app, so this is fine.",
   "Dropbox에 내 앱을 만들고 앱 키를 받습니다. App secret은 필요 없습니다.": "Create your own app in Dropbox to get an app key. The App secret isn't needed.",
@@ -300,6 +299,18 @@ export const UI: Record<string, string> = {
   "저장된 비밀번호와 클라우드 로그인 정보를 함께 넣고 파일을 암호로 잠급니다": "Includes saved passwords and cloud sign-in information and locks the file with a password",
   "NAS와 클라우드의 이름, 주소, 계정, 색을 저장합니다. 비밀번호와 로그인 정보는 넣지 않습니다": "Saves names, addresses, accounts and colors of NAS and clouds. Passwords and sign-in information are not included",
   "비밀번호와 로그인 정보도 포함": "Include passwords and sign-in information",
+  "사용한 공간": "Used space",
+  "{0} 중 {1} 사용": "{1} of {0} used",
+  "{0} 남음, 전체 {1}": "{0} free of {1}",
+  "만든 클라이언트의 클라이언트 ID와 클라이언트 보안 비밀번호를 복사합니다. JSON 다운로드를 눌러 받은 파일이 있으면, 드라이브 추가 창에서 그 파일을 골라 한 번에 넣을 수도 있습니다.": "Copy the client ID and client secret of the client you created. If you downloaded the JSON file, you can also choose it in the Add drive window to fill in both at once.",
+  "Google에서 받은 JSON 파일에서 가져오기": "Import from the JSON file downloaded from Google",
+  "Google에서 받은 OAuth 클라이언트 JSON 파일이 아닙니다": "This isn't an OAuth client JSON file downloaded from Google",
+  "찾는 중": "Searching",
+  "네트워크에서 NAS 찾기": "Find NAS on the network",
+  "찾은 NAS": "NAS found",
+  "찾지 못했습니다. 같은 네트워크에 있는지, DSM의 파일 서비스 고급 설정에서 Bonjour 서비스 검색이 켜져 있는지 확인하세요.": "None found. Check that the NAS is on the same network and that Bonjour service discovery is turned on in DSM's advanced file services settings.",
+  "같은 네트워크의 NAS는 네트워크에서 NAS 찾기를 눌러 고르면 주소가 채워집니다. DSM의 파일 서비스 고급 설정에서 Bonjour 서비스 검색을 켜 두어야 보입니다.": "For a NAS on the same network, click Find NAS on the network and choose it to fill in the address. It only appears when Bonjour service discovery is turned on in DSM's advanced file services settings.",
+  "OneDrive에서 공유받아 내 파일에 추가한 바로 가기와 개인 중요 보관소는 보이지 않습니다.": "OneDrive shortcuts to shared items added to My files and the Personal Vault aren't shown.",
 }
 /** 메인 프로세스와 NAS 쪽에서 한국어로 만들어지는 말. 화면으로 보내기 전에 tr()로 바꾼다 */
 export const MESSAGES: Record<string, string> = {

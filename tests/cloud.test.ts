@@ -396,3 +396,19 @@ test('클라우드도 내보낸다: 잠근 파일은 로그인 정보까지 옮�
   for (let i = 0; i < 200 && third.c.views()[0]!.status === 'connecting'; i++) await new Promise((ok) => setTimeout(ok, 20))
   assert.equal(third.c.views()[0]!.status, 'login')
 })
+
+test('OneDrive: 공유받은 바로 가기와 개인 중요 보관소는 보이지 않고, 남은 공간을 읽는다', async (t) => {
+  const g = await graph(t, { specials: true })
+  const { d } = await drive(g)
+  await writeFile(join(g.root, '메모.txt'), '안녕')
+  assert.deepEqual((await d.list('/')).items.map((i) => i.name), ['메모.txt'])
+  assert.deepEqual(await d.space(), { total: 5368709120, free: 4294967296 })
+})
+
+for (const [kind, room] of [['dropbox', { total: 2e12, free: 2e12 - 3e9 }], ['google', { total: 16106127360, free: 16106127360 - 1073741824 }], ['box', { total: 10737418240, free: 5368709120 }]] as const) {
+  test(`${NAMES[kind]}: 남은 공간을 읽는다`, async (t) => {
+    const { g, c } = await setup(t, kind)
+    const { id } = await added(c, g)
+    assert.deepEqual(await c.provider(id).space?.('/'), room)
+  })
+}

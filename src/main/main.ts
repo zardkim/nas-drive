@@ -16,6 +16,7 @@ import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { LocalProvider, systemRoots } from '../nas/local.ts'
 import { Connections } from './connections.ts'
 import { docPreview } from './docs.ts'
+import { discover } from './mdns.ts'
 import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
 import { Media } from './media.ts'
@@ -568,6 +569,12 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     if (!['video', 'audio'].includes(openKind(text(path)) ?? '')) throw new Error('잘못된 요청입니다')
     connections.provider(text(id))
     return media.probe(fileUrl(id, path, 0), hevc === true)
+  },
+  discoverNas: () => discover(),
+  async space(id, path) {
+    // 공간을 못 읽었다고 연결을 끊김으로 보지 않는다
+    const nas = connections.provider(text(id))
+    return (await nas.space?.(text(path)).catch(() => undefined)) ?? null
   },
   async mediaInfo(id, path) {
     if (!['video', 'audio'].includes(openKind(text(path)) ?? '')) throw new Error('잘못된 요청입니다')

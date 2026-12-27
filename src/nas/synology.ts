@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { IncomingMessage } from 'node:http'
 import { Readable } from 'node:stream'
 import { HttpError, NasHttp, readJson, type Target } from './http.ts'
-import type { Conflict, Download, FileItem, FileList, Job, ListOptions, NasProvider, UploadSource } from './types.ts'
+import { space, type Conflict, type Download, type FileItem, type FileList, type Job, type ListOptions, type NasProvider, type Space, type UploadSource } from './types.ts'
 
 const AUTH_ERRORS: Record<number, string> = {
   400: '계정이나 비밀번호가 맞지 않습니다',
@@ -135,6 +135,15 @@ export class SynologyProvider implements NasProvider {
     }
     const d = await this.#call('SYNO.FileStation.List', 2, 'list', { ...common, folder_path: path, sort_by: o.sortBy ?? 'name', sort_direction: o.desc ? 'desc' : 'asc' })
     return { total: Number(d.total), items: (d.files as RawFile[]).map(toItem) }
+  }
+
+  /** 공유 폴더가 있는 볼륨의 공간 */
+  async space(path: string): Promise<Space | undefined> {
+    const name = path.split('/')[1]
+    if (!name) return undefined
+    const d = await this.#call('SYNO.FileStation.List', 2, 'list_share', { offset: 0, limit: 1000, additional: ['volume_status'] })
+    const v = (d.shares as (RawFile & { additional?: { volume_status?: { totalspace?: number; freespace?: number } } })[]).find((s) => s.name === name)?.additional?.volume_status
+    return space(v?.totalspace, v?.freespace)
   }
 
   async stat(path: string): Promise<FileItem> {

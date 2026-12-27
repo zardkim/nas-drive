@@ -2,6 +2,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { chunks, CloudProvider, common, download, nameOf, parentOf, rangeHeader, readAll, under, type CloudOptions } from './cloud.ts'
 import { LoginError, network } from './oauth.ts'
+import { space, type Space } from './types.ts'
 import type { Conflict, Download, FileItem, FileList, Job, UploadSource } from './types.ts'
 
 export const ONEDRIVE = {
@@ -15,9 +16,9 @@ export const ONEDRIVE = {
 const CHUNK = 320 * 1024 * 32
 /** 이보다 작으면 한 번에 올린다 */
 const SMALL = 4 * 1024 * 1024
-const SELECT = 'id,name,size,folder,file,package,fileSystemInfo,lastModifiedDateTime'
+const SELECT = 'id,name,size,folder,file,package,remoteItem,specialFolder,fileSystemInfo,lastModifiedDateTime'
 
-type Item = { id: string; name: string; size?: number; folder?: unknown; file?: unknown; package?: unknown; fileSystemInfo?: { lastModifiedDateTime?: string }; lastModifiedDateTime?: string }
+type Item = { id: string; name: string; size?: number; folder?: unknown; file?: unknown; package?: unknown; remoteItem?: unknown; specialFolder?: { name?: string }; fileSystemInfo?: { lastModifiedDateTime?: string }; lastModifiedDateTime?: string }
 
 export class OneDriveProvider extends CloudProvider {
   #api: string
@@ -34,12 +35,17 @@ export class OneDriveProvider extends CloudProvider {
     this.account = me.mail || me.userPrincipalName || me.displayName || ''
   }
 
+  async space(): Promise<Space | undefined> {
+    const { quota: q } = await this.json<{ quota?: { total?: number; remaining?: number } }>(`${this.#api}/me/drive?$select=quota`)
+    return space(q?.total, q?.remaining)
+  }
+
   async list(path: string, options: { offset?: number } = {}): Promise<FileList> {
     const items: FileItem[] = []
     let next: string | undefined = `${this.#item(path)}/children?$top=999&$select=${SELECT}`
     while (next) {
       const r: { value: Item[]; '@odata.nextLink'?: string } = await this.json(next)
-      for (const i of r.value) items.push(file(path, i))
+      for (const i of r.value) if (!hidden(i)) items.push(file(path, i))
       next = r['@odata.nextLink']
     }
     // 한 번에 모두 받는다. 나눠 달라고 해도 나머지를 돌려준다
@@ -140,6 +146,9 @@ export class OneDriveProvider extends CloudProvider {
     return common(res.status)
   }
 }
+
+/** 공유받아 내 파일에 추가한 바로 가기는 다른 드라이브에 있어 경로로 다룰 수 없다. 개인 중요 보관소는 잠겨 있으면 열리지 않는다 */
+const hidden = (i: Item) => !!i.remoteItem || i.specialFolder?.name?.toLowerCase() === 'vault'
 
 function file(dir: string, i: Item): FileItem {
   const t = Date.parse(i.fileSystemInfo?.lastModifiedDateTime ?? i.lastModifiedDateTime ?? '')

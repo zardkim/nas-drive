@@ -19,6 +19,14 @@ export type Job = { signal?: AbortSignal; /** 받는 쪽이 오래 쉬어도 끊
 export type UploadSource = { size: number; mtime?: number; open: () => Readable }
 export type Download = { body: Readable; size: number | undefined; partial: boolean; /** Content-Range 그대로 */ range?: string }
 
+/** 바이트. 남은 공간을 모르면 묻지 않는다 */
+export type Space = { total: number; free: number }
+/** 숫자로 바꿀 수 있고 말이 되는 값만 받는다 */
+export const space = (total: unknown, free: unknown): Space | undefined => {
+  const [t, f] = [Number(total), Number(free)]
+  return Number.isFinite(t) && Number.isFinite(f) && t > 0 && f >= 0 ? { total: t, free: Math.min(f, t) } : undefined
+}
+
 export interface NasProvider {
   connect(): Promise<void>
   close(): Promise<void>
@@ -35,4 +43,6 @@ export interface NasProvider {
   thumbnail(path: string, job?: Job): Promise<Download>
   /** 파일을 읽는 방법을 하나씩 시험한 결과. 주소, 계정, 파일 이름은 넣지 않는다 */
   diagnose(): Promise<string[]>
+  /** path가 있는 저장소의 전체와 남은 공간 */
+  space?(path: string): Promise<Space | undefined>
 }

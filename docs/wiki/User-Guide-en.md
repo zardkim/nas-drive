@@ -16,6 +16,8 @@ Click **Add drive** at the bottom left, choose **Synology NAS** as the type, and
 
 You can also paste the DSM address you use in your browser.
 
+Click **Find NAS on the network** to list Synology NAS on the same network. Choose one to fill in the address. It only appears when **Bonjour service discovery** is turned on in DSM under **Control Panel > File Services > Advanced**. Windows Firewall may ask for permission the first time.
+
 If the certificate isn't publicly trusted, the app asks you to check it. Approve it only if it is your NAS. The app asks again if the certificate changes.
 
 **OTP:** If the account uses 2-factor authentication, turn on **Use OTP** and enter the 6-digit code. With **Don't ask again on this device** on, you won't be asked next time.
@@ -38,12 +40,14 @@ This app isn't registered with any cloud company. The first time, register your 
 **Add it**
 
 1. In **Add drive**, choose **Cloud** as the type, then the service. Click the question mark next to the service to open its registration steps in the app's Help.
-2. Enter the values of your app. When you add another account of the same service, they're filled in for you.
+2. Enter the values of your app. When you add another account of the same service, they're filled in for you. For Google Drive, click **Import from the JSON file downloaded from Google** to fill in both from the `client_secret_*.json` file you got when creating the client.
 3. Click **Sign in with browser** to open your default browser. Sign in and allow access, and you'll come back to the app with the account in the list on the left.
 
 - The app never sees your password. Only the token received after signing in and the client secret are stored, encrypted, on this computer.
 - If you get signed out, the list shows **Sign-in required**. Click the name to sign in again.
 - Deleted files can be restored from each service's trash.
+- OneDrive shortcuts to shared items added to My files and the Personal Vault aren't shown.
+- With nothing selected, the info pane shows free and total space. For a NAS, it's the volume of the shared folder you're in.
 - Google Docs, Sheets and Slides are downloaded as Word, Excel and PowerPoint files. Other items such as Google Forms aren't shown.
 - Exporting NAS settings includes clouds too. If you turn on **Include passwords and sign-in information** and lock the file with a password, sign-in information is included so you don't have to sign in again on the other computer. Otherwise, sign in again.
 - OneDrive and Box replace their sign-in information each time it is used. If you use an exported one on another computer, you may have to sign in again on the original one.

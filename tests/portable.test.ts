@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { pack, read, type Portable } from '../src/main/portable.ts'
+import { discover, parse, query } from '../src/main/mdns.ts'
+import { googleClient } from '../src/shared/cloud.ts'
+import { space } from '../src/nas/types.ts'
 import { date, isHidden, shownName, sorted } from '../src/renderer/format.ts'
 import type { FileItem } from '../src/shared/api.ts'
 
@@ -65,4 +68,51 @@ test('보기 옵션: 확장명, 숨김, 최근 날짜, 폴더 먼저', () => {
   const l = [f('b'), f('c', true), f('a')]
   assert.deepEqual(sorted(l, 'name', false, true).map((i) => i.name), ['c', 'a', 'b'])
   assert.deepEqual(sorted(l, 'name', false, false).map((i) => i.name), ['a', 'b', 'c'])
+})
+
+test('Google에서 받은 클라이언트 JSON: 데스크톱 앱과 웹 클라이언트를 읽고, 다른 파일은 받지 않는다', () => {
+  const id = '1234-abc.apps.googleusercontent.com'
+  assert.deepEqual(googleClient(JSON.stringify({ installed: { client_id: id, client_secret: ' GOCSPX-x ', redirect_uris: ['http://localhost'] } })), { clientId: id, clientSecret: 'GOCSPX-x' })
+  assert.deepEqual(googleClient(JSON.stringify({ web: { client_id: id, client_secret: 's' } })), { clientId: id, clientSecret: 's' })
+  for (const t of ['', '{}', 'null', '[]', JSON.stringify({ installed: { client_id: 'x', client_secret: 's' } }), JSON.stringify({ installed: { client_id: id } }), JSON.stringify({ installed: { client_id: id, client_secret: 3 } })]) assert.equal(googleClient(t), undefined, t)
+})
+
+test('남은 공간은 말이 되는 숫자만 받는다', () => {
+  assert.deepEqual(space('100', 40), { total: 100, free: 40 })
+  assert.deepEqual(space(100, 140), { total: 100, free: 100 })
+  for (const [a, b] of [[undefined, 1], [0, 0], [100, -1], ['x', 1], [100, NaN]]) assert.equal(space(a, b), undefined)
+})
+
+/** mDNS 답 패킷을 만든다. 이름은 압축하지 않고, SRV의 대상만 앞의 이름을 가리킨다 */
+function answer(instance: string, txt: string[], port: number, ip: string, target = 'ds.local'): Buffer {
+  const name = (s: string) => Buffer.concat([...s.split('.').map((l) => Buffer.concat([Buffer.from([Buffer.byteLength(l)]), Buffer.from(l)])), Buffer.from([0])])
+  const rr = (n: Buffer, type: number, data: Buffer) => { const h = Buffer.alloc(10); h.writeUInt16BE(type, 0); h.writeUInt16BE(1, 2); h.writeUInt32BE(120, 4); h.writeUInt16BE(data.length, 8); return Buffer.concat([n, h, data]) }
+  const head = Buffer.alloc(12)
+  head.writeUInt16BE(0x8400, 2)
+  head.writeUInt16BE(4, 6)
+  const full = `${instance}._http._tcp.local`
+  const t = Buffer.concat(txt.map((x) => Buffer.concat([Buffer.from([Buffer.byteLength(x)]), Buffer.from(x)])))
+  const srv = Buffer.alloc(6)
+  srv.writeUInt16BE(port, 4)
+  return Buffer.concat([head, rr(name('_http._tcp.local'), 12, name(full)), rr(name(full), 16, t), rr(name(full), 33, Buffer.concat([srv, name(target)])), rr(name(target), 1, Buffer.from(ip.split('.').map(Number)))])
+}
+
+test('mDNS: Synology만 골라 DSM 포트와 모델을 읽고, 같은 NAS는 하나로, 망가진 패킷은 건너뛴다', () => {
+  const q = query()
+  assert.equal(q.readUInt16BE(4), 1)
+  assert.equal(q.readUInt16BE(q.length - 2), 0x8001)
+  const syno = answer('Disk Station', ['vendor=Synology', 'model=DS920+', 'admin_port=5000', 'secure_admin_port=5001', 'mac_address=00:11:32:aa:bb:cc'], 5000, '192.168.0.10')
+  const printer = answer('Printer', ['vendor=HP'], 80, '192.168.0.20', 'hp.local')
+  const loop = Buffer.concat([Buffer.from([0, 0, 0x84, 0, 0, 0, 0, 1, 0, 0, 0, 0]), Buffer.from([0xc0, 12])])
+  const found = parse([{ data: syno, from: '192.168.0.10' }, { data: syno, from: '192.168.0.10' }, { data: printer, from: '192.168.0.20' }, { data: loop, from: '1.2.3.4' }, { data: Buffer.alloc(3), from: '1.2.3.4' }])
+  assert.deepEqual(found, [{ name: 'Disk Station', host: '192.168.0.10', http: 5000, https: 5001, model: 'DS920+' }])
+  // A 레코드가 없으면 답을 보낸 주소를 쓴다
+  const noA = answer('NAS2', ['vendor=synology'], 5000, '10.0.0.9')
+  assert.deepEqual(parse([{ data: noA.subarray(0, noA.length - 14), from: '10.0.0.9' }]).map((f) => [f.name, f.host, f.http]), [['NAS2', '10.0.0.9', 5000]])
+})
+
+test('mDNS: 답이 없으면 정해진 시간 뒤에 빈 목록으로 끝난다', async () => {
+  const at = Date.now()
+  assert.deepEqual(await discover(300), [])
+  assert.ok(Date.now() - at < 2000)
 })

@@ -182,6 +182,7 @@ export function mockCloud(kind: Kind, o: MockCloudOptions = {}) {
     const route = path.slice(3)
     const a = await json(req)
     if (route === 'users/get_current_account') return send(res, 200, { email: account, name: { display_name: '나' } })
+    if (route === 'users/get_space_usage') return send(res, 200, { used: 3e9, allocation: { '.tag': 'individual', allocated: 2e12 } })
     if (route === 'files/list_folder' || route === 'files/list_folder/continue') {
       const [p, skip] = route === 'files/list_folder' ? [a.path as string, 0] : JSON.parse(Buffer.from(a.cursor, 'base64url').toString()) as [string, number]
       const dir = p === '' ? nodes.get(rootId) : byPath(p)
@@ -227,7 +228,7 @@ export function mockCloud(kind: Kind, o: MockCloudOptions = {}) {
     const method = req.method ?? 'GET'
     const gid = (id: string) => (id === 'root' ? rootId : id)
     if (path.startsWith('/thumb/')) return ranged(res, req, Buffer.from('jpeg'))
-    if (path === '/drive/v3/about') return send(res, 200, { user: { emailAddress: account, displayName: '나' } })
+    if (path === '/drive/v3/about') return send(res, 200, u.searchParams.get('fields')?.startsWith('storageQuota') ? { storageQuota: { limit: '16106127360', usage: '1073741824' } } : { user: { emailAddress: account, displayName: '나' } })
     if (path === '/drive/v3/files' && method === 'GET') {
       const m = /^'([^']+)' in parents and trashed = false$/.exec(u.searchParams.get('q') ?? '')
       if (!m) return gfail(res, 400, 'invalid')
@@ -321,7 +322,7 @@ export function mockCloud(kind: Kind, o: MockCloudOptions = {}) {
   }
   async function box(path: string, u: URL, req: IncomingMessage, res: ServerResponse) {
     const method = req.method ?? 'GET'
-    if (path === '/2.0/users/me') return send(res, 200, { login: account, name: '나' })
+    if (path === '/2.0/users/me') return send(res, 200, u.searchParams.get('fields')?.includes('space') ? { space_amount: 10737418240, space_used: 5368709120 } : { login: account, name: '나' })
     const items = /^\/2\.0\/folders\/(\w+)\/items$/.exec(path)
     if (items) {
       const all = kids(items[1]!)

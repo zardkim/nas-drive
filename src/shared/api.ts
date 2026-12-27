@@ -77,6 +77,7 @@ export type ConnectionInput = {
   approve?: string
 }
 /** login이 false면 이름과 색만 바꾼다. 비밀키는 비워 두면 저장된 것을 쓴다 */
+export type Nearby = { name: string; host: string; http?: number; https?: number; model?: string }
 export type CloudInput = { id?: string; kind: CloudKind; name: string; color?: number; clientId: string; clientSecret?: string; login: boolean }
 export type Certificate = { fingerprint: string; subject: string; validTo: string; changed: boolean }
 export type ConnectResult =
@@ -148,6 +149,10 @@ export type Api = {
   /** 앞의 요청은 멈춘다 */
   docPreview(id: string, path: string, size: number): Promise<DocPreview>
   diagnose(id: string): Promise<string>
+  /** 같은 네트워크에서 Bonjour로 알리는 Synology NAS */
+  discoverNas(): Promise<Nearby[]>
+  /** path가 있는 저장소의 전체와 남은 공간(바이트). 모르면 null */
+  space(id: string, path: string): Promise<{ total: number; free: number } | null>
   about(): Promise<About>
   /** 정해 둔 페이지만 연다 */
   openLink(to: Link): Promise<void>

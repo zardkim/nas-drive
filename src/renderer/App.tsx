@@ -26,6 +26,25 @@ type Clip = { conn: string; paths: string[]; move: boolean }
 const DRAG = 'application/x-nas-drive'
 let nextTab = 1
 
+/** 저장소의 남은 공간. 전송이 끝날 때마다 다시 읽는다. NAS는 공유 폴더마다 볼륨이 다를 수 있다 */
+function Room({ conn, scope, busy }: { conn: string; scope: string; busy: number }) {
+  const [room, setRoom] = useState<{ total: number; free: number }>()
+  useEffect(() => {
+    let live = true
+    setRoom(undefined)
+    void window.nas.space(conn, scope).then((r) => { if (live) setRoom(r ?? undefined) }, () => {})
+    return () => { live = false }
+  }, [conn, scope, busy])
+  if (!room) return null
+  const used = room.total - room.free
+  return (
+    <div className="room">
+      <div className="bar" role="meter" aria-label={t('사용한 공간')} aria-valuemin={0} aria-valuemax={room.total} aria-valuenow={used} aria-valuetext={t('{0} 중 {1} 사용', size(room.total), size(used))}><span style={{ width: `${Math.round((used / room.total) * 1000) / 10}%` }} className={room.free / room.total < 0.1 ? 'low' : ''} /></div>
+      <p>{t('{0} 남음, 전체 {1}', size(room.free), size(room.total))}</p>
+    </div>
+  )
+}
+
 export function App({ first }: { first: State }) {
   const [state, setState] = useState(first)
   // 아직 저장 중인 설정은 그 전에 보낸 옛 상태로 되돌리지 않는다
@@ -606,6 +625,7 @@ export function App({ first }: { first: State }) {
                 : path === '/' && connection && !isLocal ? <><dt>{connection.cloud ? t('서비스') : t('주소')}</dt><dd>{placeAddress(connection)}</dd><dt>{t('계정')}</dt><dd>{connection.account}</dd></> : null}
               {path !== '/' && <><dt>{t('위치')}</dt><dd>{sel || picked.length ? path : parentOf(path)}</dd></>}
             </dl>
+            {!sel && !picked.length && connection && <Room conn={conn} scope={connection.cloud ? '/' : path.split('/').slice(0, 2).join('/') || '/'} busy={running.length} />}
           </>}
         </aside>}
       </div>

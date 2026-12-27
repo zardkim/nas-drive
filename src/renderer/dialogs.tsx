@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import type { Certificate, ConnectionView, Policy, UpdateView } from '../shared/api.ts'
+import type { Certificate, ConnectionView, Nearby, Policy, UpdateView } from '../shared/api.ts'
 import { addressText, portIn, quickConnect, type Protocol } from '../shared/address.ts'
-import { CLOUDS, REDIRECT, type CloudKind } from '../shared/cloud.ts'
+import { CLOUDS, googleClient, REDIRECT, type CloudKind } from '../shared/cloud.ts'
 import { OtpInput } from './OtpInput.tsx'
 import { Check, IconButton, Modal, withCopy } from './ui.tsx'
+import { Icon } from './icons.tsx'
 import { freeColor, NAS_COLORS } from '../shared/themes.ts'
 import { t } from '../shared/i18n.ts'
 
@@ -116,6 +117,7 @@ function CloudDialog({ kind, edit, others, dark, onKind, onHelp, onDone, onClose
   const [waiting, setWaiting] = useState(false)
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
+  const json = useRef<HTMLInputElement>(null)
   useEffect(() => {
     alive.current = true
     return () => { alive.current = false; void window.nas.cancelLogin() }
@@ -153,6 +155,14 @@ function CloudDialog({ kind, edit, others, dark, onKind, onHelp, onDone, onClose
           <label style={{ gridColumn: 'span 6' }}>{t('표시 이름')}<input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder={info.name} autoComplete="off" spellCheck={false} autoFocus={!edit} /></label>
           <label style={{ gridColumn: `span ${info.secret ? 3 : 6}` }}>{info.appKey ? t('앱 키') : t('클라이언트 ID')}<input value={f.clientId} onChange={(e) => set({ clientId: e.target.value })} required autoComplete="off" spellCheck={false} /></label>
           {info.secret && <label style={{ gridColumn: 'span 3' }}>{t('클라이언트 비밀키')}<input type="password" value={f.clientSecret} onChange={(e) => set({ clientSecret: e.target.value })} placeholder={edit && !changed ? t('바꿀 때만 입력') : ''} required={!edit || changed} autoComplete="off" /></label>}
+          {kind === 'google' && <p className="sub hint" style={{ gridColumn: 'span 6' }}><button type="button" className="link" onClick={() => json.current?.click()}>{t('Google에서 받은 JSON 파일에서 가져오기')}</button><input ref={json} type="file" accept=".json,application/json" hidden onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void file.text().then((text) => {
+              const c = file.size <= 64 * 1024 ? googleClient(text) : undefined
+              if (c) { set(c); setError('') } else setError(t('Google에서 받은 OAuth 클라이언트 JSON 파일이 아닙니다'))
+            }, () => setError(t('파일을 읽지 못했습니다')))
+          }} /></p>}
           <p className="sub hint">{withCopy(t('{0}에 직접 등록한 앱의 값입니다. 등록할 때 돌아올 주소는 {1} 로 넣으세요.', info.name, REDIRECT), REDIRECT, t('눌러서 복사'), t('복사했습니다'))} <button type="button" className="link" onClick={() => onHelp(kind)}>{t('등록 방법 보기')}</button></p>
         </div>
         <ColorPick color={f.color} dark={dark} onColor={(color) => set({ color })} />
@@ -170,6 +180,24 @@ function CloudDialog({ kind, edit, others, dark, onKind, onHelp, onDone, onClose
 export function ConnectDialog(p: DialogProps) {
   const [kind, setKind] = useState<Kind>(p.edit?.cloud ?? 'nas')
   return kind === 'nas' ? <NasDialog {...p} onKind={setKind} /> : <CloudDialog key={kind} {...p} kind={kind} onKind={setKind} />
+}
+
+/** 같은 네트워크의 Synology NAS를 찾아 고르면 주소를 채운다 */
+function Nearby({ onPick }: { onPick: (n: Nearby) => void }) {
+  const [found, setFound] = useState<Nearby[]>()
+  const [busy, setBusy] = useState(false)
+  const look = () => {
+    setBusy(true)
+    void window.nas.discoverNas().then(setFound, () => setFound([])).finally(() => setBusy(false))
+  }
+  return (
+    <div className="nearby" style={{ gridColumn: 'span 6' }}>
+      <button type="button" disabled={busy} onClick={look}><Icon name="search" size={14} />{busy ? t('찾는 중') : t('네트워크에서 NAS 찾기')}</button>
+      {found && !busy && (found.length
+        ? <ul aria-label={t('찾은 NAS')}>{found.map((n) => <li key={`${n.host}-${n.name}`}><button type="button" className="plain" onClick={() => onPick(n)}><b>{n.name}</b><span className="sub">{[n.model, n.host].filter(Boolean).join(' · ')}</span></button></li>)}</ul>
+        : <p className="sub hint">{t('찾지 못했습니다. 같은 네트워크에 있는지, DSM의 파일 서비스 고급 설정에서 Bonjour 서비스 검색이 켜져 있는지 확인하세요.')}</p>)}
+    </div>
+  )
 }
 
 function NasDialog({ edit, others, dark, onDone, onClose, onKind, onHelp }: DialogProps & { onKind: (k: Kind) => void }) {
@@ -251,6 +279,7 @@ function NasDialog({ edit, others, dark, onDone, onClose, onKind, onHelp }: Dial
           {field(f.protocol === 'quickconnect' ? 'QuickConnect ID' : t('주소'), 'host', f.protocol === 'http' ? 4 : 6, { https: t('예: nas.example.com, mynas.synology.me:5001'), http: t('예: 192.168.0.10'), quickconnect: t('예: mynas') }[f.protocol], { required: true })}
           {f.protocol === 'http' && field(t('포트'), 'port', 2, '5000', { required: true, inputMode: 'numeric' })}
           <p className="sub hint">{f.protocol === 'https' ? t('포트를 적지 않으면 443과 5001 중 DSM이 있는 쪽을 찾습니다. 다른 포트는 주소 뒤에 :번호로 적으세요.') : f.protocol === 'quickconnect' ? t('집에서는 바로, 밖에서는 필요할 때 Synology 릴레이로 연결합니다. 릴레이는 느릴 수 있습니다.') : t('비밀번호와 파일이 암호화되지 않습니다. 집이나 사무실 안의 네트워크에서만 쓰세요.')}</p>
+          {!edit && <Nearby onPick={(n) => { approved.current = undefined; set({ ...(n.https ? { protocol: 'https', host: `${n.host}:${n.https}` } : { protocol: 'http', host: n.host, port: String(n.http ?? 5000) }), ...(f.name ? {} : { name: n.name }) }) }} />}
           {field(t('계정'), 'account', 3, t('DSM 계정'), { required: true })}
           {field(t('비밀번호'), 'password', 3, edit?.save ? t('바꿀 때만 입력') : '', { type: 'password', autoFocus: !!edit })}
         </div>

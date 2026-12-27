@@ -10,6 +10,8 @@ import { pipeline } from 'node:stream/promises'
 
 export type MockGraphOptions = {
   account?: string; clientId?: string; page?: number; port?: number
+  /** 맨 위에 개인 중요 보관소와 공유받은 바로 가기를 둔다 */
+  specials?: boolean
   /** 같은 서버에 붙일 다른 가짜 클라우드 (/google 등) */
   also?: { handle(req: IncomingMessage, res: ServerResponse): Promise<boolean>; setOrigin(origin: string): void; kind: string }[]
 }
@@ -133,7 +135,7 @@ export async function startGraph(o: MockGraphOptions = {}) {
     const token = /^Bearer (\w+)$/.exec(req.headers.authorization ?? '')?.[1]
     if (!token || !access.has(token)) return fail(res, 401, 'InvalidAuthenticationToken')
     if (u.pathname === '/v1.0/me') return send(res, 200, { userPrincipalName: account, displayName: '나' })
-    if (u.pathname === '/v1.0/me/drive') return send(res, 200, { id: 'drive1' })
+    if (u.pathname === '/v1.0/me/drive') return send(res, 200, { id: 'drive1', quota: { total: 5368709120, used: 1073741824, remaining: 4294967296 } })
     const m = /^\/v1\.0\/me\/drive\/root(?::([^:]*):)?(\/[\w/]+)?$/.exec(u.pathname)
     if (!m) return fail(res, 400, 'invalidRequest')
     const path = m[1] ? m[1].split('/').map(decodeURIComponent).join('/') : '/'
@@ -145,7 +147,11 @@ export async function startGraph(o: MockGraphOptions = {}) {
     if (op === '/children' && method === 'GET') {
       const names = (await readdir(disk(path))).sort()
       const skip = Number(u.searchParams.get('skip') ?? 0)
-      const value = await Promise.all(names.slice(skip, skip + page).map((n) => item(posix.join(path, n))))
+      const value: object[] = await Promise.all(names.slice(skip, skip + page).map((n) => item(posix.join(path, n))))
+      if (o.specials && path === '/' && !skip) value.push(
+        { id: 'vault', name: 'Personal Vault', specialFolder: { name: 'vault' } },
+        { id: 'shared', name: '받은 폴더', remoteItem: { id: 'x!1', folder: { childCount: 1 }, parentReference: { driveId: 'other' } } },
+      )
       const next = skip + page < names.length ? `${origin}${u.pathname}?skip=${skip + page}` : undefined
       return send(res, 200, { value, ...(next ? { '@odata.nextLink': next } : {}) })
     }
