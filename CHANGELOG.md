@@ -6,6 +6,7 @@
 
 **새 기능**
 - 도구 단추를 추가했습니다. 첫 도구는 **중복 파일 찾기**입니다. 검색 색인에서 찾으므로 NAS에 다시 묻지 않아 빠르고, 여러 드라이브에 걸친 것도 찾습니다. 이름과 크기, 또는 크기만으로 찾고, 가장 오래된 것만 남기고 골라 지울 수 있습니다
+- **두 칸으로 보기**: 작업 도구의 두 칸 단추를 누르면 Total Commander처럼 목록이 왼쪽과 오른쪽으로 나뉘어 두 NAS를 나란히 봅니다. 칸마다 다른 드라이브와 폴더를 오가고, Tab으로 칸을 바꾸고, F5와 F6(또는 단추)으로 고른 항목을 반대쪽 칸에 복사하고 옮깁니다. 끌어 놓아도 됩니다. 다시 누르면 한 칸으로 돌아오고, 다음에 켤 때도 그대로입니다
 - 압축 파일 미리보기: zip, tar, tar.gz, gz를 고르면 풀지 않고 안에 든 파일의 목록과 크기를 보여 줍니다. 두 번 누르면 폴더를 오가며 모두 봅니다. 한국어 Windows에서 만든 zip의 이름도 깨지지 않습니다
 
 **바뀐 점**
@@ -14,6 +15,7 @@
 
 **New**
 - A new Tools button. The first tool is **Find duplicates**. It uses the search index, so it's fast and doesn't ask the NAS again, and it finds copies across drives. Match by name and size or by size only, then select all but the oldest and delete them
+- **Two panes**: click the two-pane button in the toolbar to split the list into left and right panes, like Total Commander, and see two NAS units side by side. Each pane browses its own drive and folder; press Tab to switch panes, and F5 and F6 (or the buttons) to copy or move the selected items to the other pane. Dragging works too. Click again to go back to one pane. The layout is kept for next time
 - Archive previews: select a zip, tar, tar.gz or gz file to see the files inside and their sizes without extracting it. Double-click it to browse all its folders. Names in zip files made on Korean Windows display correctly
 
 **Changed**

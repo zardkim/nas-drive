@@ -338,6 +338,7 @@ const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   // 폴더는 고르는 창으로만 정한다. 화면에서는 기본 폴더나 매번 묻기로만 바꿀 수 있다
   downloadFolder: (x) => oneOf(x, '', 'ask'),
   lastTabs: (x) => spots(x, 50), favorites: (x) => spots(x, 200),
+  split: bool, splitAt: (x) => spots(x, 1), splitRatio: (x) => Math.round(Math.max(20, Math.min(80, Number(x) || 50))),
 }
 let peek: AbortController | undefined
 let signing: AbortController | undefined
@@ -433,6 +434,7 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const s = store.data.settings
     s.favorites = s.favorites.filter((f) => f.conn !== id)
     s.lastTabs = s.lastTabs.filter((f) => f.conn !== id)
+    s.splitAt = s.splitAt.filter((f) => f.conn !== id)
     changed()
     await store.save()
     await search.forget(id)

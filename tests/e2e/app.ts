@@ -727,6 +727,70 @@ try {
     await row('보낼 것').waitFor()
   })
 
+  await step('두 칸으로 보기: 두 NAS를 나란히 보고, F5로 복사하고, F6으로 옮기고, 끌어서 복사하고, 다시 한 칸으로', async () => {
+    const side = page.getByLabel('NAS 목록')
+    const [L, R] = [page.locator('.pane').nth(0), page.locator('.pane').nth(1)]
+    const inPane = (p: Locator, name: string) => p.getByRole('row').filter({ hasText: name })
+    for (const n of ['왼쪽.txt', '끌기.txt']) await writeFile(join(office.root, 'test', n), n)
+    await writeFile(join(cabin.root, 'photo', '오른쪽.txt'), '오른쪽')
+    await button('두 칸으로 보기').click()
+    await page.locator('.pane-head').nth(1).waitFor()
+    assert.equal(await page.locator('.pane.on').count(), 1)
+    // 오른쪽 칸을 누르고 사이드바에서 고르면 오른쪽 칸만 바뀐다
+    await R.locator('.pane-head').click()
+    assert.equal(await R.getAttribute('class'), 'pane on')
+    await side.locator(':scope > div').filter({ hasText: '별장 NAS' }).getByRole('button', { name: 'photo', exact: true }).click()
+    await inPane(R, '오른쪽.txt').waitFor()
+    // 왼쪽 칸은 사무실 NAS의 test
+    await L.locator('.pane-head').click()
+    await side.locator(':scope > div').filter({ hasText: '사무실 NAS' }).getByRole('button', { name: 'test', exact: true }).click()
+    await L.locator('.pane-head', { hasText: '/test' }).waitFor()
+    await button('새로 고침').click()
+    await inPane(L, '왼쪽.txt').waitFor()
+    assert.equal(await inPane(R, '왼쪽.txt').count(), 0)
+    await shot('두 칸')
+
+    // F5: 묻고 반대쪽 칸의 폴더에 복사한다
+    await inPane(L, '왼쪽.txt').click()
+    await page.keyboard.press('F5')
+    const ask = page.getByRole('dialog', { name: '반대쪽 칸에 복사할까요?' })
+    await ask.getByRole('button', { name: '복사', exact: true }).click()
+    await until(async () => existsSync(join(cabin.root, 'photo', '왼쪽.txt')))
+    assert.ok(existsSync(join(office.root, 'test', '왼쪽.txt')))
+    await inPane(R, '왼쪽.txt').waitFor()
+
+    // Tab으로 오른쪽 칸을 다루고, F6으로 왼쪽 칸으로 옮긴다
+    await page.keyboard.press('Tab')
+    await page.locator('.pane.on .pane-head', { hasText: '별장 NAS' }).waitFor()
+    await inPane(R, '오른쪽.txt').click()
+    await page.keyboard.press('F6')
+    await page.getByRole('dialog', { name: '반대쪽 칸으로 옮길까요?' }).getByRole('button', { name: '옮기기', exact: true }).click()
+    await until(async () => existsSync(join(office.root, 'test', '오른쪽.txt')) && !existsSync(join(cabin.root, 'photo', '오른쪽.txt')))
+    await inPane(L, '오른쪽.txt').waitFor()
+    await inPane(R, '오른쪽.txt').waitFor({ state: 'detached' })
+
+    // 왼쪽 칸의 항목을 오른쪽 칸에 끌어 놓으면 복사한다
+    const box = (await R.locator('.scroll').boundingBox())!
+    await inPane(L, '끌기.txt').hover()
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 20, { steps: 6 })
+    await R.locator('.drop').waitFor()
+    await page.mouse.up()
+    await until(async () => existsSync(join(cabin.root, 'photo', '끌기.txt')))
+    assert.ok(existsSync(join(office.root, 'test', '끌기.txt')))
+    await page.locator('.pane.on .pane-head', { hasText: '사무실 NAS' }).waitFor()
+
+    // 다시 누르면 한 칸으로 돌아오고, 오른쪽 칸의 위치는 기억한다
+    await button('두 칸으로 보기').click()
+    await page.locator('.pane-head').first().waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.pane').count(), 1)
+    await until(async () => { const c = JSON.parse(await readFile(join(work, 'profile', 'config.json'), 'utf8')).settings; return c.split === false && c.splitAt[0]?.path === '/photo' })
+
+    // 다음 단계는 내 컴퓨터의 '내 폴더'에서 시작한다
+    await side.getByRole('button', { name: '내 컴퓨터' }).click()
+    await row('보낼 것').waitFor()
+  })
+
   await step('OneDrive: 브라우저로 로그인해 추가하고, NAS에서 복사하고, 열고, 이름을 바꾸고, 제거한다', async () => {
     const side = page.getByLabel('NAS 목록')
     await writeFile(join(cloud.root, '클라우드 메모.txt'), '구름 위의 메모')

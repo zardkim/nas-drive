@@ -18,8 +18,8 @@ const ICONS: Record<Flag | 'startTabs' | 'openWith' | 'openIn' | 'searchIn' | 'l
   closeToTray: 'tray', startTabs: 'tabs', openWith: 'click', treeFollow: 'tree', foldersFirst: 'foldersFirst', checkboxes: 'checkbox', compact: 'compact', relativeDate: 'clock', infoPane: 'info',
   openIn: 'play', confirmDelete: 'shield', warnExt: 'warn', autoUpdate: 'update', autoIndex: 'database', searchIn: 'search', sortDesc: 'compact',
 }
-/** showExt와 showHidden은 위쪽 도구 줄에 있다 */
-type Flag = Exclude<{ [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings], 'showExt' | 'showHidden'>
+/** showExt, showHidden, split은 위쪽 도구 줄에 있다 */
+type Flag = Exclude<{ [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings], 'showExt' | 'showHidden' | 'split'>
 
 type Props = {
   state: State; dark: boolean; set: (p: Partial<Settings>) => void; attempt: (run: () => Promise<unknown>) => void; notify: (kind: NoticeKind, text: string) => void

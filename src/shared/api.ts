@@ -43,6 +43,12 @@ export type Settings = {
   autoIndex: boolean
   lastTabs: Place[]
   favorites: Place[]
+  /** 목록을 왼쪽과 오른쪽 두 칸으로 나눠 본다 */
+  split: boolean
+  /** 오른쪽 칸이 보던 곳. 비어 있으면 처음 나눌 때 다른 드라이브를 연다 */
+  splitAt: Place[]
+  /** 왼쪽 칸의 너비. 목록 전체의 백분율 */
+  splitRatio: number
 }
 export type ConnectionStatus = 'connecting' | 'connected' | 'offline' | 'login'
 export type ConnectionView = {

@@ -12,6 +12,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **File operations:** Upload, download, copy, move, rename and delete. Open your computer's drives too, and move files to and from a NAS.
 - **Open without downloading:** Videos, music, photos, PDFs and text. Videos that can't play as they are get converted during playback.
 - **Preview:** Select a file to see the photo or a video frame, codecs, music tags, or the beginning of a document on the right. See what's inside an archive without extracting it.
+- **Two panes:** Like Total Commander, split the list to see two NAS units side by side, and copy or move across with F5 and F6.
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
 - **Find duplicates:** Uses the index to find files with the same name and size across all drives, so you can clean them up.
 - **Favorites:** Keep the folders you use most and open them from the star button at the top.

@@ -120,7 +120,7 @@ for (const lang of ['ko', 'en'] as const) {
     await numbered('address', left, { ...(await around(left)), x: 0 })
     const right = ['.search', '.search select', bar(6), bar(7), bar(8)]
     await numbered('address2', right, await around(right))
-    const tools = [...Array.from({ length: 7 }, (_, i) => `.commands>button:nth-of-type(${i + 1})`), ...[1, 2, 3].map((i) => `.commands .toggle:nth-of-type(${i})`), '.commands .seg button:nth-of-type(1)', '.commands .seg button:nth-of-type(2)']
+    const tools = [...Array.from({ length: 7 }, (_, i) => `.commands>button:nth-of-type(${i + 1})`), ...[1, 2, 3, 4].map((i) => `.commands .toggle:nth-of-type(${i})`), '.commands .seg button:nth-of-type(1)', '.commands .seg button:nth-of-type(2)']
     await numbered('commands', tools, await around(tools))
     const near = (b: Box, pad: [number, number, number, number]): Box => { const [x, y] = [Math.max(0, b.x - pad[3]), Math.max(0, b.y - pad[0])]; return { x, y, width: Math.min(1280, b.x + b.width + pad[1]) - x, height: Math.min(800, b.y + b.height + pad[2]) - y } }
     await page.locator('.starlist').click()
@@ -172,6 +172,18 @@ for (const lang of ['ko', 'en'] as const) {
     await row(w.archive).click()
     await page.locator('.info .archive li').nth(2).waitFor()
     await shot('archive')
+    // 두 칸: 왼쪽은 집 NAS의 여행 폴더, 오른쪽은 사무실 NAS의 프로젝트 폴더
+    await page.locator('.commands .toggle').nth(2).click()
+    await page.locator('.pane').nth(1).locator('.pane-head').click()
+    await favorite(w.project)
+    await row(w.report).waitFor()
+    await row(w.report).click()
+    await page.locator('.pane').nth(0).locator('.pane-head').click()
+    await row(`${w.photo}_01.jpg`).click()
+    await page.locator('.thumb img').waitFor()
+    await shot('split')
+    await page.locator('.commands .toggle').nth(2).click()
+    await page.locator('.pane-head').waitFor({ state: 'detached' })
     await page.evaluate(() => window.nas.setSettings({ skin: 'mac', mode: 'dark' }))
     await page.locator('.app.mac-dark').waitFor()
     await page.getByRole('button', { name: w.tile, exact: true }).click()

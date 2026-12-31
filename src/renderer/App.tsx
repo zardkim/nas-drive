@@ -27,6 +27,119 @@ type Clip = { conn: string; paths: string[]; move: boolean }
 /** 앱 안에서 끄는 항목의 표시. 다른 프로그램에서 끌어 온 파일과 구별한다 */
 const DRAG = 'application/x-nas-drive'
 let nextTab = 1
+/** 0은 왼쪽(한 칸일 때는 그 칸), 1은 오른쪽 칸 */
+type Side = 0 | 1
+/** 오른쪽 칸의 키. 탭의 키는 1부터 쓴다 */
+const RIGHT = 0
+type Pane = ReturnType<typeof usePane>
+
+/** 한 칸의 목록과 선택. 두 칸으로 보면 칸마다 따로 갖는다. on이 아니면 읽지 않는다 */
+function usePane(at: Place, key: number, on: boolean, places: ConnectionView[], settings: Settings, version: number, notify: (kind: NoticeKind, text: string) => void) {
+  const { conn, path } = at
+  const connection = places.find((c) => c.id === conn)
+  const isLocal = conn === LOCAL
+  const online = connection?.status === 'connected'
+  const hidden = useRef(settings.showHidden)
+  hidden.current = settings.showHidden
+  // 사람이 누른 새로 고침만 도는 그림과 알림으로 알려 준다. 금방 끝나도 알아볼 수 있게 잠깐은 돌린다
+  const asked = useRef('')
+  const [turning, setTurning] = useState<'' | 'busy' | 'done'>('')
+  /** stale: 지난번에 읽어 둔 목록. NAS의 답이 오면 바꾼다 */
+  const [loaded, setLoaded] = useState<{ at: string; items: FileItem[]; error?: string; stale?: boolean }>()
+  const here = `${conn}:${path}`
+  useEffect(() => {
+    // 연결되기 전이나 NAS가 답하기 전에도 지난번 목록을 먼저 보여 준다
+    if (!on) return
+    let live = true
+    const at = `${conn}:${path}`
+    void nas.cached(conn, path).then((items) => {
+      if (live && items) setLoaded((cur) => (cur?.at === at && !cur.stale ? cur : { at, items, stale: true }))
+    }, () => {})
+    return () => void (live = false)
+  }, [conn, path, on])
+  useEffect(() => {
+    if (!online || !on) return
+    let live = true
+    let timer = 0
+    const at = `${conn}:${path}`
+    const mine = asked.current === at
+    if (!mine) { asked.current = ''; setTurning('') }
+    const start = performance.now()
+    const end = (next: { at: string; items: FileItem[]; error?: string }) => {
+      if (!live) return
+      setLoaded(next)
+      if (mine) timer = window.setTimeout(() => {
+        asked.current = ''
+        setTurning(next.error ? '' : 'done')
+        if (next.error) notify('error', t('새로 고치지 못했습니다. {0}', next.error))
+        else notify('success', t('새로 고쳤습니다. 항목 {0}개', count(next.items.filter((i) => hidden.current || !isHidden(i.name)).length)))
+        timer = window.setTimeout(() => setTurning(''), 1500)
+      }, Math.max(0, 600 - (performance.now() - start)))
+    }
+    nas.list(conn, path).then((items) => end({ at, items }), (e: Error) => end({ at, items: [], error: e.message }))
+    return () => { live = false; clearTimeout(timer) }
+  }, [conn, path, online, on, version])
+  const [filter, setFilter] = useState('')
+  const [selected, setSelected] = useState(new Set<string>())
+  const [cursor, setCursor] = useState(-1)
+  const anchor = useRef(0)
+  const columns = useRef(1)
+  const onColumns = useCallback((n: number) => void (columns.current = n), [])
+  useEffect(() => {
+    setFilter('')
+    setSelected(new Set())
+    setCursor(-1)
+  }, [here, key])
+  const fresh = loaded?.at === here && !loaded.stale && online
+  // 연결하는 중이거나 읽는 중이면 지난번 목록을 보여 준다. 끊겼거나 로그인이 필요하면 보여 주지 않는다
+  const stale = loaded?.at === here && !!loaded.stale && (online || connection?.status === 'connecting')
+  const ready = fresh || stale
+  // 내 컴퓨터는 색인을 만들지 않으므로 보고 있는 폴더에서만 찾는다
+  const searchIn = isLocal && settings.searchIn === 'nas' ? 'folder' : settings.searchIn
+  const searching = searchIn !== 'folder' && !!filter.trim()
+  const [foundCount, setFoundCount] = useState(0)
+  const items = useMemo(() => {
+    // 검색 결과를 보는 동안 뒤에 가려진 항목이 지워지거나 옮겨지지 않게 한다
+    if (!ready || searching) return []
+    const f = filter.trim().normalize('NFC').toLowerCase()
+    const shown = loaded!.items.filter((i) => (settings.showHidden || !isHidden(i.name)) && (!f || i.name.normalize('NFC').toLowerCase().includes(f)))
+    return sorted(shown, settings.sortKey, settings.sortDesc, settings.foldersFirst)
+  }, [ready, searching, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
+  // '위치 열기'로 온 항목을 골라 둔다
+  const want = useRef('')
+  // 이미 그 폴더에 있으면 목록이 바뀌지 않으므로 따로 알린다
+  const [wanted, setWanted] = useState(0)
+  useEffect(() => {
+    const at = want.current ? items.findIndex((i) => i.path === want.current) : -1
+    if (at < 0) return
+    want.current = ''
+    anchor.current = at
+    setSelected(new Set([items[at]!.path]))
+    setCursor(at)
+  }, [items, wanted])
+  // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
+  const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
+  return { conn, path, connection, isLocal, online, here, loaded, fresh, stale, ready, items, picked, selected, setSelected, cursor, setCursor, anchor, columns, onColumns, filter, setFilter, searchIn, searching, foundCount, setFoundCount, want, setWanted, turning, setTurning, asked }
+}
+
+/** 그 칸의 항목을 고른다. Shift는 범위, Ctrl은 하나씩 더하고 뺀다 */
+const pickIn = (q: Pane) => (index: number, { ctrl, shift }: { ctrl: boolean; shift: boolean }) => {
+  const i = q.items[index]
+  if (!i) return
+  if (shift) {
+    const [a, b] = [Math.min(q.anchor.current, index), Math.max(q.anchor.current, index)]
+    q.setSelected(new Set(q.items.slice(a, b + 1).map((x) => x.path)))
+  } else {
+    q.anchor.current = index
+    q.setSelected((s) => {
+      if (!ctrl) return new Set([i.path])
+      const n = new Set(s)
+      if (!n.delete(i.path)) n.add(i.path)
+      return n
+    })
+  }
+  q.setCursor(index)
+}
 
 /** 저장소의 남은 공간. 전송이 끝날 때마다 다시 읽는다. NAS는 공유 폴더마다 볼륨이 다를 수 있다 */
 function Room({ conn, scope, busy }: { conn: string; scope: string; busy: number }) {
@@ -78,6 +191,10 @@ export function App({ first }: { first: State }) {
     s.colorScheme = key.endsWith('dark') ? 'dark' : 'light'
   }, [theme, key, rowHeight])
 
+  // ---- 알림 ----
+  const [notice, setNotice] = useState<{ id: number; kind: NoticeKind; text: string }>()
+  const notify = useCallback((kind: NoticeKind, text: string) => setNotice((n) => ({ id: (n?.id ?? 0) + 1, kind, text })), [])
+
   // ---- 탭과 위치 ----
   const [tabs, setTabs] = useState<Tab[]>(() => {
     const last = first.settings.startTabs === 'last' ? first.settings.lastTabs.filter((x) => x.conn === LOCAL || first.connections.some((c) => c.id === x.conn)) : []
@@ -91,16 +208,42 @@ export function App({ first }: { first: State }) {
     return () => clearTimeout(t)
   }, [lastTabs, settings.startTabs])
   const [active, setActive] = useState(tabs[0]!.key)
-  const tab = tabs.find((t) => t.key === active) ?? tabs[0]!
-  const { conn, path } = tab.at
-  const connection = places.find((c) => c.id === conn)
-  const isLocal = conn === LOCAL
-  const online = connection?.status === 'connected'
-  const change = (f: (t: Tab) => Tab, key = tab.key) => setTabs((l) => l.map((t) => (t.key === key ? f(t) : t)))
+  /** 탭 줄의 탭. 두 칸으로 볼 때는 왼쪽 칸이 보여 준다 */
+  const front = tabs.find((t) => t.key === active) ?? tabs[0]!
+  // ---- 두 칸 보기 ----
+  // 오른쪽 칸은 탭이 없고 위치 하나만 갖는다. 처음 나눌 때는 왼쪽과 다른 드라이브를 연다
+  const [other, setOther] = useState<Tab>(() => {
+    const saved = first.settings.splitAt.find((x) => x.conn === LOCAL || first.connections.some((c) => c.id === x.conn))
+    const at = saved ?? { conn: first.connections.find((c) => c.id !== tabs[0]!.at.conn)?.id ?? tabs[0]!.at.conn, path: '/' }
+    return { key: RIGHT, at, back: [], next: [] }
+  })
+  const split = settings.split
+  const [side, setSide] = useState<Side>(0)
+  /** 지금 일하는 칸. 주소 줄, 명령, 정보 창, 키보드가 이 칸을 다룬다 */
+  const s: Side = split ? side : 0
+  const tab = s ? other : front
+  const splitAt = JSON.stringify(other.at)
+  useEffect(() => {
+    if (!other.at.conn) return
+    const t = setTimeout(() => void nas.setSettings({ splitAt: [JSON.parse(splitAt) as Place] }).catch(() => {}), 500)
+    return () => clearTimeout(t)
+  }, [splitAt])
+
+  // ---- 목록 ----
+  const [version, setVersion] = useState(0)
+  const refresh = useCallback(() => setVersion((v) => v + 1), [])
+  const panes = [usePane(front.at, front.key, true, places, settings, version, notify), usePane(other.at, RIGHT, split, places, settings, version, notify)] as const
+  const P = panes[s]
+  /** 반대쪽 칸. 한 칸으로 볼 때는 없다 */
+  const far = split ? panes[s ? 0 : 1] : undefined
+  const { conn, path, connection, isLocal, online, here, loaded, fresh, stale, ready, items, picked, selected, setSelected, cursor, setCursor, anchor, columns, filter, setFilter, searchIn, searching, foundCount, want, setWanted, turning, setTurning, asked } = P
+
+  const change = (f: (t: Tab) => Tab, key = tab.key) => (key === RIGHT ? setOther(f) : setTabs((l) => l.map((t) => (t.key === key ? f(t) : t))))
   const go = (at: Place, key?: number) => change((t) => (t.at.conn === at.conn && t.at.path === at.path ? t : { ...t, at, back: [...t.back, t.at].slice(-100), next: [] }), key)
-  /** NAS마다 탭을 따로 쓴다. 이미 열린 탭이 있으면 그 탭으로 간다. path가 없으면 보던 폴더를 유지한다 */
+  /** NAS마다 탭을 따로 쓴다. 이미 열린 탭이 있으면 그 탭으로 간다. path가 없으면 보던 폴더를 유지한다.
+   *  오른쪽 칸은 탭이 없으므로 그 칸에서 바로 간다 */
   const goNas = (id: string, path?: string) => {
-    if (id === conn || !connection) return go({ conn: id, path: path ?? '/' })
+    if (s || id === conn || !connection) return go({ conn: id, path: path ?? '/' })
     const t = tabs.find((x) => x.at.conn === id)
     if (!t) return addTab({ conn: id, path: path ?? '/' })
     setActive(t.key)
@@ -109,65 +252,34 @@ export function App({ first }: { first: State }) {
   const goBack = () => change((t) => (t.back.length ? { ...t, at: t.back.at(-1)!, back: t.back.slice(0, -1), next: [t.at, ...t.next] } : t))
   const goNext = () => change((t) => (t.next.length ? { ...t, at: t.next[0]!, next: t.next.slice(1), back: [...t.back, t.at] } : t))
   const goUp = () => path !== '/' && go({ conn, path: parentOf(path) })
+  /** 새 탭은 탭 줄에 생기므로 왼쪽 칸에서 연다 */
   const addTab = (at = tab.at) => {
     const t: Tab = { key: nextTab++, at, back: [], next: [] }
     setTabs((l) => [...l, t])
     setActive(t.key)
+    setSide(0)
   }
   const closeTab = (k: number) => {
     const i = tabs.findIndex((t) => t.key === k)
     setTabs((l) => l.filter((t) => t.key !== k))
-    if (k === tab.key) setActive((tabs[i + 1] ?? tabs[i - 1])!.key)
+    if (k === front.key) setActive((tabs[i + 1] ?? tabs[i - 1])!.key)
   }
   // 지운 NAS를 보던 탭은 닫는다. 남은 탭이 없으면 첫 NAS를 연다
   useEffect(() => {
-    if (!connections.length || tabs.every((x) => known(x.at.conn))) return
+    if (!connections.length) return
+    if (!known(other.at.conn)) setOther({ key: RIGHT, at: { conn: connections[0]!.id, path: '/' }, back: [], next: [] })
+    if (tabs.every((x) => known(x.at.conn))) return
     const left = tabs.filter((x) => known(x.at.conn))
     if (!left.length) left.push({ ...tabs[0]!, at: { conn: connections[0]!.id, path: '/' }, back: [], next: [] })
     setTabs(left)
     setActive((k) => (left.some((t) => t.key === k) ? k : left[0]!.key))
-  }, [connections, tabs])
+  }, [connections, tabs, other])
+  /** 두 칸 보기를 켜고 끈다. 끄면 왼쪽 칸만 남는다 */
+  const toggleSplit = () => {
+    if (split) setSide(0)
+    setSettings({ split: !split })
+  }
 
-  // ---- 목록 ----
-  const [version, setVersion] = useState(0)
-  const refresh = useCallback(() => setVersion((v) => v + 1), [])
-  // 사람이 누른 새로 고침만 도는 그림과 알림으로 알려 준다. 금방 끝나도 알아볼 수 있게 잠깐은 돌린다
-  const asked = useRef('')
-  const [turning, setTurning] = useState<'' | 'busy' | 'done'>('')
-  /** stale: 지난번에 읽어 둔 목록. NAS의 답이 오면 바꾼다 */
-  const [loaded, setLoaded] = useState<{ at: string; items: FileItem[]; error?: string; stale?: boolean }>()
-  const here = `${conn}:${path}`
-  useEffect(() => {
-    // 연결되기 전이나 NAS가 답하기 전에도 지난번 목록을 먼저 보여 준다
-    let on = true
-    const at = `${conn}:${path}`
-    void nas.cached(conn, path).then((items) => {
-      if (on && items) setLoaded((cur) => (cur?.at === at && !cur.stale ? cur : { at, items, stale: true }))
-    }, () => {})
-    return () => void (on = false)
-  }, [conn, path])
-  useEffect(() => {
-    if (!online) return
-    let on = true
-    let timer = 0
-    const at = `${conn}:${path}`
-    const mine = asked.current === at
-    if (!mine) { asked.current = ''; setTurning('') }
-    const start = performance.now()
-    const end = (next: { at: string; items: FileItem[]; error?: string }) => {
-      if (!on) return
-      setLoaded(next)
-      if (mine) timer = window.setTimeout(() => {
-        asked.current = ''
-        setTurning(next.error ? '' : 'done')
-        if (next.error) notify('error', t('새로 고치지 못했습니다. {0}', next.error))
-        else notify('success', t('새로 고쳤습니다. 항목 {0}개', count(next.items.filter((i) => latest.current.showHidden || !isHidden(i.name)).length)))
-        timer = window.setTimeout(() => setTurning(''), 1500)
-      }, Math.max(0, 600 - (performance.now() - start)))
-    }
-    nas.list(conn, path).then((items) => end({ at, items }), (e: Error) => end({ at, items: [], error: e.message }))
-    return () => { on = false; clearTimeout(timer) }
-  }, [conn, path, online, version])
   const reload = () => {
     if (connection?.status === 'offline') return attempt(() => nas.reconnect(conn))
     if (!online) return
@@ -175,54 +287,13 @@ export function App({ first }: { first: State }) {
     setTurning('busy')
     refresh()
   }
-  const [filter, setFilter] = useState('')
-  const [selected, setSelected] = useState(new Set<string>())
-  const [cursor, setCursor] = useState(-1)
-  const anchor = useRef(0)
-  const columns = useRef(1)
-  const onColumns = useCallback((n: number) => void (columns.current = n), [])
-  useEffect(() => {
-    setFilter('')
-    setSelected(new Set())
-    setCursor(-1)
-  }, [here, tab.key])
-  const fresh = loaded?.at === here && !loaded.stale && online
-  // 연결하는 중이거나 읽는 중이면 지난번 목록을 보여 준다. 끊겼거나 로그인이 필요하면 보여 주지 않는다
-  const stale = loaded?.at === here && !!loaded.stale && (online || connection?.status === 'connecting')
-  const ready = fresh || stale
-  // 내 컴퓨터는 색인을 만들지 않으므로 보고 있는 폴더에서만 찾는다
-  const searchIn = isLocal && settings.searchIn === 'nas' ? 'folder' : settings.searchIn
-  const searching = searchIn !== 'folder' && !!filter.trim()
-  const [foundCount, setFoundCount] = useState(0)
-  const items = useMemo(() => {
-    // 검색 결과를 보는 동안 뒤에 가려진 항목이 지워지거나 옮겨지지 않게 한다
-    if (!ready || searching) return []
-    const f = filter.trim().normalize('NFC').toLowerCase()
-    const shown = loaded!.items.filter((i) => (settings.showHidden || !isHidden(i.name)) && (!f || i.name.normalize('NFC').toLowerCase().includes(f)))
-    return sorted(shown, settings.sortKey, settings.sortDesc, settings.foldersFirst)
-  }, [ready, searching, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
-  // '위치 열기'로 온 항목을 골라 둔다
-  const want = useRef('')
-  // 이미 그 폴더에 있으면 목록이 바뀌지 않으므로 따로 알린다
-  const [wanted, setWanted] = useState(0)
-  useEffect(() => {
-    const at = want.current ? items.findIndex((i) => i.path === want.current) : -1
-    if (at < 0) return
-    want.current = ''
-    anchor.current = at
-    setSelected(new Set([items[at]!.path]))
-    setCursor(at)
-  }, [items, wanted])
-  // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
-  const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
+  const pick = pickIn(P)
 
   // 끝난 작업이 있으면 목록을 새로 읽는다
-  const ended = jobs.filter((j) => (j.kind !== 'download' || isLocal) && (j.status === 'done' || j.status === 'error' || j.status === 'canceled')).map((j) => `${j.id}${j.status}`).join()
+  const ended = jobs.filter((j) => (j.kind !== 'download' || panes.some((x) => x.isLocal)) && (j.status === 'done' || j.status === 'error' || j.status === 'canceled')).map((j) => `${j.id}${j.status}`).join()
   useEffect(() => { if (ended) refresh() }, [ended, refresh])
 
   // ---- 알림과 대화상자 ----
-  const [notice, setNotice] = useState<{ id: number; kind: NoticeKind; text: string }>()
-  const notify = useCallback((kind: NoticeKind, text: string) => setNotice((n) => ({ id: (n?.id ?? 0) + 1, kind, text })), [])
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => setNotice(undefined), notice.kind === 'error' ? 12_000 : 6000)
@@ -329,11 +400,26 @@ export function App({ first }: { first: State }) {
       if (from !== LOCAL) notify('info', t('{0}을(를) 받아서 기본 앱으로 엽니다. 읽기 전용 사본입니다', i.name))
     }),
   }
-  const can = { one: writable && picked.length === 1, some: writable && picked.length > 0, paste: writable && !!clip }
+  const can = { one: writable && picked.length === 1, some: writable && picked.length > 0, paste: writable && !!clip, far: false }
+  // ---- 반대쪽 칸으로 ----
+  const farWritable = !!far && far.online && (far.path !== '/' || !!far.connection?.cloud)
+  const farBlocked = !far || !can.some || !farWritable ? undefined : picked.find((i) => far.conn === conn && (far.path === i.path || far.path.startsWith(`${i.path}/`) || parentOf(i.path) === far.path))
+  can.far = can.some && farWritable && !farBlocked
+  /** Total Commander처럼 고른 항목을 반대쪽 칸의 폴더로 복사하거나 옮긴다. 실수로 누를 수 있으니 한 번 묻는다 */
+  const toOther = (move: boolean) => {
+    if (!far || !can.far) return
+    const list = picked.map((i) => i.path)
+    const to = { conn: far.conn, path: far.path }
+    const what = picked.length === 1 ? t('\'{0}\'을(를)', picked[0]!.name) : t('{0}개 항목을', picked.length)
+    const where = `${far.connection?.name ?? ''} ${far.path}`
+    setDialog(<ConfirmDialog title={move ? t('반대쪽 칸으로 옮길까요?') : t('반대쪽 칸에 복사할까요?')} text={move ? t('{0} {1}(으)로 옮깁니다.', what, where) : t('{0} {1}에 복사합니다.', what, where)}
+      action={move ? t('옮기기') : t('복사')} onClose={close} onYes={() => send(conn, list, to, move, () => move && setSelected(new Set()))} />)
+  }
   const K = (win: string, m: string) => (mac ? m : win)
   // 쓸 수 없을 때는 왜 그런지도 알려 준다
   const why = { some: !writable ? t('공유 폴더를 먼저 여세요') : t('항목을 먼저 고르세요'), here: !online ? t('연결돼 있지 않습니다') : t('공유 폴더를 먼저 여세요') }
   const tip = (text: string, on: boolean, reason: string) => (on ? text : `${text}\n${reason}`)
+  const whyFar = !can.some ? why.some : !farWritable ? t('반대쪽 칸에서 폴더를 먼저 여세요') : t('같은 폴더나 그 안으로는 보낼 수 없습니다')
   const commands: [string, IconName, boolean, () => void, string][] = [
     [t('새 폴더'), 'newFolder', writable, act.newFolder, tip(t('이 폴더 안에 새 폴더를 만듭니다'), writable, why.here)],
     [t('업로드'), 'upload', uploadable, act.upload, tip(t('컴퓨터의 파일을 이 폴더에 올립니다'), uploadable, isLocal ? t('NAS의 폴더에서 쓸 수 있습니다') : why.here)],
@@ -342,29 +428,16 @@ export function App({ first }: { first: State }) {
     [t('붙여넣기'), 'paste', can.paste, act.paste, tip(`${t('복사하거나 잘라낸 항목을 이 폴더에 넣습니다')} (${K('Ctrl+V', '⌘V')})`, can.paste, writable ? t('복사하거나 잘라낸 항목이 없습니다') : why.here)],
     [t('이름 변경'), 'rename', can.one, act.rename, tip(`${t('고른 항목의 이름을 바꿉니다')} (F2)`, can.one, picked.length > 1 ? t('한 항목만 고르세요') : why.some)],
     [t('삭제'), 'remove', can.some, act.remove, tip(`${t('고른 항목을 삭제합니다')} (${K('Delete', '⌘⌫')})`, can.some, why.some)],
+    ...(far ? [
+      [t('반대쪽에 복사'), 'copyTo', can.far, () => toOther(false), tip(`${t('고른 항목을 반대쪽 칸의 폴더에 복사합니다')} (F5)`, can.far, whyFar)],
+      [t('반대쪽으로 옮기기'), 'moveTo', can.far, () => toOther(true), tip(`${t('고른 항목을 반대쪽 칸의 폴더로 옮깁니다')} (F6)`, can.far, whyFar)],
+    ] as typeof commands : []),
   ]
 
-  const latest = useRef({ act, showHidden: settings.showHidden })
-  latest.current = { act, showHidden: settings.showHidden }
+  const latest = useRef({ act })
+  latest.current = { act }
 
   // ---- 선택과 키보드 ----
-  const pick = (index: number, { ctrl, shift }: { ctrl: boolean; shift: boolean }) => {
-    const i = items[index]
-    if (!i) return
-    if (shift) {
-      const [a, b] = [Math.min(anchor.current, index), Math.max(anchor.current, index)]
-      setSelected(new Set(items.slice(a, b + 1).map((x) => x.path)))
-    } else {
-      anchor.current = index
-      setSelected((s) => {
-        if (!ctrl) return new Set([i.path])
-        const n = new Set(s)
-        if (!n.delete(i.path)) n.add(i.path)
-        return n
-      })
-    }
-    setCursor(index)
-  }
   const onKey = (e: globalThis.KeyboardEvent) => {
     if (dialog || settingsOpen || helpOpen || tool || menu || viewing || (e.target as HTMLElement).closest('input:not([type=checkbox])')) return
     const mod = mac ? e.metaKey : e.ctrlKey
@@ -375,8 +448,11 @@ export function App({ first }: { first: State }) {
     if (mod && k === 'x' && can.some) return done(() => act.copy(true))
     if (mod && k === 'v' && can.paste) return done(act.paste)
     if (mod && k === 't') return done(() => addTab())
-    if (mod && k === 'w' && tabs.length > 1) return done(() => closeTab(tab.key))
+    if (mod && k === 'w' && tabs.length > 1 && !s) return done(() => closeTab(front.key))
     if (e.key === 'F1') return done(() => setHelpOpen(true))
+    // 두 칸으로 볼 때 F5와 F6은 반대쪽 칸으로 복사하고 옮긴다. 고른 것이 없으면 F5는 새로 고침이다
+    if (far && (e.key === 'F5' || e.key === 'F6') && !mod && picked.length) return done(() => (can.far ? toOther(e.key === 'F6') : notify('info', whyFar)))
+    if (far && e.key === 'Tab' && !mod && !e.altKey && !(e.target as HTMLElement).closest('button,select,a,[tabindex="0"]')) return done(() => { setSide(s ? 0 : 1); main.current?.focus() })
     if (e.key === 'F5' || (mod && k === 'r')) return done(reload)
     if ((e.altKey && k === 'arrowleft') || (mac && mod && k === '[')) return done(goBack)
     if ((e.altKey && k === 'arrowright') || (mac && mod && k === ']')) return done(goNext)
@@ -569,38 +645,55 @@ export function App({ first }: { first: State }) {
   const total = picked.reduce((n, i) => n + i.size, 0)
 
   const building = connections.filter((c) => c.index.state === 'building')
-  const scope = searchIn === 'all' ? connections : connections.filter((c) => c.id === conn)
-  let content: ReactNode
-  if (!connections.length && !isLocal) content = <Empty title={t('드라이브를 추가하세요')} text={t('Synology NAS나 클라우드를 여러 개 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('드라이브 추가')}</button></Empty>
-  else if (searching) content = <Results query={filter} scope={scope} single={searchIn === 'all' ? undefined : conn} settings={settings} dark={dark} onFound={setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
-  else if (!connection || (connection.status === 'connecting' && !stale)) content = <Empty title={t('연결하는 중입니다')} text={connection?.name ?? ''} />
-  else if (connection.status === 'login') content = <Empty title={t('로그인이 필요합니다')} text={connection.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(connection)}>{t('로그인')}</button></Empty>
-  else if (connection.status === 'offline') {
-    content = (
-      <Empty title={t('{0}에 연결할 수 없습니다', connection.name)} text={t('{0}. 다른 NAS의 작업은 계속됩니다.', connection.error ?? '')}>
-        <div className="actions"><button type="button" onClick={() => openConnect(connection)}>{t('연결 정보 수정')}</button><button type="button" className="primary" onClick={() => attempt(() => nas.reconnect(conn))}>{t('다시 연결')}</button></div>
-      </Empty>
-    )
-  } else if (!ready) content = <Empty text={t('불러오는 중입니다')} />
-  else if (loaded!.error) content = <Empty title={t('폴더를 열 수 없습니다')} text={loaded!.error}><button type="button" onClick={refresh}>{t('다시 시도')}</button></Empty>
-  else if (!items.length && loaded!.items.length && !filter) content = <Empty text={t('숨김 항목 {0}개만 있습니다', loaded!.items.length)}><button type="button" onClick={() => setSettings({ showHidden: true })}>{t('숨김 항목 표시')}</button></Empty>
-  else if (!items.length) content = filter ? <Empty text={t('\'{0}\'이(가) 들어간 이름이 없습니다', filter)} /> : <Empty text={isLocal ? t('빈 폴더입니다') : t('빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.')} />
-  else {
-    content = (
-      <Files items={items} view={settings.view} rowHeight={rowHeight} settings={settings} selected={selected} cursor={cursor} cut={new Set(clip?.move && clip.conn === conn ? clip.paths : [])}
-        onDrag={onDrag} onDragEnd={dragEnd} drop={(i) => dropTo({ conn, path: i.path })} over={over?.conn === conn ? over.path : undefined}
-        onSort={(k: SortKey) => setSettings({ sortKey: k, sortDesc: settings.sortKey === k ? !settings.sortDesc : false })} onPick={pick} onOpen={act.open} onMenu={fileMenu} onColumns={onColumns} />
+  /** 한 칸의 내용. 두 칸으로 볼 때는 칸마다 그린다. 칸 안을 누르면 먼저 그 칸이 일하는 칸이 되므로, 메뉴와 열기는 그 칸을 다룬다 */
+  const listOf = (q: Pane, at: Side): ReactNode => {
+    const c = q.connection
+    const scope = q.searchIn === 'all' ? connections : connections.filter((x) => x.id === q.conn)
+    if (!connections.length && !q.isLocal) return <Empty title={t('드라이브를 추가하세요')} text={t('Synology NAS나 클라우드를 여러 개 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('드라이브 추가')}</button></Empty>
+    if (q.searching) return <Results query={q.filter} scope={scope} single={q.searchIn === 'all' ? undefined : q.conn} settings={settings} dark={dark} onFound={q.setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
+    if (!c || (c.status === 'connecting' && !q.stale)) return <Empty title={t('연결하는 중입니다')} text={c?.name ?? ''} />
+    if (c.status === 'login') return <Empty title={t('로그인이 필요합니다')} text={c.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(c)}>{t('로그인')}</button></Empty>
+    if (c.status === 'offline') {
+      return (
+        <Empty title={t('{0}에 연결할 수 없습니다', c.name)} text={t('{0}. 다른 NAS의 작업은 계속됩니다.', c.error ?? '')}>
+          <div className="actions"><button type="button" onClick={() => openConnect(c)}>{t('연결 정보 수정')}</button><button type="button" className="primary" onClick={() => attempt(() => nas.reconnect(q.conn))}>{t('다시 연결')}</button></div>
+        </Empty>
+      )
+    }
+    if (!q.ready) return <Empty text={t('불러오는 중입니다')} />
+    if (q.loaded!.error) return <Empty title={t('폴더를 열 수 없습니다')} text={q.loaded!.error}><button type="button" onClick={refresh}>{t('다시 시도')}</button></Empty>
+    if (!q.items.length && q.loaded!.items.length && !q.filter) return <Empty text={t('숨김 항목 {0}개만 있습니다', q.loaded!.items.length)}><button type="button" onClick={() => setSettings({ showHidden: true })}>{t('숨김 항목 표시')}</button></Empty>
+    if (!q.items.length) return q.filter ? <Empty text={t('\'{0}\'이(가) 들어간 이름이 없습니다', q.filter)} /> : <Empty text={q.isLocal ? t('빈 폴더입니다') : t('빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.')} />
+    return (
+      <Files items={q.items} view={settings.view} rowHeight={rowHeight} settings={settings} selected={q.selected} cursor={at === s ? q.cursor : -1} cut={new Set(clip?.move && clip.conn === q.conn ? clip.paths : [])}
+        onDrag={onDrag} onDragEnd={dragEnd} drop={(i) => dropTo({ conn: q.conn, path: i.path })} over={over?.conn === q.conn ? over.path : undefined}
+        onSort={(k: SortKey) => setSettings({ sortKey: k, sortDesc: settings.sortKey === k ? !settings.sortDesc : false })} onPick={pickIn(q)} onOpen={act.open} onMenu={fileMenu} onColumns={q.onColumns} />
     )
   }
+  /** 칸 하나. 두 칸으로 볼 때는 위에 그 칸이 보는 곳을 적는다 */
+  const paneOf = (q: Pane, at: Side) => (
+    <section key={at} className={`pane${split && at === s ? ' on' : ''}`} aria-label={split ? (at ? t('오른쪽 칸') : t('왼쪽 칸')) : undefined} style={split && !at ? { flexBasis: `${settings.splitRatio}%` } : undefined}
+      onMouseDownCapture={() => { if (split && at !== s) setSide(at) }} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) q.setSelected(new Set()) }}
+      {...(split ? dropTo({ conn: q.conn, path: q.path }) : {})}>
+      {split && (
+        <div className="pane-head" data-tip={at === s ? t('지금 다루는 칸입니다') : t('누르면 이 칸을 다룹니다 (Tab)')} style={tabTint(q.connection, dark)}>
+          <PlaceIcon of={q.connection} size={15} dark={dark} /><b className="clip">{q.connection?.name ?? ''}</b><span className="clip">{q.path === '/' ? '' : q.path}</span>
+          <small>{q.searching ? t('{0}개 찾음', count(q.foundCount)) : q.ready ? t('{0}개 항목{1}', count(q.items.length), q.picked.length ? t(', {0}개 선택', count(q.picked.length)) : '') : ''}</small>
+        </div>
+      )}
+      {listOf(q, at)}
+      {over && over.conn === q.conn && over.path === q.path && (split || !at) && <div className="drop">{overText}</div>}
+    </section>
+  )
 
   return (
     <div className={`app ${key}`} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; setOver(undefined) }} onDrop={(e) => e.preventDefault()}>
       <header className="titlebar">
         {!mac && <div className="brand"><Logo /><span>NAS Drive</span></div>}
-        <TabStrip watch={`${tab.key}${lastTabs}`}>
+        <TabStrip watch={`${front.key}${lastTabs}`}>
           {tabs.map((x) => { const c = places.find((y) => y.id === x.at.conn); const top = x.at.path === '/'; return (
-            <div key={x.key} className={`tab${x.key === tab.key ? ' on' : ''}${over && x.key !== tab.key && over.conn === x.at.conn && over.path === x.at.path ? ' over' : ''}`} {...dropTo(x.at, x.key)} style={tabTint(c, dark)} data-tip={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
-              <button type="button" className="go" aria-pressed={x.key === tab.key} onClick={() => setActive(x.key)}>
+            <div key={x.key} className={`tab${x.key === front.key ? ' on' : ''}${over && x.key !== front.key && over.conn === x.at.conn && over.path === x.at.path ? ' over' : ''}`} {...dropTo(x.at, x.key)} style={tabTint(c, dark)} data-tip={`${c?.name ?? ''}${top ? '' : `: ${x.at.path}`}`}>
+              <button type="button" className="go" aria-pressed={x.key === front.key} onClick={() => { setActive(x.key); setSide(0) }}>
                 <PlaceIcon of={c} size={15} dark={dark} /><b>{!top ? nameOf(x.at.path) : c?.id === LOCAL || c?.cloud ? c.name : t('공유 폴더')}</b>{!(top && (c?.id === LOCAL || c?.cloud)) && <small>{c?.name}</small>}
               </button>
               {tabs.length > 1 && <button type="button" className="x" aria-label={t('탭 닫기')} onClick={() => closeTab(x.key)}><Icon name="close" size={12} /></button>}
@@ -631,13 +724,14 @@ export function App({ first }: { first: State }) {
       </div>
       <div className="body" ref={body} style={{ '--info': `${settings.infoWidth}px` } as CSSProperties}>
         <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} drop={dropTo} over={over} />
-        <main ref={main} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button,[role=row]')) setSelected(new Set()); if (!(e.target as HTMLElement).closest('button')) { /* 끌 수 있는 줄에서 막으면 끌기가 시작되지 않는다 */ if (!(e.target as HTMLElement).closest('[draggable=true]')) e.preventDefault(); main.current!.focus() } }}
+        <main ref={main} className={split ? 'split' : undefined} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button')) { /* 끌 수 있는 줄에서 막으면 끌기가 시작되지 않는다 */ if (!(e.target as HTMLElement).closest('[draggable=true]')) e.preventDefault(); main.current!.focus() } }}
           {...dropTo({ conn, path })}>
           <div className="commands">
             {commands.map(([label, icon, on, run, tip]) => <button key={label} type="button" className="plain" aria-label={label} data-tip={tip} disabled={!on} onClick={run}><Icon name={icon} size={17} /><span>{label}</span></button>)}
             <div className="right">
               {([[t('숨김 항목 표시'), settings.showHidden ? 'eye' : 'hidden', settings.showHidden, () => setSettings({ showHidden: !settings.showHidden }), t('점(.)으로 시작하는 이름과 @eaDir, #snapshot')],
                 [t('파일 확장명 표시'), 'ext', settings.showExt, () => setSettings({ showExt: !settings.showExt }), ''],
+                [t('두 칸으로 보기'), 'split', split, toggleSplit, t('왼쪽과 오른쪽 칸에 다른 드라이브를 나란히 봅니다')],
                 [t('미리보기 패널 표시'), 'panel', pane, () => (roomy ? setSettings({ infoPane: !settings.infoPane }) : setForced(!forced)), t('고른 파일의 미리보기와 정보가 오른쪽에 나옵니다')]] as [string, IconName, boolean, () => void, string][]).map(([label, icon, on, run, more]) => (
                 <IconButton key={label} className="toggle" icon={icon} size={17} label={label} tip={`${label}: ${on ? t('켜짐') : t('꺼짐')}${more ? `\n${more}` : ''}`} aria-pressed={on} onClick={run} />
               ))}
@@ -646,8 +740,7 @@ export function App({ first }: { first: State }) {
               ]} />
             </div>
           </div>
-          {content}
-          {over && over.conn === conn && over.path === path && <div className="drop">{overText}</div>}
+          {split ? <div className="panes">{paneOf(panes[0], 0)}<SplitGrip ratio={settings.splitRatio} onChange={(r) => setSettings({ splitRatio: r })} />{paneOf(panes[1], 1)}</div> : paneOf(panes[0], 0)}
         </main>
         {pane && <Grip body={body} width={settings.infoWidth} onChange={(w) => setSettings({ infoWidth: w })} />}
         {pane && <aside className="info" aria-label={t('선택한 항목 정보')}>
@@ -714,6 +807,25 @@ function Grip({ body, width, onChange }: { body: RefObject<HTMLDivElement | null
       onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) } }} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e) }}
       onLostPointerCapture={() => { if (now.current !== width) onChange(now.current) }} onDoubleClick={() => onChange(232)}
       onKeyDown={(e) => { const d = { ArrowLeft: 20, ArrowRight: -20 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); onChange(limit(width + d)) } }} />
+  )
+}
+
+/** 두 칸 사이의 경계. 끌거나 화살표 키로 왼쪽 칸의 너비를 바꾸고, 두 번 누르면 반으로 나눈다 */
+function SplitGrip({ ratio, onChange }: { ratio: number; onChange: (r: number) => void }) {
+  const now = useRef(ratio)
+  now.current = ratio
+  const limit = (r: number) => Math.round(Math.max(20, Math.min(80, r)))
+  const at = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.parentElement!
+    const r = box.getBoundingClientRect()
+    now.current = limit(((e.clientX - r.left) / r.width) * 100)
+    ;(box.firstElementChild as HTMLElement).style.flexBasis = `${now.current}%`
+  }
+  return (
+    <div className="grip" role="separator" aria-orientation="vertical" aria-label={t('두 칸의 너비')} data-tip={t('끌어서 너비를 바꿉니다. 두 번 누르면 반으로 나눕니다')} aria-valuenow={ratio} aria-valuemin={20} aria-valuemax={80} tabIndex={0}
+      onPointerDown={(e) => { if (e.button === 0) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId) } }} onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) at(e) }}
+      onLostPointerCapture={() => { if (now.current !== ratio) onChange(now.current) }} onDoubleClick={() => onChange(50)}
+      onKeyDown={(e) => { const d = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); onChange(limit(ratio + d)) } }} />
   )
 }
 

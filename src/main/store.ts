@@ -18,7 +18,7 @@ export const DEFAULTS: Settings = {
   language: 'auto', infoWidth: 232,
   skin: 'auto', mode: 'system', view: 'list', closeToTray: true,
   startTabs: 'first', openWith: 'double', treeFollow: true, showExt: true, showHidden: false, foldersFirst: true, checkboxes: false, compact: false, relativeDate: false, infoPane: true,
-  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [], favorites: [],
+  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [], favorites: [], split: false, splitAt: [], splitRatio: 50,
 }
 
 /** 모르는 설정과 종류가 다른 값은 버리고 기본값을 쓴다 */

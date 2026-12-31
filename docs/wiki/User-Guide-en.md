@@ -141,9 +141,12 @@ Press F1 in the app to see the same help.
 | 7 | **Delete** | Deletes the selected items. If the NAS recycle bin is off, this can't be undone. | Delete / ⌘⌫ |
 | 8 | **Show hidden items** | Shows or hides names starting with a dot (.) and the internal folders of the NAS. |  |
 | 9 | **Show file extensions** | Shows or hides endings such as .jpg in names. |  |
-| 10 | **미리보기 패널 표시** | Turns the info pane on the right on or off. |  |
-| 11 | **Details** | Shows names, dates, types and sizes as a list. |  |
-| 12 | **Tiles** | Shows large icons. |  |
+| 10 | **Two panes** | Splits the list into a left and a right pane. Click again to go back to one. |  |
+| 11 | **Show preview pane** | Turns the info pane on the right on or off. |  |
+| 12 | **Details** | Shows names, dates, types and sizes as a list. |  |
+| 13 | **Tiles** | Shows large icons. |  |
+
+In two-pane mode, **Copy across** (F5) and **Move across** (F6) buttons are added.
 
 ### Tab bar
 
@@ -162,6 +165,18 @@ Press F1 in the app to see the same help.
 - Moving deletes the originals only after everything has been transferred. Skipped files stay where they were.
 - You can also copy or move from one NAS to another. Files pass through this computer without being saved to its disk, so the speed is limited by the slower of the two connections.
 - Files deleted from a NAS can be recovered only if that shared folder's recycle bin is on.
+
+### Two panes
+
+Like Total Commander, split the list in two to see two NAS units side by side.
+
+![Two NAS units open in the left and right panes](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/split-en.png)
+
+- Click **Two panes** at the right of the toolbar to split the list. Click it again to go back to one pane.
+- Each pane browses its own drive and folder. The pane you click becomes the active one and its header is highlighted. The address bar, toolbar, sidebar and details pane work on it. Press Tab to switch panes.
+- **Copy across** (F5) and **Move across** (F6) send the selected items to the folder open in the other pane. The app asks first. You can also drag items onto the other pane.
+- With nothing selected, F5 still refreshes.
+- Drag the divider to resize; double-click it to split evenly. Two-pane mode and the right pane's location are kept for next time.
 
 Downloads go to the computer's default download folder. In Settings > Files you can choose another folder or be asked each time.
 
@@ -256,6 +271,8 @@ Older Office documents (doc, xls, ppt) and password-protected documents have no 
 | Parent folder | Alt+↑, Backspace | ⌘↑ |
 | New tab, close tab | Ctrl+T, Ctrl+W | ⌘T, ⌘W |
 | Refresh | F5, Ctrl+R | F5, ⌘R |
+| Switch panes (two-pane mode) | Tab | Tab |
+| Copy or move to the other pane (two-pane mode) | F5, F6 | F5, F6 |
 | Settings | | ⌘, |
 | Help | F1 | F1 |
 
