@@ -992,12 +992,13 @@ try {
     await page.locator('.tab.on', { hasText: '집 NAS' }).waitFor()
     await page.getByLabel('현재 위치').getByRole('button', { name: 'photo' }).click()
     await row('미리보기').dblclick()
-    await page.evaluate(() => window.nas.setSettings({ infoPane: true, infoWidth: 320 }))
-    // 아무것도 고르지 않으면 공유 폴더가 있는 볼륨의 남은 공간을 보여 준다
-    await page.getByLabel('선택한 항목 정보').getByText(/남음, 전체/).waitFor()
+    // 좁은 창에서는 정보 창이 숨으므로 넓혀서 본다
     const cdp = await page.context().newCDPSession(page)
     const narrow = await page.evaluate(() => innerWidth <= 1080)
     if (narrow) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: await page.evaluate(() => innerHeight), deviceScaleFactor: 0, mobile: false })
+    await page.evaluate(() => window.nas.setSettings({ infoPane: true, infoWidth: 320 }))
+    // 아무것도 고르지 않으면 공유 폴더가 있는 볼륨의 남은 공간을 보여 준다
+    await page.getByLabel('선택한 항목 정보').getByText(/남음, 전체/).waitFor()
     const info = page.getByLabel('선택한 항목 정보')
     const picture = async () => { const i = info.locator('.thumb img'); await i.waitFor(); assert.ok(await i.evaluate((e) => (e as HTMLImageElement).naturalWidth > 50)) }
     const look = async (name: string, ...texts: string[]) => {
