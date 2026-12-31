@@ -54,9 +54,17 @@ export type ConnectionView = {
 /** at: 마지막으로 다 읽은 시각. 0이면 아직 없다 */
 export type IndexView = { state: 'none' | 'building' | 'ready'; count: number; at: number; folders?: number; error?: string }
 export type Found = FileItem & { conn: string }
+/** by: name은 이름과 크기가, size는 크기만 같으면 같은 파일로 본다 */
+export type DupQuery = { by: 'name' | 'size'; min: number; ids: string[] }
+/** wasted: 하나만 남기면 비울 수 있는 크기 */
+export type Duplicates = { groups: { size: number; items: Found[] }[]; more: boolean; files: number; wasted: number }
 export type MediaPlan = { mode: 'direct' | 'copy' | 'encode'; duration: number; video?: string; audio?: string }
 /** 정보 창에 보여 줄 문서의 앞부분. note는 보여 줄 수 없는 이유 */
 export type DocPreview = { text?: string; rows?: string[][]; image?: string; note?: string }
+/** 압축 파일 안의 항목. path는 '/'로 나눈 상대 경로. packed: 압축된 크기. locked: 암호가 걸림 */
+export type ArchiveEntry = { path: string; isDir: boolean; size: number; packed: number; mtime: number; locked?: boolean }
+/** more: 많아서 앞의 것만 읽었다. note: 목록을 볼 수 없는 이유 */
+export type ArchiveList = { format: string; entries: ArchiveEntry[]; more: boolean; note?: string }
 export type MediaInfo = {
   duration: number; container: string; /** kb/s */ bitrate: number
   video?: { codec: string; profile: string; width: number; height: number; fps: number; bits: number; hdr: string }
@@ -144,6 +152,10 @@ export type Api = {
   /** 색인에서 찾는다. id가 없으면 모든 NAS */
   search(q: string, id?: string): Promise<{ items: Found[]; more: boolean }>
   buildIndex(id: string): Promise<void>
+  /** 색인에서 같은 파일을 찾는다. 색인이 없는 드라이브는 건너뛴다 */
+  duplicates(q: DupQuery): Promise<Duplicates>
+  /** 압축 파일 안의 목록 */
+  archive(id: string, path: string, size: number): Promise<ArchiveList>
   stopIndex(id: string): Promise<void>
   /** 영상이나 음악을 어떻게 재생할지. hevc: 이 컴퓨터가 HEVC를 풀 수 있는지 */
   media(id: string, path: string, hevc: boolean): Promise<MediaPlan>

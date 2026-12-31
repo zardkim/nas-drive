@@ -16,6 +16,7 @@ import { NAS_COLORS, THEMES, themeKey } from '../shared/themes.ts'
 import { LocalProvider, systemRoots } from '../nas/local.ts'
 import { Connections } from './connections.ts'
 import { docPreview } from './docs.ts'
+import { archiveKind, listArchive } from './archive.ts'
 import { discover } from './mdns.ts'
 import { message } from './errors.ts'
 import { Jobs } from './jobs.ts'
@@ -236,7 +237,7 @@ app.on('before-quit', (e) => {
 })
 
 /** 로그아웃이 늦어도 종료는 막지 않는다 */
-const logout = () => Promise.race([connections?.closeAll().catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))])
+const logout = () => Promise.race([connections?.closeAll(true).catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))])
 
 // ---- 업데이트 ----
 
@@ -533,7 +534,10 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     // 공유 폴더 자체는 지우지 않는다
     if (!list.length || list.some((p) => !movable(id, p))) throw new Error('공유 폴더는 삭제할 수 없습니다')
     connections.provider(text(id))
-    jobs.add('delete', id, title(list.map(last)), ({ signal, progress }) => connections.provider(id).remove(list, { signal, onProgress: progress }))
+    jobs.add('delete', id, title(list.map(last)), async ({ signal, progress }) => {
+      await connections.provider(id).remove(list, { signal, onProgress: progress })
+      void search.gone(id, list).catch(() => {})
+    })
   },
   async openOutside(id, i) {
     const item: FileItem = { path: text(i.path), name: text(i.name), isDir: false, size: Number(i.size) || 0, mtime: Number(i.mtime) || 0 }
@@ -569,6 +573,13 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
   async search(q, id) {
     const ids = connections.views().map((c) => c.id).filter((x) => id === undefined || x === id)
     return search.find(text(q), ids, store.data.settings.showHidden)
+  },
+  async duplicates(q) {
+    const by = q?.by === 'size' ? 'size' : 'name'
+    const known = new Set(connections.views().map((c) => c.id))
+    const ids = Array.isArray(q?.ids) ? texts(q.ids).filter((x) => known.has(x)) : []
+    const min = Number.isFinite(q?.min) ? Number(q.min) : 1 << 20
+    return search.duplicates({ by, min, ids }, store.data.settings.showHidden)
   },
   async buildIndex(id) {
     if (text(id) === LOCAL) throw new Error('잘못된 요청입니다')
@@ -607,10 +618,31 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
       return Buffer.concat(parts).subarray(0, length)
     })).then((r) => (r.note ? { ...r, note: tr(r.note) } : r))
   },
+  async archive(id, path, size) {
+    if (!archiveKind(text(path))) throw new Error('잘못된 요청입니다')
+    peek?.abort()
+    const { signal } = (peek = new AbortController())
+    const p = text(path)
+    const part = (start: number, length: number) => connections.use(text(id), async (n) => {
+      const d = await n.download(p, { signal }, { start, end: start + length - 1 })
+      const parts: Buffer[] = []
+      let got = 0
+      for await (const c of d.body) {
+        parts.push(c as Buffer)
+        if ((got += (c as Buffer).length) >= length) break
+      }
+      return Buffer.concat(parts).subarray(0, length)
+    })
+    const whole = (end: number) => connections.use(text(id), async (n) => (await n.download(p, { signal }, { start: 0, end })).body as AsyncIterable<Buffer>)
+    const r = await listArchive(last(p), Math.max(0, Number(size) || 0), part, whole)
+    return r.note ? { ...r, note: tr(r.note) } : r
+  },
   async diagnose(id) {
     const c = connections.views().find((x) => x.id === text(id))
     const lines = await connections.use(id, (n) => n.diagnose())
-    return [t('NAS Drive {0}, {1}, {2} 연결', app.getVersion(), process.platform, c?.protocol), ...lines.map(tr)].join('\n')
+    const { took, reused } = connections.timing(text(id))
+    const timing = took === undefined ? [] : [t('연결에 걸린 시간: {0}초, {1}', (took / 1000).toFixed(2), reused ? t('지난 세션을 다시 씀') : t('새로 로그인함'))]
+    return [t('NAS Drive {0}, {1}, {2} 연결', app.getVersion(), process.platform, c?.protocol), ...timing, ...lines.map(tr)].join('\n')
   },
   async about() {
     const licenses = JSON.parse(await readFile(join(root, 'licenses.json'), 'utf8')) as License[]

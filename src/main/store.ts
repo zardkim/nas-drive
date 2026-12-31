@@ -8,7 +8,11 @@ import { replace } from '../nas/replace.ts'
 
 /** 클라우드는 host와 port가 비어 있고 account는 로그인한 계정이다 */
 /** quick: QuickConnect로 지난번에 바로 닿은 주소. 다음에는 안내 서버에 묻지 않고 먼저 시험한다 */
-export type Saved = { id: string; name: string; cloud?: CloudKind; quick?: { host: string; port: number; protocol?: 'https' | 'http' }; clientId?: string; host: string; port: number; account: string; protocol?: Protocol; useOtp?: boolean; color?: number; fingerprint?: string; save: boolean; remember: boolean; secret?: string }
+export type Saved = { id: string; name: string; cloud?: CloudKind; quick?: { host: string; port: number; protocol?: 'https' | 'http' }; clientId?: string; host: string; port: number; account: string; protocol?: Protocol; useOtp?: boolean; color?: number; fingerprint?: string; save: boolean; remember: boolean; secret?: string
+  /** DSM이 알려 준 API 목록. 켤 때 묻지 않고 바로 로그인한다 */
+  apis?: Record<string, { path: string; minVersion: number; maxVersion: number }>
+  /** 앱을 끌 때 남겨 둔 세션(암호화). 켤 때 한 번 쓰고 지운다 */
+  session?: string }
 type Data = { settings: Settings; connections: Saved[] }
 export const DEFAULTS: Settings = {
   language: 'auto', infoWidth: 232,

@@ -11,8 +11,9 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **Several NAS in one window:** Each NAS has its own icon color and tab. If one goes offline, work on the others continues.
 - **File operations:** Upload, download, copy, move, rename and delete. Open your computer's drives too, and move files to and from a NAS.
 - **Open without downloading:** Videos, music, photos, PDFs and text. Videos that can't play as they are get converted during playback.
-- **Preview:** Select a file to see the photo or a video frame, codecs, music tags, or the beginning of a document on the right.
+- **Preview:** Select a file to see the photo or a video frame, codecs, music tags, or the beginning of a document on the right. See what's inside an archive without extracting it.
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
+- **Find duplicates:** Uses the index to find files with the same name and size across all drives, so you can clean them up.
 - **Favorites:** Keep the folders you use most and open them from the star button at the top.
 - **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.
 - **Clouds:** Sign in to personal OneDrive, Google Drive and Dropbox accounts and a Box developer account in your browser to add them like a NAS, and copy between them and your NAS or computer.
@@ -52,7 +53,7 @@ The app tells you when a new version is out and updates when you click.
 
 ## Privacy
 
-- Passwords are encrypted with the operating system's secure storage and kept only on your computer.
+- Passwords are encrypted with the operating system's secure storage and kept only on your computer. The NAS session kept for a quick connection at the next start is encrypted the same way and deleted once it's used.
 - For clouds, the app never sees your password. Only the token received after signing in and the client secret are stored, encrypted the same way.
 - The app connects to the NAS you add, GitHub to check for updates, Synology's servers when you use QuickConnect, and the service's servers (Microsoft, Google, Dropbox, Box) when you add a cloud. **Find NAS on the network** sends an mDNS query only within your local network.
 - No usage data is collected.

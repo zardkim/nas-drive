@@ -2,6 +2,28 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.20
+
+**새 기능**
+- 도구 단추를 추가했습니다. 첫 도구는 **중복 파일 찾기**입니다. 검색 색인에서 찾으므로 NAS에 다시 묻지 않아 빠르고, 여러 드라이브에 걸친 것도 찾습니다. 이름과 크기, 또는 크기만으로 찾고, 가장 오래된 것만 남기고 골라 지울 수 있습니다
+- 압축 파일 미리보기: zip, tar, tar.gz, gz를 고르면 풀지 않고 안에 든 파일의 목록과 크기를 보여 줍니다. 두 번 누르면 폴더를 오가며 모두 봅니다. 한국어 Windows에서 만든 zip의 이름도 깨지지 않습니다
+
+**바뀐 점**
+- 앱을 켤 때 NAS 연결이 빨라졌습니다. 끌 때 로그아웃하지 않고 세션을 암호화해 남겨 두었다가, 다시 켜면 로그인 없이 그 세션으로 바로 연결합니다. 세션이 끝났으면 다시 로그인합니다. DSM이 알려 준 API 목록도 기억해 켤 때 묻지 않습니다
+- 설정 > NAS의 진단에 연결에 걸린 시간과 지난 세션을 다시 썼는지가 나옵니다
+
+**New**
+- A new Tools button. The first tool is **Find duplicates**. It uses the search index, so it's fast and doesn't ask the NAS again, and it finds copies across drives. Match by name and size or by size only, then select all but the oldest and delete them
+- Archive previews: select a zip, tar, tar.gz or gz file to see the files inside and their sizes without extracting it. Double-click it to browse all its folders. Names in zip files made on Korean Windows display correctly
+
+**Changed**
+- NAS drives connect faster at startup. When the app quits, it keeps each session (encrypted) instead of signing out, and uses it to connect without signing in the next time it starts. If the session has ended, it signs in again. The list of DSM APIs is also remembered, so it isn't requested at startup
+- Diagnostics in Settings > NAS now show how long the connection took and whether the last session was reused
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.19
 
 **바뀐 점**

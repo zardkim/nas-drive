@@ -122,8 +122,9 @@ Press F1 in the app to see the same help.
 |---|---|---|---|
 | 1 | **Search** | Finds items by the letters in their names. |  |
 | 2 | **Search scope** | Choose this folder, this NAS or all NAS. |  |
-| 3 | **Help** | Opens the help page in the app. | F1 |
-| 4 | **Settings** | Changes the look, file actions, index, NAS and updates. |  |
+| 3 | **Tools** | Opens tools such as Find duplicates. |  |
+| 4 | **Help** | Opens the help page in the app. | F1 |
+| 5 | **Settings** | Changes the look, file actions, index, NAS and updates. |  |
 
 ### Toolbar
 
@@ -196,6 +197,16 @@ Choose the scope next to the search box.
 
 When a NAS first connects, the app builds an index of file names. A spinning icon in the search box shows that this is in progress. The index is stored only on this computer, and file contents are not searched. Indexes older than a day are rebuilt one drive at a time, starting about a minute after the app starts. Folders you've opened are remembered and shown first the next time, then replaced when the NAS answers. The status bar shows **Showing the last list. Refreshing** while this happens.
 
+## Find duplicates
+
+Click **Tools** at the right of the address bar and choose **Find duplicates**. It uses the search index, so it doesn't ask the NAS again. It's fast even with many drives and files, and it finds copies across drives.
+
+- **Treat files as the same when:** name and size match, or only size matches
+- **Skip files smaller than:** from 100 KB to 1 GB. The default is 1 MB
+- **Drives to search:** drives without an index are skipped. Click **Build index** next to them.
+
+Groups that free the most space come first. **Select all but the oldest** selects every file except the oldest one in each group, and **Delete n selected** deletes them. File contents aren't compared, so open the location with the folder button and check before you delete.
+
 ## Open files
 
 ![A photo opened in the viewer](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/viewer-en.png)
@@ -224,6 +235,12 @@ Select one file to see a preview in the details pane on the right.
 | PDF | The document |
 | docx, pptx, hwp, hwpx, odt, odp, text | The beginning of the text |
 | xlsx, ods | The beginning of the first sheet |
+
+### Archives
+
+![The contents of an archive in the details pane](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/archive-en.png)
+
+Select a zip, tar, tar.gz or gz file to see how many files it holds, its unpacked size and its top items, without extracting it. Double-click it or click **Show details** to browse all its folders. For zip files only the list at the end of the file is downloaded, so even large archives appear quickly, and names from zip files made on Korean Windows display correctly. The contents of 7z, rar, egg and alz files can't be shown, so download them to open.
 
 Older Office documents (doc, xls, ppt) and password-protected documents have no preview. Turn the pane on or off with the pane button above the file list. It is hidden when the window is 1080 pixels wide or less, until you click the button.
 

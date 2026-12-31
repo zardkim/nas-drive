@@ -1,12 +1,14 @@
 // 시험용 문서를 만든다
 import { crc32, deflateRawSync } from 'node:zlib'
 
-export function zip(files: Record<string, string | Buffer>): Buffer {
+/** encode: 이름을 UTF-8이 아닌 다른 글자로 적는다 (UTF-8 표시를 끈다). 폴더는 이름 끝에 '/'를 붙인다 */
+export function zip(files: Record<string, string | Buffer>, opt: { encode?: (name: string) => Buffer; locked?: boolean } = {}): Buffer {
+  const o = opt
   const out: Buffer[] = []
   const list: Buffer[] = []
   let at = 0
   for (const [name, body] of Object.entries(files)) {
-    const [n, raw] = [Buffer.from(name), Buffer.from(body)]
+    const [n, raw] = [o.encode ? o.encode(name) : Buffer.from(name), Buffer.from(body)]
     const data = deflateRawSync(raw)
     const h = Buffer.alloc(30)
     h.writeUInt32LE(0x04034b50)
@@ -14,7 +16,7 @@ export function zip(files: Record<string, string | Buffer>): Buffer {
     c.writeUInt32LE(0x02014b50)
     for (const [b, o] of [[h, 0], [c, 2]] as const) {
       b.writeUInt16LE(20, 4 + o)
-      b.writeUInt16LE(0x800, 6 + o)
+      b.writeUInt16LE((opt.encode ? 0 : 0x800) | (opt.locked ? 1 : 0), 6 + o)
       b.writeUInt16LE(8, 8 + o)
       b.writeUInt32LE(crc32(raw), 14 + o)
       b.writeUInt32LE(data.length, 18 + o)

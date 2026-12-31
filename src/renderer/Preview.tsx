@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { LOCAL } from '../shared/api.ts'
 import type { DocPreview, FileItem, MediaInfo } from '../shared/api.ts'
-import { fileUrl, needsPreview, openKind } from '../shared/open.ts'
+import { archiveKind, fileUrl, needsPreview, openKind } from '../shared/open.ts'
+import { ArchiveFacts } from './Archive.tsx'
 import { date, kind, parentOf, size } from './format.ts'
 import { FileIcon } from './icons.tsx'
 import { clock } from './Player.tsx'
@@ -48,7 +49,7 @@ function useLoad<T>(key: string | false, load: () => Promise<T>): { value?: T; e
 }
 
 /** 정보 창: 고른 파일의 미리보기와 자세한 정보 */
-export function FileInfo({ conn, item, path, relative }: { conn: string; item: FileItem; path: string; relative: boolean }) {
+export function FileInfo({ conn, item, path, relative, onArchive }: { conn: string; item: FileItem; path: string; relative: boolean; /** 압축 파일 안을 자세히 본다 */ onArchive?: () => void }) {
   const k = openKind(item.name)
   const local = conn === LOCAL
   const url = fileUrl(conn, item.path, item.mtime)
@@ -62,6 +63,8 @@ export function FileInfo({ conn, item, path, relative }: { conn: string; item: F
   const media = useLoad(stay && av && item.size > 0 && `m${url}`, () => window.nas.mediaInfo(conn, item.path))
   const doc = useLoad(stay && k === 'app' && `d${url}`, () => window.nas.docPreview(conn, item.path, item.size))
   const text = useLoad(stay && k === 'text' && item.size > 0 && `t${url}`, async () => (await readHead(url, item.size, PART)).slice(0, 4000))
+  const zipped = !k && !!archiveKind(item.name)
+  const archive = useLoad(stay && zipped && item.size > 0 && `a${url}`, () => window.nas.archive(conn, item.path, item.size))
 
   const info = media.value
   const pictures: (string | false | undefined)[] = !stay || !item.size ? []
@@ -69,7 +72,7 @@ export function FileInfo({ conn, item, path, relative }: { conn: string; item: F
     : k === 'video' ? [!local && `${url}&thumb=1`, !!info && `${url}&still=${Math.min(10, info.duration * 0.1).toFixed(1)}`]
     : k === 'audio' ? [!!info?.cover && `${url}&still=0`]
     : [doc.value?.image]
-  const note = doc.value?.note ?? doc.error ?? text.error ?? (item.size === 0 ? t('빈 파일입니다') : stay && ((av && !media.error && info === undefined) || (k === 'app' && !doc.value) || (k === 'text' && text.value === undefined)) ? t('불러오는 중입니다') : info === null || media.error ? t('파일의 정보를 읽지 못했습니다') : '')
+  const note = doc.value?.note ?? doc.error ?? text.error ?? archive.error ?? (item.size === 0 ? t('빈 파일입니다') : stay && ((av && !media.error && info === undefined) || (k === 'app' && !doc.value) || (k === 'text' && text.value === undefined) || (zipped && !archive.value)) ? t('불러오는 중입니다') : info === null || media.error ? t('파일의 정보를 읽지 못했습니다') : '')
   return (
     <>
       {k === 'pdf' && stay && item.size > 0 && item.size <= 50 << 20 ? <iframe className="page" tabIndex={-1} src={`${url}#toolbar=0&navpanes=0&view=FitH`} title={t('{0} 미리보기', item.name)} /> : <Thumb list={pictures.filter((x) => !!x) as string[]} item={item} />}
@@ -80,6 +83,7 @@ export function FileInfo({ conn, item, path, relative }: { conn: string; item: F
         <dt>{t('위치')}</dt><dd>{path || parentOf(item.path)}</dd>
       </dl>
       {note && <p className="sub" role="status">{note}</p>}
+      {archive.value && <ArchiveFacts list={archive.value} onOpen={() => onArchive?.()} />}
       <Doc {...(doc.value ?? (text.value ? { text: text.value } : {}))} />
     </>
   )

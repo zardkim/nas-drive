@@ -15,7 +15,9 @@ import { replace } from '../src/nas/replace.ts'
 
 /** 실제 NAS와 프록시에서 있을 수 있는 다른 응답. 폴더 목록은 되는데 파일만 못 읽는 경우다 */
 export type Quirk = 'no-disposition' | 'block-get' | 'plain-plus' | 'cookie-only' | 'no-download'
-export type MockOptions = { quirk?: Quirk; plain?: boolean; otp?: string; range?: boolean; slowTask?: boolean; keepAliveMs?: number; port?: number }
+export type MockOptions = { quirk?: Quirk; plain?: boolean; otp?: string; range?: boolean; slowTask?: boolean; keepAliveMs?: number; port?: number
+  /** 요청마다 늦게 답한다(ms). login: 로그인만 더 늦게 답한다. 실제 NAS는 로그인에 시간이 걸린다 */
+  delay?: number; loginMs?: number }
 export type MockDsm = Awaited<ReturnType<typeof startMock>>
 
 class Fail extends Error {
@@ -102,6 +104,7 @@ export async function startMock(o: MockOptions = {}) {
     if (api === 'SYNO.API.Auth') {
       if (method === 'logout') return void sids.delete(q.get('_sid') ?? '')
       seen.logins++
+      if (o.loginMs) await new Promise((ok) => setTimeout(ok, o.loginMs))
       if (q.get('account') !== 'tester' || q.get('passwd') !== 'p&ss 한글+1') throw new Fail(400)
       let did: string | undefined
       if (o.otp && !devices.has(q.get('device_id') ?? '')) {
@@ -253,6 +256,7 @@ export async function startMock(o: MockOptions = {}) {
   const answerAll = async (req: IncomingMessage, res: ServerResponse) => {
     seen.requests++
     seen.urls.push(req.url ?? '')
+    if (o.delay) await new Promise((ok) => setTimeout(ok, o.delay))
     const answer = (x: unknown) => res.headersSent ? res.destroy() : res.end(JSON.stringify(x))
     try {
       const q = new URL(req.url ?? '/', 'https://x').searchParams

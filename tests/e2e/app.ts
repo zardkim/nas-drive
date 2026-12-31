@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron, type ElectronApplication, type Locator, type Page } from 'playwright-core'
-import { docx, ole, xlsx } from '../files.ts'
+import { docx, ole, xlsx, zip } from '../files.ts'
 import { startMock } from '../mock-dsm.ts'
 import { mockCloud } from '../mock-clouds.ts'
 import { startGraph } from '../mock-graph.ts'
@@ -44,6 +44,10 @@ await cp(fixture('HEVC.mkv'), join(look, '영상.mkv'))
 await cp(fixture('사진.jpg'), join(look, '그림.jpg'))
 await cp(fixture('문서.pdf'), join(look, '문서.pdf'))
 await writeFile(join(look, '글.txt'), '메모의 첫 줄\n둘째 줄')
+await writeFile(join(look, '묶음.zip'), zip({ '안쪽/': '', '안쪽/첫째.txt': '하나', '둘째.txt': '둘' }))
+// 다른 NAS에 같은 이름과 크기의 파일이 있다
+await mkdir(join(office.root, 'photo', '옮긴 사진'), { recursive: true })
+await writeFile(join(office.root, 'photo', '옮긴 사진', '성산일출봉_01.jpg'), Buffer.alloc(8_400_000))
 await writeFile(join(look, '계획.docx'), docx('여행 계획서', '첫날은 성산에 간다'))
 await writeFile(join(look, '예산.xlsx'), xlsx())
 await writeFile(join(look, '공문.hwp'), ole({ PrvText: Buffer.from('한글 문서의 본문입니다', 'utf16le') }))
@@ -552,6 +556,23 @@ try {
     await shot('설정-모양-다크')
     await button('설정 닫기').click()
   })
+  await step('도구: 모든 드라이브에서 같은 파일을 찾고 위치로 간다', async () => {
+    await button('도구').click()
+    await page.getByRole('menuitem', { name: '중복 파일 찾기' }).click()
+    const tools = page.getByRole('dialog', { name: '도구' })
+    await tools.getByRole('button', { name: '찾기', exact: true }).click()
+    await tools.getByText(/1개 묶음, 파일 2개/).waitFor()
+    const group = tools.getByRole('listitem', { name: /성산일출봉_01\.jpg/ })
+    await group.getByText('집 NAS', { exact: false }).waitFor()
+    await group.getByText('사무실 NAS', { exact: false }).waitFor()
+    await tools.getByRole('button', { name: '가장 오래된 것만 남기고 고르기' }).click()
+    await tools.getByRole('button', { name: '고른 1개 삭제' }).waitFor()
+    await shot('도구-중복')
+    await tools.getByRole('button', { name: '고른 것 풀기' }).click()
+    await group.getByRole('button', { name: '성산일출봉_01.jpg 위치 열기' }).first().click()
+    await tools.waitFor({ state: 'detached' })
+    await page.locator('.row.sel', { hasText: '성산일출봉_01.jpg' }).waitFor()
+  })
   await step('전송 목록: 취소, 다시 시도, 다시 다운로드, 지우기', async () => {
     await page.getByLabel('NAS 목록').getByRole('button', { name: '별장 NAS' }).click()
     await page.getByLabel('현재 위치').getByRole('button', { name: '별장 NAS' }).click()
@@ -934,6 +955,15 @@ try {
     await look('공문.hwp', '한글 문서의 본문입니다')
     await look('옛문서.doc', '이 형식은 미리보기가 없습니다')
     await look('글.txt', '메모의 첫 줄')
+    // 압축 파일은 풀지 않고 안의 목록을 보여 준다
+    await look('묶음.zip', 'ZIP', '파일 2개, 폴더 1개')
+    await shot('미리보기-압축')
+    await info.getByRole('button', { name: '자세히 보기' }).click()
+    const inside = page.getByRole('dialog', { name: '묶음.zip 안의 항목' })
+    await inside.getByRole('row', { name: '안쪽' }).dblclick()
+    await inside.getByRole('row', { name: /첫째\.txt/ }).waitFor()
+    await page.keyboard.press('Escape')
+    await inside.waitFor({ state: 'detached' })
     await look('문서.pdf')
     await info.locator('iframe').waitFor()
     await page.waitForTimeout(1500)

@@ -21,7 +21,8 @@ import type { Saved, Store } from './store.ts'
 export type Crypto = { encrypt(text: string): Promise<string>; decrypt(data: string): Promise<string> }
 /** NAS는 비밀번호, 클라우드는 refresh 토큰 */
 type Secret = { password?: string; deviceId?: string; refresh?: string; clientSecret?: string }
-type Live = { status: ConnectionStatus; error?: string; provider?: NasProvider; secret?: Secret }
+/** took: 마지막 연결에 걸린 시간(ms). reused: 지난 세션을 다시 썼는지 */
+type Live = { status: ConnectionStatus; error?: string; provider?: NasProvider; secret?: Secret; took?: number; reused?: boolean }
 
 const PAGE = 2000
 const NETWORK = /^(E[A-Z]+|ERR_(SSL|TLS)_\w+)$/
@@ -123,6 +124,7 @@ export class Connections {
       provider = (await this.#make(saved, { password, deviceId: saved.remember ? kept?.deviceId : undefined }, input.useOtp ? input.otp : undefined)) as SynologyProvider
       await provider.connect()
       this.#apis.set(this.#nasKey(saved), provider.apis)
+      saved.apis = provider.apis
     } catch (e) {
       await provider?.close()
       if (e instanceof SynologyError && e.api === 'SYNO.API.Auth') return { ok: false, reason: e.code === 403 || e.code === 404 ? 'otp' : 'login', message: e.message }
@@ -184,7 +186,7 @@ export class Connections {
   }
 
   async exportList(withPassword: boolean): Promise<Portable[]> {
-    return Promise.all(this.#store.data.connections.map(async ({ id, secret: _s, ...c }) => {
+    return Promise.all(this.#store.data.connections.map(async ({ id, secret: _s, session: _k, apis: _a, ...c }) => {
       // 저장하지 않기로 한 비밀번호는 내보내지 않는다
       const secret = withPassword && c.save ? await this.#secret(this.#saved(id)) : undefined
       if (c.cloud) return { ...c, ...(secret?.refresh ? { refresh: secret.refresh } : {}), ...(secret?.clientSecret ? { clientSecret: secret.clientSecret } : {}) }
@@ -224,17 +226,34 @@ export class Connections {
     await provider?.close()
   }
 
-  async closeAll(): Promise<void> {
+  /** keep: 앱을 끌 때. 비밀번호를 저장한 NAS는 로그아웃하지 않고 세션을 남겨 다음에 켤 때 바로 쓴다 */
+  async closeAll(keep = false): Promise<void> {
     this.#stopped = true
     for (const r of this.#retry.values()) clearTimeout(r.timer)
     this.#retry.clear()
-    await Promise.all([...this.#live.values()].map((l) => {
+    let kept = false
+    await Promise.all([...this.#live].map(async ([id, l]) => {
       const p = l.provider
       // 닫은 연결이 '연결됨'으로 남으면 다시 연결하지 않는다
       l.provider = undefined
+      const was = l.status
       if (l.status === 'connected') l.status = 'offline'
+      const s = this.#store.data.connections.find((c) => c.id === id)
+      if (keep && was === 'connected' && p instanceof SynologyProvider && s?.save && s.secret) {
+        const sid = p.keep()
+        if (sid) {
+          try {
+            s.session = await this.#crypto.encrypt(sid)
+            kept = true
+          } catch {
+            // 암호화하지 못하면 남기지 않는다
+          }
+        }
+        return
+      }
       return p?.close()
     }))
+    if (kept) await this.#store.save()
   }
 
   provider(id: string): NasProvider {
@@ -322,7 +341,27 @@ export class Connections {
     return new SynologyProvider(target, {
       account: s.account, password: secret.password ?? '', ...(otp ? { otp } : {}),
       ...(s.remember ? { deviceName: this.#device, ...(secret.deviceId ? { deviceId: secret.deviceId } : {}) } : {}),
-    }, this.#apis.get(this.#nasKey(s)))
+      ...(await this.#session(s)),
+    }, this.#apis.get(this.#nasKey(s)) ?? s.apis)
+  }
+
+  /** 앱을 끌 때 남겨 둔 세션. 한 번만 쓴다 */
+  async #session(s: Saved): Promise<{ sid?: string }> {
+    const kept = s.session
+    if (!kept) return {}
+    delete s.session
+    await this.#store.save().catch(() => {})
+    try {
+      return { sid: await this.#crypto.decrypt(kept) }
+    } catch {
+      return {}
+    }
+  }
+
+  /** 연결 상태. 진단에 쓴다 */
+  timing(id: string): { took?: number; reused?: boolean } {
+    const l = this.#live.get(id)
+    return { took: l?.took, reused: l?.reused }
   }
 
   async #secret(s: Saved): Promise<Secret | undefined> {
@@ -344,15 +383,28 @@ export class Connections {
     let provider: NasProvider | undefined
     let next: Live
     let certificate = false
+    const began = Date.now()
     try {
       provider = await this.#make(s, secret)
       await provider.connect()
-      if (provider instanceof SynologyProvider) this.#apis.set(this.#nasKey(s), provider.apis)
-      next = { status: 'connected', provider, secret }
+      let reused: boolean | undefined
+      if (provider instanceof SynologyProvider) {
+        this.#apis.set(this.#nasKey(s), provider.apis)
+        reused = provider.reused
+        if (JSON.stringify(s.apis) !== JSON.stringify(provider.apis)) {
+          s.apis = provider.apis
+          if (this.#store.data.connections.includes(s)) await this.#store.save().catch(() => {})
+        }
+      }
+      next = { status: 'connected', provider, secret, took: Date.now() - began, reused }
       s.useOtp ??= !!secret.deviceId // 0.0.2까지는 저장하지 않던 값
     } catch (e) {
       void provider?.close()
       this.#apis.delete(this.#nasKey(s))
+      if (s.apis) {
+        delete s.apis
+        if (this.#store.data.connections.includes(s)) await this.#store.save().catch(() => {})
+      }
       certificate = e instanceof CertificateError
       next = { status: (e instanceof SynologyError && e.api === 'SYNO.API.Auth') || e instanceof LoginError ? 'login' : 'offline', error: message(e), secret }
     }

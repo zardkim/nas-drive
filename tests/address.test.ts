@@ -174,6 +174,46 @@ test('다시 연결할 때는 DSM의 API 목록을 다시 묻지 않는다', asy
   assert.equal(queries(), before)
 })
 
+test('끌 때 세션을 남겨 두고 다시 켜면 로그인 없이 바로 연결한다. 세션이 끝났으면 다시 로그인한다', async (t) => {
+  const m = await startMock({ plain: true })
+  t.after(() => m.stop())
+  const { c, store } = await manager(t)
+  const r = await c.connect({ name: '', protocol: 'http', host: m.host, port: m.port, account: m.account, password: m.password, save: true, useOtp: false, remember: false })
+  assert.ok(r.ok, JSON.stringify(r))
+  const logins = m.seen.logins
+  const queries = () => m.seen.urls.filter((u) => u.includes('query.cgi')).length
+  const asked = queries()
+  // 남긴 세션은 암호화해 두고 한 번 쓰면 지운다
+  await c.closeAll(true)
+  assert.ok(store.data.connections[0]!.session && !JSON.stringify(store.data).includes('sid'))
+  const a = new Connections(store, crypto, 'test', () => {}, () => {})
+  t.after(() => a.closeAll())
+  await a.startAll()
+  assert.equal(a.views()[0]!.status, "connected", a.views()[0]!.error)
+  assert.equal(m.seen.logins, logins)
+  assert.equal(queries(), asked)
+  assert.equal(a.timing(r.id).reused, true)
+  assert.equal(store.data.connections[0]!.session, undefined)
+  assert.ok((await a.listAll(r.id, '/')).length)
+  // 로그아웃하지 않고 끄면 남기지 않는다. 다음에는 로그인한다
+  await a.closeAll()
+  const b = new Connections(store, crypto, 'test', () => {}, () => {})
+  t.after(() => b.closeAll())
+  await b.startAll()
+  assert.equal(m.seen.logins, logins + 1)
+  assert.equal(b.timing(r.id).reused, false)
+  // NAS에서 세션이 끝났으면 로그인해서 이어 간다
+  await b.closeAll(true)
+  m.expireSessions()
+  const d = new Connections(store, crypto, 'test', () => {}, () => {})
+  t.after(() => d.closeAll())
+  await d.startAll()
+  assert.equal(d.views()[0]!.status, 'connected')
+  assert.equal(m.seen.logins, logins + 2)
+  assert.equal(d.timing(r.id).reused, false)
+  assert.ok((await d.listAll(r.id, '/')).length)
+})
+
 test('켤 때 NAS에 닿지 않으면 끊김으로 두고, 잠시 뒤 저절로 다시 연결한다', async (t) => {
   const m = await startMock({ plain: true })
   const { c } = await manager(t)

@@ -70,7 +70,8 @@ export class SynologyError extends Error {
   }
 }
 
-export type Credentials = { account: string; password: string; otp?: string; deviceId?: string; deviceName?: string }
+/** sid: 지난번에 앱을 끌 때 남겨 둔 세션. 아직 살아 있으면 로그인하지 않는다 */
+export type Credentials = { account: string; password: string; otp?: string; deviceId?: string; deviceName?: string; sid?: string }
 export type ApiInfo = Record<string, { path: string; minVersion: number; maxVersion: number }>
 type Params = Record<string, unknown>
 type Reply = { success?: boolean; data?: Record<string, unknown>; error?: { code: number; errors?: unknown } }
@@ -110,11 +111,16 @@ export class SynologyProvider implements NasProvider {
     this.deviceId = credentials.deviceId
   }
 
+  /** 이번 연결에서 지난 세션을 다시 썼는지 */
+  reused = false
+
   async connect(): Promise<void> {
+    const sid = this.#cred.sid
+    delete this.#cred.sid
     if (this.#known) {
       this.apis = this.#known
       try {
-        return await this.#signIn()
+        return await this.#start(sid)
       } catch (e) {
         // DSM이 업데이트돼 API가 바뀌었으면 다시 묻는다. 비밀번호가 틀린 것은 다시 보내지 않는다
         if (!(e instanceof SynologyError) || ![102, 103, 104].includes(e.code)) throw e
@@ -123,7 +129,24 @@ export class SynologyProvider implements NasProvider {
     const q = new URLSearchParams({ api: 'SYNO.API.Info', version: '1', method: 'query', query: 'SYNO.API.Auth,SYNO.FileStation.' })
     this.apis = unwrap('SYNO.API.Info', await this.#json('/webapi/query.cgi', q)) as ApiInfo
     for (const api of ['SYNO.API.Auth', 'SYNO.FileStation.List']) if (!this.apis[api]) throw new SynologyError(api, 102)
-    await this.#signIn()
+    await this.#start(sid)
+  }
+
+  /** 남겨 둔 세션이 있으면 그것으로 한 번 물어본다. 끝난 세션이면 #call이 로그인해서 다시 묻는다 */
+  async #start(sid: string | undefined): Promise<void> {
+    if (!sid) return this.#signIn()
+    this.#sid = sid
+    await this.#call('SYNO.FileStation.List', 2, 'list_share', { offset: 0, limit: 1, additional: ['time'] })
+    this.reused = this.#sid === sid
+  }
+
+  /** 로그아웃하지 않고 닫는다. 다음에 켤 때 이 세션을 다시 쓴다 */
+  keep(): string | undefined {
+    const sid = this.#sid
+    this.#closed = true
+    this.#sid = undefined
+    this.#http.close()
+    return sid
   }
 
   async close(): Promise<void> {

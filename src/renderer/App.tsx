@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { LOCAL } from '../shared/api.ts'
 import type { ConnectionView, FileItem, Found, JobView, Place, Policy, Settings, Staged, State } from '../shared/api.ts'
-import { canOpenOutside, fileUrl, openKind } from '../shared/open.ts'
+import { archiveKind, canOpenOutside, fileUrl, openKind } from '../shared/open.ts'
 import { THEMES, themeKey } from '../shared/themes.ts'
 import { ConfirmDialog, ConflictDialog, ConnectDialog, NameDialog, UpdateButton } from './dialogs.tsx'
 import { Files } from './Files.tsx'
@@ -14,6 +14,8 @@ import { SettingsPage } from './Settings.tsx'
 import { localView, placeAddress, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
 import { Tooltips } from './Tooltip.tsx'
 import { KIND, percent, Transfers } from './Transfers.tsx'
+import { ArchiveDialog } from './Archive.tsx'
+import { ToolsPage, toolList, type Tool } from './Tools.tsx'
 import { count, Empty, IconButton, Notice, PopupMenu, Segmented, useMedia, type DropProps, type MenuItem, type NoticeKind } from './ui.tsx'
 import { Viewer, type Viewing } from './Viewer.tsx'
 import { setLang, t } from '../shared/i18n.ts'
@@ -201,6 +203,8 @@ export function App({ first }: { first: State }) {
   }, [ready, searching, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
   // '위치 열기'로 온 항목을 골라 둔다
   const want = useRef('')
+  // 이미 그 폴더에 있으면 목록이 바뀌지 않으므로 따로 알린다
+  const [wanted, setWanted] = useState(0)
   useEffect(() => {
     const at = want.current ? items.findIndex((i) => i.path === want.current) : -1
     if (at < 0) return
@@ -208,7 +212,7 @@ export function App({ first }: { first: State }) {
     anchor.current = at
     setSelected(new Set([items[at]!.path]))
     setCursor(at)
-  }, [items])
+  }, [items, wanted])
   // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
   const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
 
@@ -248,6 +252,7 @@ export function App({ first }: { first: State }) {
   const [dialog, setDialog] = useState<ReactNode>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [tool, setTool] = useState<Tool>()
   /** 드라이브 추가 창에서 열면 그 서비스의 등록 방법부터 보인다 */
   const [helpAt, setHelpAt] = useState<HelpPageName>('start')
   const close = () => setDialog(null)
@@ -314,9 +319,11 @@ export function App({ first }: { first: State }) {
       if (i.isDir) return newTab ? addTab({ conn: from, path: i.path }) : goNas(from, i.path)
       const k = openKind(i.name)
       if (k === 'app' || (settings.openIn === 'outside' && canOpenOutside(i.name))) return act.outside(i, from)
+      if (!k && archiveKind(i.name) && archiveKind(i.name) !== 'other') return act.archive(i, from)
       if (!k) return act.download([i], from)
       setViewing({ conn: from, item: i, list: all.filter((x) => !x.isDir && openKind(x.name) === k) })
     },
+    archive: (i: FileItem, from = conn) => setDialog(<ArchiveDialog conn={from} item={i} relative={settings.relativeDate} onClose={close} onDownload={() => { close(); act.download([i], from) }} />),
     outside: (i: FileItem, from = conn) => attempt(async () => {
       await nas.openOutside(from, i)
       if (from !== LOCAL) notify('info', t('{0}을(를) 받아서 기본 앱으로 엽니다. 읽기 전용 사본입니다', i.name))
@@ -359,7 +366,7 @@ export function App({ first }: { first: State }) {
     setCursor(index)
   }
   const onKey = (e: globalThis.KeyboardEvent) => {
-    if (dialog || settingsOpen || helpOpen || menu || viewing || (e.target as HTMLElement).closest('input:not([type=checkbox])')) return
+    if (dialog || settingsOpen || helpOpen || tool || menu || viewing || (e.target as HTMLElement).closest('input:not([type=checkbox])')) return
     const mod = mac ? e.metaKey : e.ctrlKey
     const k = e.key.toLowerCase()
     const done = (run: () => void) => { e.preventDefault(); run() }
@@ -404,6 +411,19 @@ export function App({ first }: { first: State }) {
       path === '/' ? { label: t('폴더를 열고 추가하세요'), icon: 'info', off: true, run: () => {} } : favorite(tab.at) < 0 ? { label: t('현재 폴더 추가'), icon: 'star', run: () => star(tab.at) } : { label: t('현재 폴더 제거'), icon: 'starred', run: () => star(tab.at) },
     ] })
   }
+  const openTools = (e: MouseEvent) => {
+    if (menuWasOpen.current) return void (menuWasOpen.current = false)
+    const r = e.currentTarget.getBoundingClientRect()
+    setMenu({ x: r.left, y: r.bottom + 4, label: t('도구'), items: toolList().map((x) => ({ label: x.label, icon: x.icon, run: () => setTool(x.key) })) })
+  }
+  /** 중복 파일 찾기에서 고른 것을 드라이브마다 지운다 */
+  const removeFound = (list: Found[], done: () => void) => {
+    const by = new Map<string, string[]>()
+    for (const i of list) by.set(i.conn, [...(by.get(i.conn) ?? []), i.path])
+    const run = () => attempt(async () => { for (const [id, paths] of by) await nas.remove(id, paths); done() })
+    const where = [...by.keys()].map((id) => places.find((c) => c.id === id)?.name ?? '').join(', ')
+    confirm(t('삭제할까요?'), t('{0} {1}에서 삭제합니다. NAS의 휴지통이 꺼져 있으면 되돌릴 수 없습니다.', t('{0}개 항목을', list.length), where), t('삭제'), run)
+  }
   const favoriteMenu = (e: MouseEvent, i: number) => {
     e.preventDefault()
     const at = settings.favorites[i]!
@@ -446,6 +466,7 @@ export function App({ first }: { first: State }) {
   }
   const placeOf = (i: Found) => {
     want.current = i.path
+    setWanted((n) => n + 1)
     setFilter('')
     goNas(i.conn, parentOf(i.path))
   }
@@ -604,6 +625,7 @@ export function App({ first }: { first: State }) {
           {building.length > 0 && <span className="indexing" role="status" aria-label={t('색인 만드는 중')} data-tip={building.map((c) => t('{0}의 색인을 만드는 중입니다 ({1}개)', c.name, count(c.index.count))).join('\n')}><Icon name="update" size={16} /></span>}
           <select aria-label={t('찾을 범위')} data-tip={t('찾을 범위')} value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">{t('이 폴더')}</option><option value="nas">{t('이 NAS')}</option><option value="all">{t('모든 NAS')}</option></select></div>
         <UpdateButton update={update} />
+        <IconButton icon="tools" label={t('도구')} aria-haspopup="menu" aria-expanded={menu?.label === t('도구')} onPointerDown={() => { menuWasOpen.current = !!menu }} onClick={openTools} />
         <IconButton icon="help" label={t('도움말')} tip={`${t('도움말')} (F1)`} onClick={() => setHelpOpen(true)} />
         <IconButton icon="settings" label={t('설정')} onClick={() => setSettingsOpen(true)} />
       </div>
@@ -629,7 +651,7 @@ export function App({ first }: { first: State }) {
         </main>
         {pane && <Grip body={body} width={settings.infoWidth} onChange={(w) => setSettings({ infoWidth: w })} />}
         {pane && <aside className="info" aria-label={t('선택한 항목 정보')}>
-          {sel && !sel.isDir ? <FileInfo key={fileUrl(conn, sel.path, sel.mtime)} conn={conn} item={sel} path={path} relative={settings.relativeDate} /> : <>
+          {sel && !sel.isDir ? <FileInfo key={fileUrl(conn, sel.path, sel.mtime)} conn={conn} item={sel} path={path} relative={settings.relativeDate} onArchive={() => act.archive(sel)} /> : <>
             {sel ? <FileIcon name={sel.name} isDir size={84} /> : picked.length ? <FileIcon name="" isDir={false} size={84} /> : path !== '/' ? <FileIcon name="" isDir size={84} /> : <PlaceIcon of={connection} size={72} dark={dark} />}
             <h2>{sel ? sel.name : picked.length ? t('{0}개 선택', picked.length) : path !== '/' ? nameOf(path) : (connection?.name ?? '')}</h2>
             <dl>
@@ -652,6 +674,8 @@ export function App({ first }: { first: State }) {
       {viewing && <Viewer {...viewing} local={viewing.conn === LOCAL} onMove={(item) => setViewing({ ...viewing, item })} onClose={() => { setViewing(undefined); main.current?.focus() }} onDownload={(i) => { setViewing(undefined); act.download([i], viewing.conn) }} onOutside={(i) => { setViewing(undefined); act.outside(i, viewing.conn) }} />}
       {settingsOpen && <SettingsPage state={state} dark={dark} set={setSettings} attempt={attempt} notify={notify} onAdd={() => openConnect()} onEdit={openConnect} onRemove={removeNas} onClose={() => setSettingsOpen(false)} />}
       {helpOpen && <HelpPage start={helpAt} onLink={() => attempt(() => nas.openLink('wiki'))} onClose={() => { setHelpOpen(false); setHelpAt('start'); if (!dialog) main.current?.focus() }} />}
+      {tool && <ToolsPage page={tool} connections={connections} settings={settings} dark={dark} onPage={setTool} onClose={() => { setTool(undefined); if (!dialog) main.current?.focus() }}
+        onPlace={(i) => { setTool(undefined); placeOf(i) }} onBuild={(id) => attempt(() => nas.buildIndex(id))} onRemove={removeFound} />}
       {dialog}
       <Tooltips />
       {notice && <Notice key={notice.id} kind={notice.kind} text={notice.text} closeLabel={t('알림 닫기')} onClose={() => setNotice(undefined)} />}

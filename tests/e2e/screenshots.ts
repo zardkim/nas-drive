@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron } from 'playwright-core'
 import { startMock } from '../mock-dsm.ts'
+import { zip } from '../files.ts'
 
 const out = process.env.SHOTS!
 type Box = { x: number; y: number; width: number; height: number }
 const WORDS = {
-  ko: { home: '집 NAS', office: '사무실 NAS', trip: '2026 제주 여행', days: ['1일차 성산', '2일차 협재', '3일차 한라산'], photo: '성산일출봉', cost: '여행 경비.xlsx', plan: '제주 일정표.docx', memo: '준비물.txt', movie: '협재 해변.mp4', shares: ['사진', '영상', '음악'], work: ['계약서', '견적서', '회의록'], word: '제주', all: '모든 NAS에서 찾기', report: '제주 출장 보고서.docx', project: '프로젝트', settings: '설정', about: '정보', tile: '타일', list: '자세히' },
-  en: { home: 'Home NAS', office: 'Office NAS', trip: '2026 Jeju trip', days: ['Day 1 Seongsan', 'Day 2 Hyeopjae', 'Day 3 Hallasan'], photo: 'Sunrise Peak', cost: 'Trip budget.xlsx', plan: 'Jeju itinerary.docx', memo: 'Packing list.txt', movie: 'Hyeopjae beach.mp4', shares: ['Photos', 'Videos', 'Music'], work: ['Contracts', 'Quotes', 'Meeting notes'], word: 'Jeju', all: 'Search all NAS', report: 'Jeju business trip report.docx', project: 'Projects', settings: 'Settings', about: 'About', tile: 'Tiles', list: 'Details' },
+  ko: { home: '집 NAS', office: '사무실 NAS', trip: '2026 제주 여행', days: ['1일차 성산', '2일차 협재', '3일차 한라산'], photo: '성산일출봉', cost: '여행 경비.xlsx', plan: '제주 일정표.docx', memo: '준비물.txt', movie: '협재 해변.mp4', shares: ['사진', '영상', '음악'], work: ['계약서', '견적서', '회의록'], word: '제주', all: '모든 NAS에서 찾기', report: '제주 출장 보고서.docx', project: '프로젝트', settings: '설정', about: '정보', tile: '타일', list: '자세히', archive: '제주 사진 모음.zip' },
+  en: { home: 'Home NAS', office: 'Office NAS', trip: '2026 Jeju trip', days: ['Day 1 Seongsan', 'Day 2 Hyeopjae', 'Day 3 Hallasan'], photo: 'Sunrise Peak', cost: 'Trip budget.xlsx', plan: 'Jeju itinerary.docx', memo: 'Packing list.txt', movie: 'Hyeopjae beach.mp4', shares: ['Photos', 'Videos', 'Music'], work: ['Contracts', 'Quotes', 'Meeting notes'], word: 'Jeju', all: 'Search all NAS', report: 'Jeju business trip report.docx', project: 'Projects', settings: 'Settings', about: 'About', tile: 'Tiles', list: 'Details', archive: 'Jeju photos.zip' },
 }
 for (const lang of ['ko', 'en'] as const) {
   const w = WORDS[lang]
@@ -24,6 +25,7 @@ for (const lang of ['ko', 'en'] as const) {
   for (const d of w.work) await mkdir(join(office.root, w.project, d), { recursive: true })
   await writeFile(join(office.root, w.project, w.report), Buffer.alloc(184_000))
   for (const [n, size] of [[w.cost, 42_000], [w.plan, 86_000], [w.memo, 3000]] as const) await writeFile(join(trip, n), Buffer.alloc(size))
+  await writeFile(join(trip, w.archive), zip(Object.fromEntries(w.days.flatMap((d, k) => [[`${d}/`, ''], ...[1, 2, 3, 4].map((i) => [`${d}/${w.photo}_${k + 1}${i}.jpg`, Buffer.alloc(40_000 + i * 9000, i)])]).concat([[w.plan, Buffer.alloc(86_000, 1)]]))))
   await mkdir(join(work, 'profile'))
   await writeFile(join(work, 'profile', 'config.json'), JSON.stringify({ settings: { language: lang, skin: 'win', mode: 'light', infoWidth: 260 } }))
   await mkdir(join(work, lang === 'ko' ? '문서' : 'Documents'))
@@ -61,7 +63,7 @@ for (const lang of ['ko', 'en'] as const) {
     }))
     for (const [i, a] of art.entries()) await writeFile(join(trip, `${w.photo}_0${i + 1}.jpg`), Buffer.from(a, 'base64'))
     execFileSync(join('vendor', 'ffmpeg', `${process.platform}-${process.arch}`, 'ffmpeg'), ['-loglevel', 'error', '-loop', '1', '-framerate', '30', '-i', join(trip, `${w.photo}_02.jpg`), '-f', 'lavfi', '-i', 'sine=220:r=48000', '-t', '42', '-vf', 'scale=1920:1280,crop=1920:1080', '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', join(trip, w.movie)])
-    for (const [i, n] of [w.cost, w.plan, w.memo, w.movie, ...w.days, ...art.map((_, k) => `${w.photo}_0${k + 1}.jpg`)].entries()) { const t = new Date(2026, 4, 3 + (i % 5), 9 + i, 7 * i); await utimes(join(trip, n), t, t) }
+    for (const [i, n] of [w.cost, w.plan, w.memo, w.movie, ...w.days, w.archive, ...art.map((_, k) => `${w.photo}_0${k + 1}.jpg`)].entries()) { const t = new Date(2026, 4, 3 + (i % 5), 9 + i, 7 * i); await utimes(join(trip, n), t, t) }
     for (const [name, m, color] of [[w.home, home, 0], [w.office, office, 1]] as const) {
       const r = await page.evaluate((i) => window.nas.connect(i), { name, protocol: 'http' as const, host: m.host, port: m.port, account: m.account, password: m.password, save: false, useOtp: false, remember: false, color })
       if (!r.ok) throw new Error(r.message)
@@ -116,7 +118,7 @@ for (const lang of ['ko', 'en'] as const) {
     const bar = (n: number) => `.address>button:nth-of-type(${n})`
     const left = [bar(1), bar(2), bar(3), bar(4), bar(5), '.crumbs>button', '.crumbs .star', '.crumbs .star+.copypath']
     await numbered('address', left, { ...(await around(left)), x: 0 })
-    const right = ['.search', '.search select', bar(6), bar(7)]
+    const right = ['.search', '.search select', bar(6), bar(7), bar(8)]
     await numbered('address2', right, await around(right))
     const tools = [...Array.from({ length: 7 }, (_, i) => `.commands>button:nth-of-type(${i + 1})`), ...[1, 2, 3].map((i) => `.commands .toggle:nth-of-type(${i})`), '.commands .seg button:nth-of-type(1)', '.commands .seg button:nth-of-type(2)']
     await numbered('commands', tools, await around(tools))
@@ -167,6 +169,9 @@ for (const lang of ['ko', 'en'] as const) {
     await page.locator('.picture img').waitFor()
     await shot('viewer')
     await page.keyboard.press('Escape')
+    await row(w.archive).click()
+    await page.locator('.info .archive li').nth(2).waitFor()
+    await shot('archive')
     await page.evaluate(() => window.nas.setSettings({ skin: 'mac', mode: 'dark' }))
     await page.locator('.app.mac-dark').waitFor()
     await page.getByRole('button', { name: w.tile, exact: true }).click()

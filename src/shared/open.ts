@@ -33,3 +33,16 @@ export const needsPreview = (name: string): boolean => /\.(heic|heif|tiff?)$/i.t
 
 export const SCHEME = 'nasfile'
 export const fileUrl = (conn: string, path: string, mtime: number): string => `${SCHEME}://${conn}${path.split('/').map(encodeURIComponent).join('/')}?v=${mtime}`
+
+export type ArchiveKind = 'zip' | 'tar' | 'tgz' | 'gz' | 'other'
+/** 이름만 보고 압축 파일인지. other는 목록을 볼 수 없는 형식이다 */
+export function archiveKind(name: string): ArchiveKind | undefined {
+  const n = name.toLowerCase()
+  if (/\.(zip|jar|apk|cbz)$/.test(n)) return 'zip'
+  if (/\.tar$/.test(n)) return 'tar'
+  if (/\.(tar\.gz|tgz)$/.test(n)) return 'tgz'
+  if (/\.gz$/.test(n)) return 'gz'
+  if (/\.(7z|rar|egg|alz|bz2|xz|zst|cab|iso|tar\.bz2|tar\.xz|tbz2?|txz)$/.test(n)) return 'other'
+  return undefined
+}
+

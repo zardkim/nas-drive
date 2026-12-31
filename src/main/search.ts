@@ -3,7 +3,7 @@ import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import type { FileItem, NasProvider } from '../nas/types.ts'
-import type { Found, IndexView } from '../shared/api.ts'
+import type { DupQuery, Duplicates, Found, IndexView } from '../shared/api.ts'
 import { listAll } from './connections.ts'
 import { message } from './errors.ts'
 
@@ -11,6 +11,8 @@ const DAY = 24 * 3600_000
 /** NAS가 다른 일을 하는 데 방해되지 않도록 동시에 조금만 읽는다 */
 const AT_ONCE = 2
 export const LIMIT = 500
+/** 같은 파일 묶음은 비울 수 있는 크기가 큰 것부터 이만큼만 보여 준다 */
+export const GROUPS = 1000
 /** 휴지통과 NAS가 내부용으로 쓰는 폴더 */
 const SKIP = new Set(['#recycle', '#snapshot', '@eaDir', '@tmp'])
 /** 저장 방식이 바뀌면 올린다. 색인은 다시 만들 수 있으므로 옮기지 않고 버린다 */
@@ -94,6 +96,38 @@ class Index {
     const rows = this.#db.prepare(`SELECT path,name,isdir,size,mtime FROM items WHERE ${where}${hidden ? '' : " AND substr(name,1,1)<>'.'"} LIMIT ${LIMIT * 4}`).all(...words)
     return rows.map((r) => ({ path: String(r.path), name: String(r.name), isDir: !!r.isdir, size: Number(r.size), mtime: Number(r.mtime) }))
   }
+  /** 크기별 파일 수. 같은 크기가 둘 이상인 것만 같은 파일이 될 수 있다 */
+  sizes(min: number, hidden: boolean): [number, number][] {
+    const rows = this.#db.prepare(`SELECT size, count(*) n FROM items WHERE isdir=0 AND size>=?${hidden ? '' : " AND substr(name,1,1)<>'.'"} GROUP BY size`).all(min)
+    return rows.map((r) => [Number(r.size), Number(r.n)])
+  }
+  /** 주어진 크기의 파일들 */
+  sized(sizes: number[], hidden: boolean): (FileItem & { key: string })[] {
+    this.#db.exec('CREATE TEMP TABLE IF NOT EXISTS want(size INTEGER PRIMARY KEY); DELETE FROM want; BEGIN')
+    try {
+      const add = this.#db.prepare('INSERT OR IGNORE INTO want VALUES(?)')
+      for (const s of sizes) add.run(s)
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+    const rows = this.#db.prepare(`SELECT i.path,i.name,i.key,i.size,i.mtime FROM items i JOIN want w ON i.size=w.size WHERE i.isdir=0${hidden ? '' : " AND substr(i.name,1,1)<>'.'"}`).all()
+    this.#db.exec('DELETE FROM want')
+    return rows.map((r) => ({ path: String(r.path), name: String(r.name), key: String(r.key), isDir: false, size: Number(r.size), mtime: Number(r.mtime) }))
+  }
+  /** 지운 항목과 그 아래를 뺀다 */
+  gone(paths: string[]): void {
+    this.#db.exec('BEGIN')
+    try {
+      const one = this.#db.prepare('DELETE FROM items WHERE path=?')
+      for (const p of paths) { one.run(p); this.#below.run(p, p); this.#dirsBelow.run(p, p, p) }
+      this.#db.exec('COMMIT')
+    } catch (e) {
+      this.#db.exec('ROLLBACK')
+      throw e
+    }
+  }
   close(): void {
     this.#db.close()
   }
@@ -175,6 +209,45 @@ export class Search {
     })
     this.#chain = run.catch(() => {})
     return run
+  }
+
+  /** 색인에서 이름과 크기(또는 크기만)가 같은 파일을 찾는다. 여러 드라이브에 걸친 것도 찾는다 */
+  async duplicates(q: DupQuery, hidden: boolean): Promise<Duplicates> {
+    const ready: [string, Index][] = []
+    for (const id of q.ids) {
+      const e = await this.open(id).catch(() => undefined)
+      if (e && e.view.at) ready.push([id, e.index])
+    }
+    const min = Math.max(1, q.min)
+    const count = new Map<number, number>()
+    for (const [, index] of ready) {
+      for (const [size, n] of index.sizes(min, hidden)) count.set(size, (count.get(size) ?? 0) + n)
+      await new Promise((ok) => setImmediate(ok)) // 큰 색인을 읽는 동안 다른 요청도 받는다
+    }
+    const sizes = [...count].filter(([, n]) => n > 1).map(([s]) => s)
+    const groups = new Map<string, Found[]>()
+    for (const [id, index] of ready) {
+      for (const { key, ...i } of index.sized(sizes, hidden)) {
+        const k = q.by === 'name' ? `${i.size}/${key}` : String(i.size)
+        let g = groups.get(k)
+        if (!g) groups.set(k, (g = []))
+        g.push({ ...i, conn: id })
+      }
+      await new Promise((ok) => setImmediate(ok))
+    }
+    const by = new Intl.Collator('ko', { numeric: true })
+    const all = [...groups.values()].filter((g) => g.length > 1).map((items) => ({ size: items[0]!.size, items: items.sort((a, b) => a.mtime - b.mtime || by.compare(a.path, b.path)) }))
+    all.sort((a, b) => b.size * (b.items.length - 1) - a.size * (a.items.length - 1) || by.compare(a.items[0]!.name, b.items[0]!.name))
+    let files = 0
+    let wasted = 0
+    for (const g of all) { files += g.items.length; wasted += g.size * (g.items.length - 1) }
+    return { groups: all.slice(0, GROUPS), more: all.length > GROUPS, files, wasted }
+  }
+
+  /** 앱에서 지운 항목을 색인에서도 뺀다 */
+  async gone(id: string, paths: string[]): Promise<void> {
+    const e = await this.#entries.get(id)
+    e?.index.gone(paths)
   }
 
   /** 지난번에 읽은 폴더의 내용. 연결되기 전이나 NAS가 답하기 전에 먼저 보여 준다 */
