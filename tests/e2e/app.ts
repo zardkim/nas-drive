@@ -996,7 +996,8 @@ try {
     const cdp = await page.context().newCDPSession(page)
     const narrow = await page.evaluate(() => innerWidth <= 1080)
     if (narrow) await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: await page.evaluate(() => innerHeight), deviceScaleFactor: 0, mobile: false })
-    await page.evaluate(() => window.nas.setSettings({ infoPane: true, infoWidth: 320 }))
+    // 앞 단계에서 단추로 끈 설정이 아직 저장 중이면 이 값을 덮을 수 있어, 정보 창이 나올 때까지 다시 정한다
+    await until(async () => { await page.evaluate(() => window.nas.setSettings({ infoPane: true, infoWidth: 320 })); return (await page.getByLabel('선택한 항목 정보').count()) === 1 })
     // 아무것도 고르지 않으면 공유 폴더가 있는 볼륨의 남은 공간을 보여 준다
     await page.getByLabel('선택한 항목 정보').getByText(/남음, 전체/).waitFor()
     const info = page.getByLabel('선택한 항목 정보')
