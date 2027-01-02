@@ -121,11 +121,12 @@ Press F1 in the app to see the same help.
 
 | No. | Button | What it does | Shortcut |
 |---|---|---|---|
-| 1 | **Search** | Finds items by the letters in their names. |  |
-| 2 | **Search scope** | Choose this folder, this NAS or all NAS. |  |
-| 3 | **Tools** | Opens tools such as Find duplicates. |  |
-| 4 | **Help** | Opens the help page in the app. | F1 |
-| 5 | **Settings** | Changes the look, file actions, index, NAS and updates. |  |
+| 1 | **Run search** | Searches the index. You can also press Enter. | Enter |
+| 2 | **Search** | Type part of a name. This NAS and All NAS search when you press Enter; This folder filters as you type. Press Esc to clear. |  |
+| 3 | **Search scope** | Choose this folder, this NAS or all NAS. |  |
+| 4 | **Tools** | Opens tools such as Find duplicates. |  |
+| 5 | **Help** | Opens the help page in the app. | F1 |
+| 6 | **Settings** | Changes the look, file actions, index, NAS and updates. |  |
 
 ### Toolbar
 
@@ -210,7 +211,7 @@ Right-click a folder and choose **Add to favorites**, or open it and click the s
 Choose the scope next to the search box.
 
 - **This folder:** names in the folder you are viewing
-- **This NAS**, **All NAS:** includes subfolders
+- **This NAS**, **All NAS:** includes subfolders. Type and press **Enter** or click the magnifier to search. It doesn't search on every keystroke, so you don't wait even with many files.
 
 When a NAS first connects, the app builds an index of file names. A spinning icon in the search box shows that this is in progress. The index is stored only on this computer, and file contents are not searched. Indexes older than a day are rebuilt one drive at a time, starting about a minute after the app starts. Folders you've opened are remembered and shown first the next time, then replaced when the NAS answers. The status bar shows **Showing the last list. Refreshing** while this happens.
 

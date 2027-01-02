@@ -521,18 +521,24 @@ try {
   await step('검색: 하위 폴더와 모든 NAS에서 바로 찾고 그 위치로 간다', async () => {
     const box = page.getByLabel('찾기', { exact: true })
     await box.fill('영상 mp4')
+    await page.waitForTimeout(300)
+    assert.equal(await page.locator('.found').count(), 0) // 치기만 해서는 찾지 않는다
+    await box.press('Enter')
     await page.getByText("'영상 mp4'이(가) 들어간 이름이 없습니다").waitFor() // 별장 NAS에는 없다
     await page.getByLabel('찾을 범위').selectOption('all')
     await page.getByRole('row', { name: '영상.mp4' }).waitFor()
     await box.fill('파일 999')
+    await button('검색 실행').click()
     await until(async () => (await page.locator('.found').count()) === 19) // 999, 1999~8999, 9990~9999
     await shot('검색')
     await box.fill('성산 10')
+    await box.press('Enter')
     await button('성산일출봉_10.jpg 위치 열기').click()
     await page.locator('.tab.on', { hasText: '집 NAS' }).waitFor()
     await page.locator('.row.sel', { hasText: '성산일출봉_10.jpg' }).waitFor()
     assert.equal(await box.inputValue(), '')
     await box.fill('사진.jpg')
+    await box.press('Enter')
     await page.getByRole('row', { name: '사진.jpg' }).dblclick()
     await until(() => page.getByRole('dialog').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth === 800))
     await page.keyboard.press('Escape')

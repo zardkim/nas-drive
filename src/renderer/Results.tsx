@@ -14,11 +14,14 @@ type Props = {
 export function Results({ query, scope, single, settings, dark, onFound, onOpen, onPlace, onMenu, onBuild }: Props) {
   const [found, setFound] = useState<{ items: Found[]; more: boolean; error?: string }>()
   const [picked, setPicked] = useState('')
-  const version = scope.map((c) => `${c.id}${c.index.count}${c.index.at}`).join()
+  // 색인을 만드는 동안 늘어날 때마다 다시 찾으면 느려진다. 다 만들었을 때만 다시 찾는다
+  const version = scope.map((c) => `${c.id}${c.index.state}${c.index.at}`).join()
+  const [busy, setBusy] = useState(true)
   useEffect(() => {
     let on = true
-    const t = setTimeout(() => void window.nas.search(query, single).then((r) => { if (on) { setFound(r); onFound(r.items.length) } }, (e: Error) => on && setFound({ items: [], more: false, error: e.message })), 120)
-    return () => { on = false; clearTimeout(t) }
+    setBusy(true)
+    void window.nas.search(query, single).then((r) => { if (on) { setFound(r); onFound(r.items.length) } }, (e: Error) => on && setFound({ items: [], more: false, error: e.message })).finally(() => on && setBusy(false))
+    return () => void (on = false)
   }, [query, single, version, settings.showHidden, onFound])
   const items = found?.items ?? []
   const open = settings.openWith === 'single' ? 'onClick' : 'onDoubleClick'
@@ -27,8 +30,9 @@ export function Results({ query, scope, single, settings, dark, onFound, onOpen,
     <>
       {scope.map((c) => c.index.state === 'building' ? <p key={c.id} className="tip" role="status">{t('{0}의 색인을 만드는 중입니다 ({1}개). 지금까지 모은 것에서 찾습니다', c.name, count(c.index.count))}</p>
         : c.index.state === 'none' ? <p key={c.id} className="tip">{t('{0}은(는) 아직 색인이 없습니다{1}', c.name, c.index.error ? `: ${c.index.error}` : '')}<button type="button" disabled={c.status !== 'connected'} onClick={() => onBuild(c.id)}>{t('색인 만들기')}</button></p> : null)}
+      {busy && found && <p className="tip" role="status">{t('찾는 중입니다')}</p>}
       {found?.more && <p className="tip">{t('결과가 많아 {0}개만 보여 줍니다. 단어를 더 입력해 좁혀 보세요', items.length)}</p>}
-      {found && !items.length ? <Empty text={found.error ?? t('\'{0}\'이(가) 들어간 이름이 없습니다', query.trim())} /> : (
+      {busy && !found ? <Empty text={t('찾는 중입니다')} /> : found && !items.length ? <Empty text={found.error ?? t('\'{0}\'이(가) 들어간 이름이 없습니다', query.trim())} /> : (
         <div className="scroll results" role="grid" aria-label={t('검색 결과')}>
           {items.map((i) => {
             const c = scope.find((x) => x.id === i.conn)

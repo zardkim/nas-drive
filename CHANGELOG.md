@@ -2,6 +2,22 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.22
+
+**바뀐 점**
+- 이 NAS와 모든 NAS에서 찾을 때 글자를 칠 때마다 찾지 않고, **Enter**를 누르거나 검색 칸의 돋보기 단추를 눌러야 찾습니다. 파일이 많은 색인에서 `pdf`처럼 칠 때마다 p, pd, pdf를 차례로 찾느라 오래 걸리던 것을 고쳤습니다. 이 폴더에서 찾을 때는 전처럼 치는 대로 거릅니다. Esc로 검색 칸을 지웁니다
+- 색인을 만드는 동안 색인이 늘어날 때마다 검색을 다시 하던 것을, 다 만들었을 때만 다시 하도록 바꿨습니다
+- 찾는 동안 **찾는 중입니다**가 보입니다
+
+**Changed**
+- Searching This NAS or All NAS no longer runs on every keystroke. Press **Enter** or click the magnifier in the search box. With a large index, typing `pdf` used to search for p, pd and pdf in turn and take a long time. This folder still filters as you type. Press Esc to clear the search box
+- While an index is being built, search results are refreshed only when it's finished, instead of every time the index grows
+- **Searching** is shown while a search runs
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.21
 
 **새 기능**

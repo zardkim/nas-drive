@@ -75,16 +75,19 @@ for (const lang of ['ko', 'en'] as const) {
     const shot = async (n: string, clip?: Box) => { await page.mouse.move(1270, 120); await page.waitForTimeout(300); await page.screenshot({ path: join(out, `${n}-${lang}.png`), ...(clip ? { clip } : {}) }) }
     /** 여러 요소를 모두 감싸는 자리 */
     const around = async (selectors: string[], pad = 8): Promise<Box> => {
-      const all = await Promise.all(selectors.map(async (x) => (await page.locator(x).first().boundingBox())!))
+      const all = await Promise.all(selectors.map(async (x) => (await page.locator(x.split('@')[0]!).first().boundingBox())!))
       const [x, y] = [Math.max(0, Math.min(...all.map((b) => b.x)) - pad), Math.max(0, Math.min(...all.map((b) => b.y)) - pad)]
       return { x, y, width: Math.min(1280, Math.max(...all.map((b) => b.x + b.width)) + pad) - x, height: Math.min(800, Math.max(...all.map((b) => b.y + b.height)) + pad) - y }
     }
     /** 요소의 왼쪽 위에 1부터 번호를 붙여 찍고 번호를 지운다. 도움말의 설명이 이 순서를 따른다 */
     const numbered = async (n: string, selectors: string[], clip?: Box) => {
-      for (const x of selectors) if ((await page.locator(x).count()) < 1) throw new Error(`도움말 그림에 없는 요소: ${x}`)
+      for (const x of selectors.map((y) => y.split('@')[0]!)) if ((await page.locator(x).count()) < 1) throw new Error(`도움말 그림에 없는 요소: ${x}`)
       await page.evaluate((list) => {
         for (const [i, x] of list.entries()) {
-          const r = document.querySelector(x)!.getBoundingClientRect()
+          // '선택자@40'은 번호를 오른쪽으로 40px 옮긴다. 겹친 요소를 따로 가리킬 때 쓴다
+          const [q, dx = '0'] = x.split('@')
+          const b = document.querySelector(q!)!.getBoundingClientRect()
+          const r = { left: b.left + Number(dx), top: b.top }
           const e = Object.assign(document.createElement('b'), { className: 'shot-no', textContent: String(i + 1) })
           Object.assign(e.style, { position: 'fixed', zIndex: '99', left: `${Math.max(2, r.left - 5)}px`, top: `${Math.max(2, r.top - 5)}px`, width: '17px', height: '17px', display: 'grid', placeItems: 'center', borderRadius: '50%', background: '#c2255c', color: '#fff', font: '700 10px sans-serif', boxShadow: '0 0 0 1.5px #fff' })
           document.body.append(e)
@@ -118,7 +121,7 @@ for (const lang of ['ko', 'en'] as const) {
     const bar = (n: number) => `.address>button:nth-of-type(${n})`
     const left = [bar(1), bar(2), bar(3), bar(4), bar(5), bar(6), '.crumbs>button', '.crumbs .star', '.crumbs .star+.copypath']
     await numbered('address', left, { ...(await around(left)), x: 0 })
-    const right = ['.search', '.search select', bar(7), bar(8), bar(9)]
+    const right = ['.search .go', '.search input@40', '.search select', bar(7), bar(8), bar(9)]
     await numbered('address2', right, await around(right))
     const tools = [...Array.from({ length: 7 }, (_, i) => `.commands>button:nth-of-type(${i + 1})`), ...[1, 2, 3, 4].map((i) => `.commands .toggle:nth-of-type(${i})`), '.commands .seg button:nth-of-type(1)', '.commands .seg button:nth-of-type(2)']
     await numbered('commands', tools, await around(tools))
@@ -161,6 +164,7 @@ for (const lang of ['ko', 'en'] as const) {
     await row(`${w.photo}_01.jpg`).click()
     await page.locator('.search select').selectOption('all')
     await page.locator('.search input').fill(w.word)
+    await page.locator('.search input').press('Enter')
     await page.locator('.found').nth(2).waitFor()
     await shot('search')
     await page.locator('.search input').fill('')

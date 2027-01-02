@@ -11,7 +11,7 @@ export const UI: Record<string, string> = {
   '연결하는 중입니다': 'Connecting', '로그인이 필요합니다': 'Sign-in required', '로그인': 'Sign in', '{0}에 연결할 수 없습니다': "Can't connect to {0}", '{0}. 다른 NAS의 작업은 계속됩니다.': '{0}. Other NAS devices keep working.',
   '불러오는 중입니다': 'Loading', '폴더를 열 수 없습니다': "Can't open the folder", '다시 시도': 'Try again', 
   "'{0}'이(가) 들어간 이름이 없습니다": "No names contain '{0}'", '빈 폴더입니다': 'This folder is empty', '빈 폴더입니다. 파일을 여기로 끌어 놓으면 업로드합니다.': 'This folder is empty. Drop files here to upload them.',
-  '공유 폴더': 'Shared folders', '탭 닫기': 'Close tab', '새 탭': 'New tab', '뒤로': 'Back', '앞으로': 'Forward', '위로': 'Up', '현재 위치': 'Current location', '찾기': 'Search', '현재 폴더에서 찾기': 'Search this folder', '{0}에서 찾기': 'Search {0}', '모든 NAS에서 찾기': 'Search all NAS',
+  '공유 폴더': 'Shared folders', '탭 닫기': 'Close tab', '새 탭': 'New tab', '뒤로': 'Back', '앞으로': 'Forward', '위로': 'Up', '현재 위치': 'Current location', '찾기': 'Search', '현재 폴더에서 찾기': 'Search this folder', '{0}에서 찾기': 'Search {0}', 
   '색인 만드는 중': 'Indexing', '{0}의 색인을 만드는 중입니다 ({1}개)': 'Indexing {0} ({1} items)', '찾을 범위': 'Search scope', '이 폴더': 'This folder', '이 NAS': 'This NAS', '모든 NAS': 'All NAS', '설정': 'Settings', '보기 방식': 'View mode', '자세히': 'Details', '타일': 'Tiles',
   '{0}에 업로드': 'Upload to {0}', '{0}(으)로 옮기기': 'Move to {0}', '{0}에 복사': 'Copy to {0}', '{0}개 항목': '{0} items', '선택한 항목 정보': 'Selected item details', '{0}개 선택': '{0} selected', '종류': 'Type', '크기': 'Size', '수정': 'Edit', '수정일': 'Modified', '파일 합계': 'Files total', '주소': 'Address', '계정': 'Account', '위치': 'Location',
   '{0}개 찾음': '{0} found', '{0}개 항목{1}': '{0} item{1}|{0} items{1}', ', {0}개 선택': ', {0} selected', '전송 목록{0}{1}': 'Transfers{0}{1}', ', 실패 {0}': ', {0} failed', '알림 닫기': 'Dismiss', '정보 창 너비': 'Details pane width', '대기 중': 'waiting', '{0} 진행률': '{0} progress', '이동': 'Move',
@@ -101,7 +101,7 @@ export const UI: Record<string, string> = {
   '보고 있는 폴더를 즐겨찾기에 넣거나 뺍니다.': 'Adds or removes the current folder as a favorite.',
   '폴더의 경로를 복사합니다.': 'Copies the path of the folder.',
   '번호를 붙인 주소 줄의 오른쪽': 'The right part of the address bar with numbers',
-  '이름에 들어간 글자로 찾습니다.': 'Finds items by the letters in their names.',
+  
   '이 폴더, 이 NAS, 모든 NAS 중에서 고릅니다.': 'Choose this folder, this NAS or all NAS.',
   '이 페이지를 엽니다.': 'Opens this page.',
   '모양, 파일 작업, 색인, NAS, 업데이트를 바꿉니다.': 'Changes the look, file actions, index, NAS and updates.',
@@ -412,6 +412,14 @@ export const UI: Record<string, string> = {
   "칸 위쪽 줄의 드라이브 이름을 누르면 그 칸에서 볼 드라이브나 즐겨찾기를 고릅니다. 경로의 폴더 이름을 누르면 그 폴더로, 끝의 화살표를 누르면 안에 있는 폴더로 갑니다.": "Click the drive name in a pane's header to choose a drive or favorite for that pane. Click a folder name in the path to go there, or the arrow at the end to go into a folder inside.",
   "찾은 결과는 자동으로 저장됩니다. 도구를 다시 열면 가장 최근 결과가 나오고, 저장한 결과에서 지난 결과를 고를 수 있습니다. 지운 파일은 저장한 결과에서도 빠지므로 여러 번에 나눠 정리할 수 있습니다. 최근 20개까지 남깁니다.": "Results are saved automatically. Reopening the tool shows the latest result, and you can pick earlier ones under Saved results. Deleted files are removed from the saved result too, so you can clean up over several sessions. The 20 most recent results are kept.",
   "사이드바 접고 펼치기": "Collapse or expand the sidebar",
+  "검색 실행": "Run search",
+  "이 폴더는 치는 대로 거릅니다": "This folder is filtered as you type",
+  "찾기 (Enter)": "Search (Enter)",
+  "{0}에서 찾기 (Enter)": "Search {0} (Enter)",
+  "모든 NAS에서 찾기 (Enter)": "Search all NAS (Enter)",
+  "색인에서 찾습니다. Enter를 눌러도 됩니다.": "Searches the index. You can also press Enter.",
+  "찾을 이름의 글자를 넣습니다. 이 NAS와 모든 NAS는 Enter를 눌러야 찾고, 이 폴더는 치는 대로 거릅니다. Esc로 지웁니다.": "Type part of a name. This NAS and All NAS search when you press Enter; This folder filters as you type. Press Esc to clear.",
+  "찾는 중입니다": "Searching",
 }
 /** 메인 프로세스와 NAS 쪽에서 한국어로 만들어지는 말. 화면으로 보내기 전에 tr()로 바꾼다 */
 export const MESSAGES: Record<string, string> = {

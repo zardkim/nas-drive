@@ -79,7 +79,10 @@ function usePane(at: Place, key: number, on: boolean, places: ConnectionView[], 
     nas.list(conn, path).then((items) => end({ at, items }), (e: Error) => end({ at, items: [], error: e.message }))
     return () => { live = false; clearTimeout(timer) }
   }, [conn, path, online, on, version])
+  /** 검색 칸에 친 글자. 이 폴더에서 찾을 때는 바로 거른다 */
   const [filter, setFilter] = useState('')
+  /** 색인에서 찾을 말. 엔터나 찾기 단추를 눌러야 정해진다. 칠 때마다 찾으면 큰 색인에서 느리다 */
+  const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(new Set<string>())
   const [cursor, setCursor] = useState(-1)
   const anchor = useRef(0)
@@ -87,6 +90,7 @@ function usePane(at: Place, key: number, on: boolean, places: ConnectionView[], 
   const onColumns = useCallback((n: number) => void (columns.current = n), [])
   useEffect(() => {
     setFilter('')
+    setQuery('')
     setSelected(new Set())
     setCursor(-1)
   }, [here, key])
@@ -96,15 +100,15 @@ function usePane(at: Place, key: number, on: boolean, places: ConnectionView[], 
   const ready = fresh || stale
   // 내 컴퓨터는 색인을 만들지 않으므로 보고 있는 폴더에서만 찾는다
   const searchIn = isLocal && settings.searchIn === 'nas' ? 'folder' : settings.searchIn
-  const searching = searchIn !== 'folder' && !!filter.trim()
+  const searching = searchIn !== 'folder' && !!query.trim()
   const [foundCount, setFoundCount] = useState(0)
   const items = useMemo(() => {
     // 검색 결과를 보는 동안 뒤에 가려진 항목이 지워지거나 옮겨지지 않게 한다
     if (!ready || searching) return []
-    const f = filter.trim().normalize('NFC').toLowerCase()
+    const f = searchIn === 'folder' ? filter.trim().normalize('NFC').toLowerCase() : ''
     const shown = loaded!.items.filter((i) => (settings.showHidden || !isHidden(i.name)) && (!f || i.name.normalize('NFC').toLowerCase().includes(f)))
     return sorted(shown, settings.sortKey, settings.sortDesc, settings.foldersFirst)
-  }, [ready, searching, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
+  }, [ready, searching, searchIn, loaded, filter, settings.showHidden, settings.sortKey, settings.sortDesc, settings.foldersFirst])
   // '위치 열기'로 온 항목을 골라 둔다
   const want = useRef('')
   // 이미 그 폴더에 있으면 목록이 바뀌지 않으므로 따로 알린다
@@ -119,7 +123,7 @@ function usePane(at: Place, key: number, on: boolean, places: ConnectionView[], 
   }, [items, wanted])
   // 보이지 않는 항목을 지우거나 옮기지 않도록, 지금 보이는 것 중 선택된 것만 작업한다
   const picked = useMemo(() => items.filter((i) => selected.has(i.path)), [items, selected])
-  return { conn, path, connection, isLocal, online, here, loaded, fresh, stale, ready, items, picked, selected, setSelected, cursor, setCursor, anchor, columns, onColumns, filter, setFilter, searchIn, searching, foundCount, setFoundCount, want, setWanted, turning, setTurning, asked }
+  return { conn, path, connection, isLocal, online, here, loaded, fresh, stale, ready, items, picked, selected, setSelected, cursor, setCursor, anchor, columns, onColumns, filter, setFilter, query, setQuery, searchIn, searching, foundCount, setFoundCount, want, setWanted, turning, setTurning, asked }
 }
 
 /** 그 칸의 항목을 고른다. Shift는 범위, Ctrl은 하나씩 더하고 뺀다 */
@@ -238,7 +242,7 @@ export function App({ first }: { first: State }) {
   const P = panes[s]
   /** 반대쪽 칸. 한 칸으로 볼 때는 없다 */
   const far = split ? panes[s ? 0 : 1] : undefined
-  const { conn, path, connection, isLocal, online, here, loaded, fresh, stale, ready, items, picked, selected, setSelected, cursor, setCursor, anchor, columns, filter, setFilter, searchIn, searching, foundCount, want, setWanted, turning, setTurning, asked } = P
+  const { conn, path, connection, isLocal, online, here, loaded, fresh, stale, ready, items, picked, selected, setSelected, cursor, setCursor, anchor, columns, filter, setFilter, query, setQuery, searchIn, searching, foundCount, want, setWanted, turning, setTurning, asked } = P
 
   const change = (f: (t: Tab) => Tab, key = tab.key) => (key === RIGHT ? setOther(f) : setTabs((l) => l.map((t) => (t.key === key ? f(t) : t))))
   const go = (at: Place, key?: number) => change((t) => (t.at.conn === at.conn && t.at.path === at.path ? t : { ...t, at, back: [...t.back, t.at].slice(-100), next: [] }), key)
@@ -540,13 +544,14 @@ export function App({ first }: { first: State }) {
   }
   // ---- 검색 결과 ----
   const openFound = (i: Found, all: Found[]) => {
-    if (i.isDir) setFilter('')
+    if (i.isDir) { setFilter(''); setQuery('') }
     act.open(i, false, i.conn, all.filter((x) => x.conn === i.conn))
   }
   const placeOf = (i: Found) => {
     want.current = i.path
     setWanted((n) => n + 1)
     setFilter('')
+    setQuery('')
     goNas(i.conn, parentOf(i.path))
   }
   const foundMenu = (e: MouseEvent, i: Found, all: Found[]) => {
@@ -653,7 +658,7 @@ export function App({ first }: { first: State }) {
     const c = q.connection
     const scope = q.searchIn === 'all' ? connections : connections.filter((x) => x.id === q.conn)
     if (!connections.length && !q.isLocal) return <Empty title={t('드라이브를 추가하세요')} text={t('Synology NAS나 클라우드를 여러 개 추가하면 왼쪽에 나란히 표시됩니다.')}><button type="button" className="primary" onClick={() => openConnect()}>{t('드라이브 추가')}</button></Empty>
-    if (q.searching) return <Results query={q.filter} scope={scope} single={q.searchIn === 'all' ? undefined : q.conn} settings={settings} dark={dark} onFound={q.setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
+    if (q.searching) return <Results query={q.query} scope={scope} single={q.searchIn === 'all' ? undefined : q.conn} settings={settings} dark={dark} onFound={q.setFoundCount} onOpen={openFound} onPlace={placeOf} onMenu={foundMenu} onBuild={(id) => attempt(() => nas.buildIndex(id))} />
     if (!c || (c.status === 'connecting' && !q.stale)) return <Empty title={t('연결하는 중입니다')} text={c?.name ?? ''} />
     if (c.status === 'login') return <Empty title={t('로그인이 필요합니다')} text={c.error ?? ''}><button type="button" className="primary" onClick={() => openConnect(c)}>{t('로그인')}</button></Empty>
     if (c.status === 'offline') {
@@ -745,9 +750,13 @@ export function App({ first }: { first: State }) {
         {connection && path !== '/' && <button type="button" className="plain copypath star" aria-pressed={favorite(tab.at) >= 0} aria-label={t('즐겨찾기')} data-tip={favorite(tab.at) < 0 ? t('즐겨찾기에 추가') : t('즐겨찾기에서 제거')} onClick={() => star(tab.at)}><Icon name={favorite(tab.at) < 0 ? 'star' : 'starred'} size={17} /></button>}
         {connection && path !== '/' && <button type="button" className="plain copypath" aria-label={t('경로 복사')} data-tip={t('경로 복사')} onClick={() => copyPath()}><Icon name="link" size={16} /></button>}
         </nav>
-        <div className={`search${building.length ? ' busy' : ''}`}><Icon name="search" size={17} /><input type="search" aria-label={t('찾기')} placeholder={searchIn === 'folder' ? t('현재 폴더에서 찾기') : searchIn === 'nas' ? t('{0}에서 찾기', connection?.name ?? 'NAS') : t('모든 NAS에서 찾기')} value={filter} onChange={(e) => { setFilter(e.target.value); setCursor(-1) }} />
+        <form role="search" className={`search${building.length ? ' busy' : ''}`} onSubmit={(e) => { e.preventDefault(); if (searchIn !== 'folder') setQuery(filter.trim()) }}>
+          <button type="submit" className="go" aria-label={t('검색 실행')} data-tip={searchIn === 'folder' ? t('이 폴더는 치는 대로 거릅니다') : t('찾기 (Enter)')}><Icon name="search" size={17} /></button>
+          <input type="search" aria-label={t('찾기')} placeholder={searchIn === 'folder' ? t('현재 폴더에서 찾기') : searchIn === 'nas' ? t('{0}에서 찾기 (Enter)', connection?.name ?? 'NAS') : t('모든 NAS에서 찾기 (Enter)')} value={filter}
+            onChange={(e) => { setFilter(e.target.value); setCursor(-1); if (!e.target.value.trim()) setQuery('') }}
+            onKeyDown={(e) => { if (e.key === 'Escape' && filter) { e.preventDefault(); e.stopPropagation(); setFilter(''); setQuery('') } }} />
           {building.length > 0 && <span className="indexing" role="status" aria-label={t('색인 만드는 중')} data-tip={building.map((c) => t('{0}의 색인을 만드는 중입니다 ({1}개)', c.name, count(c.index.count))).join('\n')}><Icon name="update" size={16} /></span>}
-          <select aria-label={t('찾을 범위')} data-tip={t('찾을 범위')} value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">{t('이 폴더')}</option><option value="nas">{t('이 NAS')}</option><option value="all">{t('모든 NAS')}</option></select></div>
+          <select aria-label={t('찾을 범위')} data-tip={t('찾을 범위')} value={settings.searchIn} onChange={(e) => setSettings({ searchIn: e.target.value as Settings['searchIn'] })}><option value="folder">{t('이 폴더')}</option><option value="nas">{t('이 NAS')}</option><option value="all">{t('모든 NAS')}</option></select></form>
         <UpdateButton update={update} />
         <IconButton icon="tools" label={t('도구')} aria-haspopup="menu" aria-expanded={menu?.label === t('도구')} onPointerDown={() => { menuWasOpen.current = !!menu }} onClick={openTools} />
         <IconButton icon="help" label={t('도움말')} tip={`${t('도움말')} (F1)`} onClick={() => setHelpOpen(true)} />

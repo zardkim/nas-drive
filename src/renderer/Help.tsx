@@ -157,7 +157,7 @@ export function HelpPage({ start = 'start', onLink, onClose }: { start?: Page; o
       ]} />
       <Shot name="address2" alt={t('번호를 붙인 주소 줄의 오른쪽')} />
       <Tools list={[
-        ['search', t('찾기'), t('이름에 들어간 글자로 찾습니다.')], ['database', t('찾을 범위'), t('이 폴더, 이 NAS, 모든 NAS 중에서 고릅니다.')],
+        ['search', t('검색 실행'), t('색인에서 찾습니다. Enter를 눌러도 됩니다.'), 'Enter'], ['filter', t('찾기'), t('찾을 이름의 글자를 넣습니다. 이 NAS와 모든 NAS는 Enter를 눌러야 찾고, 이 폴더는 치는 대로 거릅니다. Esc로 지웁니다.')], ['database', t('찾을 범위'), t('이 폴더, 이 NAS, 모든 NAS 중에서 고릅니다.')],
         ['tools', t('도구'), t('중복 파일 찾기 같은 도구를 엽니다.')], ['help', t('도움말'), t('이 페이지를 엽니다.'), 'F1'], ['settings', t('설정'), t('모양, 파일 작업, 색인, NAS, 업데이트를 바꿉니다.'), mac ? '⌘,' : undefined],
       ]} />
       <p className="sub">{t('필요할 때만 나오는 것: 색인을 만드는 동안 검색 칸에 도는 아이콘, 새 버전이 나왔을 때의 업데이트 단추.')}</p>
