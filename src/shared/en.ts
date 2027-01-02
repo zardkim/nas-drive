@@ -458,4 +458,5 @@ export const MESSAGES: Record<string, string> = {
   "파일이나 폴더를 찾을 수 없습니다": "File or folder not found",
   "파일의 그 부분을 읽을 수 없습니다": "Can't read that part of the file",
   "저장한 결과를 찾을 수 없습니다": "Can't find the saved result",
+  "찾기를 멈췄습니다": "Search stopped",
 }

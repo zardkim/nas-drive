@@ -8,11 +8,19 @@
 - 이 NAS와 모든 NAS에서 찾을 때 글자를 칠 때마다 찾지 않고, **Enter**를 누르거나 검색 칸의 돋보기 단추를 눌러야 찾습니다. 파일이 많은 색인에서 `pdf`처럼 칠 때마다 p, pd, pdf를 차례로 찾느라 오래 걸리던 것을 고쳤습니다. 이 폴더에서 찾을 때는 전처럼 치는 대로 거릅니다. Esc로 검색 칸을 지웁니다
 - 색인을 만드는 동안 색인이 늘어날 때마다 검색을 다시 하던 것을, 다 만들었을 때만 다시 하도록 바꿨습니다
 - 찾는 동안 **찾는 중입니다**가 보입니다
+- 검색이 빨라졌습니다. 파일 이름의 글자 색인을 더해, 세 글자 이상인 말은 색인 전체를 훑지 않고 바로 찾습니다. 파일 100만 개에서 없는 이름을 찾는 데 85ms 걸리던 것이 1ms 안쪽, `계약서_09999`는 74ms에서 1ms, `draft pdf`는 117ms에서 7ms가 됐습니다. 두 글자 이하인 말만 넣으면 전처럼 훑습니다
+- 검색을 작업 스레드에서 해서, 찾는 동안에도 목록과 전송 표시가 멈추지 않습니다. 드라이브가 여러 대면 동시에 찾습니다
+- 색인을 만드는 동안 1초마다 전체 항목 수를 세던 것을 없앴습니다. 만드는 중에 보이는 수는 이번에 읽은 항목 수입니다
+- 색인 형식이 바뀌어, 업데이트한 뒤 처음 켤 때 색인을 한 번 새로 만듭니다. 색인 파일은 조금(약 15%) 커집니다
 
 **Changed**
 - Searching This NAS or All NAS no longer runs on every keystroke. Press **Enter** or click the magnifier in the search box. With a large index, typing `pdf` used to search for p, pd and pdf in turn and take a long time. This folder still filters as you type. Press Esc to clear the search box
 - While an index is being built, search results are refreshed only when it's finished, instead of every time the index grows
 - **Searching** is shown while a search runs
+- Search is faster. A new index of the characters in file names finds terms of three or more characters without scanning the whole index. With a million files, a name that doesn't exist took 85 ms and now takes under 1 ms; `계약서_09999` went from 74 ms to 1 ms and `draft pdf` from 117 ms to 7 ms. Terms of two characters or fewer are still scanned as before
+- Searches run in worker threads, so the lists and transfer progress don't freeze while searching. Multiple drives are searched at the same time
+- While an index is being built, the app no longer counts every item each second. The number shown during a build is the number of items read so far
+- The index format changed, so the index is rebuilt once the first time you start after updating. Index files are slightly (about 15%) larger
 
 **설치 / Install**
 - Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)

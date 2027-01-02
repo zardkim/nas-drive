@@ -2,21 +2,27 @@
 import { mkdir, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import type { Worker } from 'node:worker_threads'
 import type { FileItem, NasProvider } from '../nas/types.ts'
 import type { DupQuery, Duplicates, Found, IndexView } from '../shared/api.ts'
 import { listAll } from './connections.ts'
 import { message } from './errors.ts'
+import { findIn, LIMIT, type Answer, type Ask, type Row } from './finder.ts'
+
+export { LIMIT }
 
 const DAY = 24 * 3600_000
 /** NAS가 다른 일을 하는 데 방해되지 않도록 동시에 조금만 읽는다 */
 const AT_ONCE = 2
-export const LIMIT = 500
 /** 같은 파일 묶음은 비울 수 있는 크기가 큰 것부터 이만큼만 보여 준다 */
 export const GROUPS = 10000
 /** 휴지통과 NAS가 내부용으로 쓰는 폴더 */
 const SKIP = new Set(['#recycle', '#snapshot', '@eaDir', '@tmp'])
-/** 저장 방식이 바뀌면 올린다. 색인은 다시 만들 수 있으므로 옮기지 않고 버린다 */
-const FORMAT = 1
+/** 저장 방식이 바뀌면 올린다. 색인은 다시 만들 수 있으므로 옮기지 않고 버린다.
+ *  2: 이름의 글자 색인(FTS5 trigram)을 더했다 */
+const FORMAT = 2
+/** 동시에 찾는 작업 스레드 수. 드라이브마다 나눠 찾는다 */
+const FINDERS = 3
 /** SQLITE_CORRUPT, SQLITE_NOTADB */
 const damaged = (e: unknown) => [11, 26].includes(Number((e as { errcode?: number }).errcode) & 0xff)
 const key = (s: string) => s.normalize('NFC').toLowerCase()
@@ -36,15 +42,21 @@ class Index {
   constructor(file: string) {
     this.#db = new DatabaseSync(file)
     try {
-      this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
-        CREATE TABLE IF NOT EXISTS items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID;
-        CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
-        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT);
-        CREATE TABLE IF NOT EXISTS dirs(dir TEXT PRIMARY KEY, at INT) WITHOUT ROWID`)
+      // 다른 형식이면 버리고 새로 만든다. 예전 형식은 파일째 지워야 자리도 돌아온다
       const format = Number(this.#db.prepare('PRAGMA user_version').get()!.user_version)
-      if (format > FORMAT) throw new Error()
-      this.#db.exec(`PRAGMA user_version=${FORMAT}`)
-      this.#insert = this.#db.prepare('INSERT OR REPLACE INTO items VALUES(?,?,?,?,?,?,?,?)')
+      if (format !== FORMAT && this.#db.prepare("SELECT count(*) n FROM sqlite_master").get()!.n) throw new Error('format') // 밖으로 나가지 않는다. open()이 파일을 지우고 다시 만든다
+      // REPLACE로 지운 줄도 글자 색인에서 빠지도록 트리거를 늘 부른다
+      this.#db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA recursive_triggers=ON;
+        CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT);
+        CREATE INDEX IF NOT EXISTS by_dir ON items(dir);
+        CREATE VIRTUAL TABLE IF NOT EXISTS names USING fts5(key, content='items', content_rowid='id', tokenize='trigram', detail=none);
+        CREATE TRIGGER IF NOT EXISTS items_in AFTER INSERT ON items BEGIN INSERT INTO names(rowid,key) VALUES(new.id,new.key); END;
+        CREATE TRIGGER IF NOT EXISTS items_out AFTER DELETE ON items BEGIN INSERT INTO names(names,rowid,key) VALUES('delete',old.id,old.key); END;
+        CREATE TRIGGER IF NOT EXISTS items_up AFTER UPDATE OF key ON items BEGIN INSERT INTO names(names,rowid,key) VALUES('delete',old.id,old.key); INSERT INTO names(rowid,key) VALUES(new.id,new.key); END;
+        CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INT);
+        CREATE TABLE IF NOT EXISTS dirs(dir TEXT PRIMARY KEY, at INT) WITHOUT ROWID;
+        PRAGMA user_version=${FORMAT}`)
+      this.#insert = this.#db.prepare('INSERT OR REPLACE INTO items(path,dir,name,key,isdir,size,mtime,gen) VALUES(?,?,?,?,?,?,?,?)')
       this.#children = this.#db.prepare('SELECT path FROM items WHERE dir=? AND isdir=1')
       this.#clear = this.#db.prepare('DELETE FROM items WHERE dir=?')
       this.#below = this.#db.prepare("DELETE FROM items WHERE path>=?||'/' AND path<?||'0'") // '0'은 '/' 바로 다음 글자
@@ -91,10 +103,8 @@ class Index {
     if (!this.#known.get(dir)) return undefined
     return this.#inside.all(dir).map((r) => ({ path: String(r.path), name: String(r.name), isDir: !!r.isdir, size: Number(r.size), mtime: Number(r.mtime) }))
   }
-  find(words: string[], hidden: boolean): FileItem[] {
-    const where = words.map(() => 'instr(key,?)>0').join(' AND ')
-    const rows = this.#db.prepare(`SELECT path,name,isdir,size,mtime FROM items WHERE ${where}${hidden ? '' : " AND substr(name,1,1)<>'.'"} LIMIT ${LIMIT * 4}`).all(...words)
-    return rows.map((r) => ({ path: String(r.path), name: String(r.name), isDir: !!r.isdir, size: Number(r.size), mtime: Number(r.mtime) }))
+  find(words: string[], hidden: boolean): Row[] {
+    return findIn(this.#db, words, hidden)
   }
   /** 크기별 파일 수. 같은 크기가 둘 이상인 것만 같은 파일이 될 수 있다 */
   sizes(min: number, hidden: boolean): [number, number][] {
@@ -145,12 +155,46 @@ export class Search {
   #chain: Promise<void> = Promise.resolve()
   #queued = new Set<string>()
   #from: number
-  /** wait: 앱을 켠 뒤 저절로 색인을 만들기 시작할 때까지 (ms) */
-  constructor(folder: string, provider: (id: string) => NasProvider, changed: () => void, wait = 0) {
+  /** 찾기를 맡는 작업 스레드. 없으면 이 스레드에서 찾는다 */
+  #finder?: () => Worker
+  #pool: { worker: Worker; waiting: Map<number, (a: Answer) => void> }[] = []
+  #asked = 0
+  /** wait: 앱을 켠 뒤 저절로 색인을 만들기 시작할 때까지 (ms). finder: 찾기 스레드를 만든다 */
+  constructor(folder: string, provider: (id: string) => NasProvider, changed: () => void, wait = 0, finder?: () => Worker) {
     this.#folder = folder
     this.#provider = provider
     this.#changed = changed
     this.#from = Date.now() + wait
+    this.#finder = finder
+  }
+
+  /** n번째 찾기 스레드에 묻는다. 스레드가 죽으면 기다리던 것은 실패하고 다음에 새로 만든다 */
+  #ask(n: number, m: Omit<Extract<Ask, { file: string }>, 'id'> | { close: string }): Promise<Answer> {
+    let slot = this.#pool[n]
+    if (!slot) {
+      const worker = this.#finder!()
+      worker.unref()
+      const s = (slot = { worker, waiting: new Map<number, (a: Answer) => void>() })
+      const fail = (error: string) => {
+        if (this.#pool[n] === s) delete this.#pool[n]
+        for (const done of s.waiting.values()) done({ id: 0, error })
+        s.waiting.clear()
+      }
+      worker.on('message', (a: Answer) => { s.waiting.get(a.id)?.(a); s.waiting.delete(a.id) })
+      worker.on('error', (e) => fail(e.message))
+      worker.on('exit', () => fail('찾기를 멈췄습니다'))
+      this.#pool[n] = slot
+    }
+    const id = ++this.#asked
+    return new Promise((done) => {
+      slot.waiting.set(id, done)
+      slot.worker.postMessage({ ...m, id })
+    })
+  }
+  /** 파일을 지우기 전에 찾기 스레드가 연 것을 닫는다. Windows는 열린 파일을 지우지 못한다 */
+  async #release(id: string): Promise<void> {
+    const file = this.#files(id)[0]!
+    await Promise.all(this.#pool.map((_, n) => this.#ask(n, { close: file })))
   }
 
   view(id: string): IndexView {
@@ -264,6 +308,8 @@ export class Search {
     this.#set(id, e, { state: 'building', error: undefined, folders: 0 })
     let folders = 0
     let shown = 0
+    /** 이번에 읽은 항목 수. 만드는 동안 전체를 세면 큰 색인에서 매번 느리다 */
+    let seen = 0
     try {
       const queue = ['/']
       const visit = async (dir: string) => {
@@ -279,10 +325,11 @@ export class Search {
         stop.signal.throwIfAborted()
         e.index.put(dir, items, gen)
         folders++
+        seen += items.length
         for (const i of items) if (i.isDir && !SKIP.has(i.name)) queue.push(i.path)
         if (Date.now() - shown > 1000) {
           shown = Date.now()
-          this.#set(id, e, { count: e.index.count, folders })
+          this.#set(id, e, { count: seen, folders })
         }
       }
       const active = new Set<Promise<void>>()
@@ -324,18 +371,27 @@ export class Search {
   async find(q: string, ids: string[], hidden: boolean): Promise<{ items: Found[]; more: boolean }> {
     const words = key(q).split(/\s+/).filter(Boolean).slice(0, 8)
     if (!words.length) return { items: [], more: false }
-    const all: Found[] = []
-    for (const id of ids) {
+    // 드라이브마다 다른 스레드에서 한꺼번에 찾는다
+    const each = await Promise.all(ids.map(async (id, n): Promise<Found[]> => {
       try {
         const e = await this.open(id)
         // 색인을 만들기 전에는 본 폴더만 들어 있어 찾은 결과가 모자라다
-        if (!e.view.at && !e.stop) continue
-        for (const i of e.index.find(words, hidden)) all.push({ ...i, conn: id })
+        if (!e.view.at && !e.stop) return []
+        let rows: Row[]
+        if (!this.#finder) rows = e.index.find(words, hidden)
+        else {
+          const a = await this.#ask(n % FINDERS, { file: this.#files(id)[0]!, words, hidden })
+          if (a.error !== undefined) throw Object.assign(new Error(a.error), { errcode: a.errcode })
+          rows = a.rows!
+        }
+        return rows.map((i) => ({ ...i, conn: id }))
       } catch (e) {
         if (!damaged(e)) throw e
         await this.forget(id) // 깨진 색인은 버린다. 화면에 '색인 만들기'가 나온다
+        return []
       }
-    }
+    }))
+    const all = each.flat()
     const rank = (i: Found) => { const n = key(i.name); return (n === words[0] ? 0 : n.startsWith(words[0]!) ? 1 : 2) * 2 + Number(!i.isDir) }
     const by = new Intl.Collator('ko', { numeric: true })
     const ranked = all.map((i) => [rank(i), i] as const).sort((a, b) => a[0] - b[0] || by.compare(a[1].name, b[1].name) || by.compare(a[1].path, b[1].path))
@@ -349,10 +405,13 @@ export class Search {
     const e = await p?.catch(() => undefined)
     e?.stop?.abort()
     e?.index.close()
+    await this.#release(id)
     await Promise.all(this.#files(id).map((f) => rm(f, { force: true })))
     this.#changed()
   }
   async close(): Promise<void> {
+    for (const s of this.#pool) void s?.worker.terminate()
+    this.#pool = []
     const all = [...this.#entries.values()]
     this.#entries.clear()
     for (const p of all) {

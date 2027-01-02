@@ -15,7 +15,8 @@
 | `src/main/main.ts` | 창, 메뉴, 트레이, 화면의 요청 처리 |
 | `src/main/connections.ts` | NAS별 로그인과 상태 |
 | `src/main/jobs.ts`, `transfer.ts` | 전송 목록, 업로드와 다운로드 |
-| `src/main/search.ts` | NAS별 검색 색인 (SQLite) |
+| `src/main/search.ts` | NAS별 검색 색인 (SQLite). 이름의 글자 색인(FTS5 trigram)으로 세 글자 이상은 바로 찾는다 |
+| `src/main/finder.ts` | 색인에서 찾기. 작업 스레드에서 돌아 찾는 동안 메인 프로세스가 멈추지 않는다. 빌드할 때 글자로 main에 들어간다 |
 | `src/main/media.ts`, `viewer.ts` | 영상 변환과 파일 보기 |
 | `src/main/docs.ts` | 정보 창에 보여 줄 문서의 앞부분 꺼내기 |
 | `src/main/update.ts` | 앱 업데이트 |

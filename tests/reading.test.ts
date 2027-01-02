@@ -3,9 +3,11 @@ import { mkdir, mkdtemp, open, readdir, readlink, rename, rm, writeFile } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
+import { DatabaseSync } from 'node:sqlite'
 import { test, type TestContext } from 'node:test'
 import { Jobs } from '../src/main/jobs.ts'
 import { parseProbe, plan } from '../src/main/media.ts'
+import { Worker } from 'node:worker_threads'
 import { Search } from '../src/main/search.ts'
 import { SynologyProvider } from '../src/nas/synology.ts'
 import { startMock, type MockOptions } from './mock-dsm.ts'
@@ -17,6 +19,8 @@ async function start(t: TestContext, o: MockOptions = {}) {
   await nas.connect()
   return { m, nas }
 }
+/** 앱처럼 찾기를 다른 스레드에서 한다 */
+const finder = (on: boolean) => (on ? () => new Worker(new URL('../src/main/finder.ts', import.meta.url)) : undefined)
 const all = async (r: Readable) => { const p: Buffer[] = []; for await (const c of r) p.push(c as Buffer); return Buffer.concat(p).toString() }
 
 for (const quirk of [undefined, 'no-disposition', 'block-get', 'plain-plus', 'cookie-only'] as const) {
@@ -80,7 +84,7 @@ test('영상 정보를 읽고 재생 방법을 고른다', () => {
   assert.equal(parseProbe('Connection refused'), undefined)
 })
 
-test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜도 남는다', async (t) => {
+for (const thread of [false, true]) test(`색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜도 남는다${thread ? ' (찾기 스레드)' : ''}`, async (t) => {
   const { m, nas } = await start(t)
   const dir = await mkdtemp(join(tmpdir(), 'idx-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
@@ -89,7 +93,7 @@ test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜
   await mkdir(at('#recycle'))
   for (const p of [['2026', '제주', '가족 사진 1.JPG'], ['2026', '제주', '가족 사진 2.jpg'], ['2026', '사진.txt'], ['2026', '.사진숨김'], ['2026', '제주', '50%_할인.txt'], ['#recycle', '사진 지움.jpg']]) await writeFile(at(...p), '')
   await writeFile(at('2026', '한글분리.txt'.normalize('NFD')), '')
-  let s = new Search(dir, () => nas, () => {})
+  let s = new Search(dir, () => nas, () => {}, 0, finder(thread))
   t.after(() => s.close())
   const find = async (q: string, hidden = false) => (await s.find(q, ['n'], hidden)).items.map((i) => i.name)
   assert.equal(s.view('n').state, 'none')
@@ -100,6 +104,11 @@ test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜
   assert.deepEqual(await find('사진숨김', true), ['.사진숨김'])
   assert.equal((await find('한글분리')).length, 1)
   assert.deepEqual(await find('%_'), ['50%_할인.txt'])
+  assert.deepEqual(await find('50%_할'), ['50%_할인.txt'])
+  // 세 글자 이상은 글자 색인으로 찾는다. 대소문자는 가리지 않는다
+  assert.deepEqual(await find('jpg'), ['가족 사진 1.JPG', '가족 사진 2.jpg', '사진 지움.jpg'].filter((x) => !x.includes('지움')))
+  assert.deepEqual(await find('1.jpg'), ['가족 사진 1.JPG'])
+  assert.deepEqual(await find('진2.j'), []) // 글자가 이어져 있어야 한다
   assert.deepEqual(await find("'\""), [])
   assert.deepEqual(await find(' '), [])
   // 앱에서 본 폴더는 바로 반영한다. 없어진 폴더는 그 아래까지 사라진다
@@ -107,13 +116,14 @@ test('색인: 하위 폴더까지 찾고, 바뀐 것을 따라가고, 다시 켜
   await s.seen('n', '/photo/2026', (await nas.list('/photo/2026')).items)
   assert.deepEqual(await find('가족'), [])
   assert.deepEqual(await find('부산'), ['부산'])
+  assert.deepEqual(await find('2.jpg'), []) // 바뀐 줄은 글자 색인에서도 빠진다
   const n = m.seen.requests
   await s.auto('n') // 하루가 지나지 않았으면 다시 읽지 않는다
   assert.equal(m.seen.requests, n)
   await s.build('n')
   assert.equal((await find('가족')).length, 2)
   await s.close()
-  s = new Search(dir, () => nas, () => {})
+  s = new Search(dir, () => nas, () => {}, 0, finder(thread))
   assert.equal((await find('가족')).length, 2)
   assert.equal(s.view('n').state, 'ready')
   // 연결이 끊겨도 있던 색인은 남는다
@@ -189,6 +199,27 @@ test('색인: 깨진 파일은 버리고 다시 만들고, 목록에 없는 NAS�
   opened.push(again)
   for (let i = 0; i < 2; i++) await again.build('n').catch(() => {})
   assert.deepEqual((await again.find('찾을', ['n'], false)).items.map((i) => i.name), ['찾을 것.txt'])
+})
+
+test('색인: 예전 형식의 색인은 버리고 새로 만든다', async (t) => {
+  const { m, nas } = await start(t)
+  const dir = await mkdtemp(join(tmpdir(), 'idx-'))
+  const opened: Search[] = []
+  t.after(async () => { for (const x of opened) await x.close(); await rm(dir, { recursive: true, force: true }) })
+  await writeFile(join(m.root, 'photo', '새 형식.txt'), '')
+  const old = new DatabaseSync(join(dir, 'n.db'))
+  old.exec("CREATE TABLE items(path TEXT PRIMARY KEY, dir TEXT, name TEXT, key TEXT, isdir INT, size INT, mtime INT, gen INT) WITHOUT ROWID; CREATE TABLE meta(k TEXT PRIMARY KEY, v INT); INSERT INTO meta VALUES('at', 1); INSERT INTO items VALUES('/photo/옛것.txt','/photo','옛것.txt','옛것.txt',0,0,0,1); PRAGMA user_version=1")
+  old.close()
+  const s = new Search(dir, () => nas, () => {}, 0, finder(true))
+  opened.push(s)
+  await s.open('n')
+  assert.equal(s.view('n').state, 'none') // 다시 만들어야 한다
+  await s.build('n')
+  assert.deepEqual((await s.find('옛것', ['n'], false)).items, [])
+  assert.deepEqual((await s.find('새 형식', ['n'], false)).items.map((i) => i.name), ['새 형식.txt'])
+  // 지우기 전에 찾기 스레드가 연 파일도 닫는다
+  await s.forget('n')
+  assert.ok(!(await readdir(dir)).some((n) => n.startsWith('n.db')))
 })
 
 test('전송 목록: 다시 받기, 항목 지우기', async () => {

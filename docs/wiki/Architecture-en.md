@@ -15,7 +15,8 @@ Interface (src/renderer)  --  preload  --  Main process (src/main)  --  NAS acce
 | `src/main/main.ts` | Windows, menus, tray, and request handling |
 | `src/main/connections.ts` | Sign-in and status for each NAS |
 | `src/main/jobs.ts`, `transfer.ts` | Transfer list, uploads and downloads |
-| `src/main/search.ts` | Search index for each NAS (SQLite) |
+| `src/main/search.ts` | Search index for each NAS (SQLite). A trigram full-text index (FTS5) on names finds terms of three or more characters directly |
+| `src/main/finder.ts` | Searches the index in worker threads, so the main process doesn't stall. The build embeds it in main as a string |
 | `src/main/media.ts`, `viewer.ts` | Video conversion and file viewing |
 | `src/main/docs.ts` | Reads the beginning of documents for the details pane |
 | `src/main/update.ts` | App updates |

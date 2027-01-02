@@ -9,8 +9,10 @@ await rm('dist', { recursive: true, force: true })
 const used = new Set(['electron'])
 const collect = { name: 'licenses', generateBundle(_o: unknown, bundle: Record<string, { type: string; moduleIds?: string[] }>) { for (const c of Object.values(bundle)) for (const id of c.moduleIds ?? []) { const m = /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id.replaceAll('\\', '/')); if (m) used.add(m[1]!) } } }
 const common = { bundle: true, platform: 'node', target: 'node24', external: ['electron'], logLevel: 'warning' } satisfies BuildOptions
+// 찾기 스레드는 글자로 main에 넣는다. app.asar 안의 파일로 스레드를 띄우지 않아도 된다
+const finder = await build({ ...common, entryPoints: ['src/main/finder.ts'], format: 'cjs', write: false })
 await Promise.all([
-  build({ ...common, entryPoints: ['src/main/main.ts'], outfile: 'dist/main/main.mjs', format: 'esm' }),
+  build({ ...common, entryPoints: ['src/main/main.ts'], outfile: 'dist/main/main.mjs', format: 'esm', define: { FINDER_SOURCE: JSON.stringify(finder.outputFiles[0]!.text) } }),
   build({ ...common, entryPoints: ['src/preload/preload.ts'], outfile: 'dist/preload/preload.cjs', format: 'cjs' }),
   vite({ logLevel: 'warn', plugins: [collect] }),
 ])

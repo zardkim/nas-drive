@@ -6,6 +6,7 @@ import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/pr
 import { arch, hostname, release, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { Worker } from 'node:worker_threads'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, powerMonitor, protocol, safeStorage, session, shell, Tray, type MenuItemConstructorOptions } from 'electron'
 import { LOCAL } from '../shared/api.ts'
 import type { Api, Command, FileItem, License, Policy, Settings, State } from '../shared/api.ts'
@@ -24,6 +25,9 @@ import { Media } from './media.ts'
 import { pack, read } from './portable.ts'
 import { Search } from './search.ts'
 import { SavedResults } from './saved.ts'
+
+/** 찾기 스레드의 코드. scripts/build.ts가 넣는다 */
+declare const FINDER_SOURCE: string
 import { Store } from './store.ts'
 import { downloadJob, localName, relayJob, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
@@ -92,7 +96,7 @@ async function start(): Promise<void> {
   if (!app.isPackaged && process.env.NAS_DRIVE_TEST_CLOUD) connections.cloudTest = process.env.NAS_DRIVE_TEST_CLOUD
   local = connections.local = new LocalProvider(() => systemRoots(places, process.platform, userInfo().username), (path) => shell.trashItem(path))
   // 켜자마자 여러 NAS의 색인을 한꺼번에 만들면 화면의 목록이 늦어진다
-  search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed, app.isPackaged ? 60_000 : 0)
+  search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed, app.isPackaged ? 60_000 : 0, () => new Worker(FINDER_SOURCE, { eval: true }))
   savedDups = new SavedResults(join(app.getPath('userData'), 'duplicates'))
   ffmpeg = app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`)
   media = new Media(join(ffmpeg, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), (id, run) => connections.use(id, run))
