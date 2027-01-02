@@ -2,6 +2,32 @@
 
 0.0.7까지의 내용은 [릴리스 페이지](https://github.com/zardkim/nas-drive/releases)에 있습니다. Earlier versions are on the release page.
 
+## 0.0.21
+
+**새 기능**
+- 중복 파일 찾기의 결과를 자동으로 저장합니다. 도구를 다시 열면 가장 최근 결과가 나오고, 저장한 결과에서 지난 결과를 고를 수 있습니다. 지운 파일은 저장한 결과에서도 빠지므로, 너무 많아 한 번에 정리하지 못했으면 나중에 이어서 하면 됩니다. 최근 20개까지 남깁니다
+- 두 칸으로 볼 때 칸 위쪽 줄의 드라이브 이름을 누르면 그 칸에서 볼 드라이브나 즐겨찾기를 고릅니다. 경로의 폴더 이름을 누르면 그 폴더로, 끝의 화살표를 누르면 안에 있는 폴더로 갑니다
+- 사이드바 접기: 주소 줄 맨 왼쪽 단추나 Ctrl+B(⌘B)로 왼쪽 드라이브 목록을 아이콘만 남기고 접습니다. 접힌 상태는 다음에 켤 때도 그대로입니다
+
+**바뀐 점**
+- 앱을 켤 때 창을 먼저 띄우고, 화면을 다 그린 뒤에 드라이브에 연결합니다. 연결이 창을 그리는 일과 겹쳐 창이 늦게 뜨던 것을 고쳤습니다
+- 설정 > 일반의 앱을 열 때에 **내 컴퓨터 보기**를 추가하고 기본값으로 정했습니다. 예전 기본값(첫 번째 NAS 보기)을 쓰던 경우에도 내 컴퓨터로 바뀝니다. 첫 번째 NAS를 보려면 다시 고르세요
+- 중복 파일 찾기에서 한 번에 보여 주는 묶음을 1,000개에서 10,000개로 늘렸습니다
+
+**New**
+- Find duplicates now saves its results automatically. Reopening the tool shows the latest result, and you can pick earlier ones under Saved results. Deleted files are removed from the saved result too, so if there are too many to clean up at once, continue later. The 20 most recent results are kept
+- In two-pane view, click the drive name in a pane's header to choose a drive or favorite for that pane. Click a folder name in the path to go there, or the arrow at the end to go into a folder inside
+- Collapse the sidebar: the leftmost button in the address bar or Ctrl+B (⌘B) collapses the drive list on the left to icons only. It stays that way the next time you start the app
+
+**Changed**
+- At startup the window now appears first, and drives connect after it has been drawn. Connecting used to compete with drawing the window and delay it
+- Settings > General > On startup has a new **Show This computer** option, now the default. If you were using the old default (Show the first NAS), it changes to This computer too; choose it again to keep the first NAS
+- Find duplicates now shows up to 10,000 groups instead of 1,000
+
+**설치 / Install**
+- Windows: `x64.exe` (`x64.zip`: 설치 없이 / no installation)
+- Mac: Apple Silicon `mac-arm64.dmg`, Intel `mac-x64.dmg`
+
 ## 0.0.20
 
 **새 기능**

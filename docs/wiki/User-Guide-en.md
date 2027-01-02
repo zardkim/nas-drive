@@ -107,14 +107,15 @@ Press F1 in the app to see the same help.
 
 | No. | Button | What it does | Shortcut |
 |---|---|---|---|
-| 1 | **Back** | Goes to the folder you were in before. | Alt+← / ⌘[ |
-| 2 | **Forward** | Goes to the folder you were in before going back. | Alt+→ / ⌘] |
-| 3 | **Up** | Goes to the folder one level up. | Alt+↑ / ⌘↑ |
-| 4 | **Refresh** | Reads the folder again. The icon turns into a check mark when done. | F5 |
-| 5 | **Favorites list** | Opens your saved folders. Right-click one to reorder or remove it. |  |
-| 6 | **Current location** | The path of the folder. Click a name in the middle to go to that folder. |  |
-| 7 | **Favorites** | Adds or removes the current folder as a favorite. |  |
-| 8 | **Copy path** | Copies the path of the folder. |  |
+| 1 | **Collapse sidebar** | Collapses the drive list on the left to icons only. Click again to expand it. | Ctrl+B / ⌘B |
+| 2 | **Back** | Goes to the folder you were in before. | Alt+← / ⌘[ |
+| 3 | **Forward** | Goes to the folder you were in before going back. | Alt+→ / ⌘] |
+| 4 | **Up** | Goes to the folder one level up. | Alt+↑ / ⌘↑ |
+| 5 | **Refresh** | Reads the folder again. The icon turns into a check mark when done. | F5 |
+| 6 | **Favorites list** | Opens your saved folders. Right-click one to reorder or remove it. |  |
+| 7 | **Current location** | The path of the folder. Click a name in the middle to go to that folder. |  |
+| 8 | **Favorites** | Adds or removes the current folder as a favorite. |  |
+| 9 | **Copy path** | Copies the path of the folder. |  |
 
 ![The right part of the address bar with numbers](https://raw.githubusercontent.com/zardkim/nas-drive/main/docs/images/address2-en.png)
 
@@ -175,6 +176,7 @@ Like Total Commander, split the list in two to see two NAS units side by side.
 - Click **Two panes** at the right of the toolbar to split the list. Click it again to go back to one pane.
 - Each pane browses its own drive and folder. The pane you click becomes the active one and its header is highlighted. The address bar, toolbar, sidebar and details pane work on it. Press Tab to switch panes.
 - **Copy across** (F5) and **Move across** (F6) send the selected items to the folder open in the other pane. The app asks first. You can also drag items onto the other pane.
+- Click the drive name in a pane's header to choose a drive or favorite for that pane. Click a folder name in the path to go there, or the arrow at the end to go into a folder inside.
 - With nothing selected, F5 still refreshes.
 - Drag the divider to resize; double-click it to split evenly. Two-pane mode and the right pane's location are kept for next time.
 
@@ -221,6 +223,8 @@ Click **Tools** at the right of the address bar and choose **Find duplicates**. 
 - **Drives to search:** drives without an index are skipped. Click **Build index** next to them.
 
 Groups that free the most space come first. **Select all but the oldest** selects every file except the oldest one in each group, and **Delete n selected** deletes them. File contents aren't compared, so open the location with the folder button and check before you delete.
+
+Results are saved automatically. Reopening the tool shows the latest result, and you can pick earlier ones under **Saved results**. Deleted files are removed from the saved result too, so if there are too many to clean up at once, load it later and continue. The 20 most recent results are kept; **Delete this result** removes one.
 
 ## Open files
 
@@ -270,6 +274,7 @@ Older Office documents (doc, xls, ppt) and password-protected documents have no 
 | Back, forward | Alt+←, Alt+→ | ⌘[, ⌘] |
 | Parent folder | Alt+↑, Backspace | ⌘↑ |
 | New tab, close tab | Ctrl+T, Ctrl+W | ⌘T, ⌘W |
+| Collapse or expand the sidebar | Ctrl+B | ⌘B |
 | Refresh | F5, Ctrl+R | F5, ⌘R |
 | Switch panes (two-pane mode) | Tab | Tab |
 | Copy or move to the other pane (two-pane mode) | F5, F6 | F5, F6 |

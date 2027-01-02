@@ -19,7 +19,7 @@ const ICONS: Record<Flag | 'startTabs' | 'openWith' | 'openIn' | 'searchIn' | 'l
   openIn: 'play', confirmDelete: 'shield', warnExt: 'warn', autoUpdate: 'update', autoIndex: 'database', searchIn: 'search', sortDesc: 'compact',
 }
 /** showExt, showHidden, split은 위쪽 도구 줄에 있다 */
-type Flag = Exclude<{ [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings], 'showExt' | 'showHidden' | 'split'>
+type Flag = Exclude<{ [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings], 'showExt' | 'showHidden' | 'split' | 'leftPane'>
 
 type Props = {
   state: State; dark: boolean; set: (p: Partial<Settings>) => void; attempt: (run: () => Promise<unknown>) => void; notify: (kind: NoticeKind, text: string) => void
@@ -48,7 +48,7 @@ export function SettingsPage(p: Props) {
       {choice('language', t('언어'), [['auto', t('자동')], ['ko', '한국어'], ['en', 'English']])}
       {autoStart !== undefined && <Toggle icon="power" label={t('Windows를 시작할 때 자동으로 실행')} hint={t('창은 열지 않고 트레이에서 시작해 NAS에 미리 연결합니다')} on={autoStart} onChange={(v) => p.attempt(() => window.nas.setAutoStart(v))} />}
       {platform !== 'darwin' && flag('closeToTray', t('창을 닫으면 트레이로 보내기'), t('끄면 창을 닫을 때 앱을 종료합니다'))}
-      {choice('startTabs', t('앱을 열 때'), [['first', t('첫 번째 NAS 보기')], ['last', t('지난번에 열었던 탭 복원')]])}
+      {choice('startTabs', t('앱을 열 때'), [['local', t('내 컴퓨터 보기')], ['nas', t('첫 번째 NAS 보기')], ['last', t('지난번에 열었던 탭 복원')]])}
       {choice('openWith', t('항목 여는 방법'), [['double', t('두 번 클릭해서 열기')], ['single', t('한 번 클릭해서 열기')]], s.openWith === 'single' ? t('여러 개를 고를 때는 Ctrl(⌘)이나 Shift를 누르고 클릭하세요') : undefined)}
       {flag('treeFollow', t('왼쪽 목록을 현재 폴더까지 펼치기'))}
     </>,

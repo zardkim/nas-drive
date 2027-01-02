@@ -14,7 +14,7 @@ A Windows and Mac app for using several Synology NAS and your own computer in on
 - **Preview:** Select a file to see the photo or a video frame, codecs, music tags, or the beginning of a document on the right. See what's inside an archive without extracting it.
 - **Two panes:** Like Total Commander, split the list to see two NAS units side by side, and copy or move across with F5 and F6.
 - **Fast search:** File names are indexed in advance, so you can search every NAS at once.
-- **Find duplicates:** Uses the index to find files with the same name and size across all drives, so you can clean them up.
+- **Find duplicates:** Uses the index to find files with the same name and size across all drives, so you can clean them up. Results are saved, so you can load them later and continue.
 - **Favorites:** Keep the folders you use most and open them from the star button at the top.
 - **Ways to connect:** IP address, domain, DDNS or QuickConnect. 2-factor authentication (OTP) is supported.
 - **Clouds:** Sign in to personal OneDrive, Google Drive and Dropbox accounts and a Box developer account in your browser to add them like a NAS, and copy between them and your NAS or computer.

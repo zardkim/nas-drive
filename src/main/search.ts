@@ -12,7 +12,7 @@ const DAY = 24 * 3600_000
 const AT_ONCE = 2
 export const LIMIT = 500
 /** 같은 파일 묶음은 비울 수 있는 크기가 큰 것부터 이만큼만 보여 준다 */
-export const GROUPS = 1000
+export const GROUPS = 10000
 /** 휴지통과 NAS가 내부용으로 쓰는 폴더 */
 const SKIP = new Set(['#recycle', '#snapshot', '@eaDir', '@tmp'])
 /** 저장 방식이 바뀌면 올린다. 색인은 다시 만들 수 있으므로 옮기지 않고 버린다 */

@@ -17,8 +17,8 @@ type Data = { settings: Settings; connections: Saved[] }
 export const DEFAULTS: Settings = {
   language: 'auto', infoWidth: 232,
   skin: 'auto', mode: 'system', view: 'list', closeToTray: true,
-  startTabs: 'first', openWith: 'double', treeFollow: true, showExt: true, showHidden: false, foldersFirst: true, checkboxes: false, compact: false, relativeDate: false, infoPane: true,
-  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [], favorites: [], split: false, splitAt: [], splitRatio: 50,
+  startTabs: 'local', openWith: 'double', treeFollow: true, showExt: true, showHidden: false, foldersFirst: true, checkboxes: false, compact: false, relativeDate: false, infoPane: true,
+  openIn: 'app', downloadFolder: '', confirmDelete: true, warnExt: true, autoUpdate: true, sortKey: 'name', sortDesc: false, searchIn: 'nas', autoIndex: true, lastTabs: [], favorites: [], split: false, leftPane: true, splitAt: [], splitRatio: 50,
 }
 
 /** 모르는 설정과 종류가 다른 값은 버리고 기본값을 쓴다 */
@@ -30,6 +30,8 @@ function clean(x: unknown): Data {
     const v = d.settings?.[k]
     if (typeof v === typeof DEFAULTS[k] && Array.isArray(v) === Array.isArray(DEFAULTS[k])) Object.assign(settings, { [k]: v })
   }
+  // 0.0.20까지의 'first'(첫 번째 NAS)는 기본값이었다. 이제 기본은 내 컴퓨터다
+  if (!['local', 'nas', 'last'].includes(settings.startTabs)) settings.startTabs = DEFAULTS.startTabs
   const connections = (Array.isArray(d.connections) ? d.connections : []).filter((c) => typeof c?.id === 'string' && /^[\w-]+$/.test(c.id) && typeof c.host === 'string' && typeof c.account === 'string')
   return { settings, connections }
 }

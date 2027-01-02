@@ -14,7 +14,7 @@ const STATUS_ICON: Record<ConnectionStatus, IconName> = { connecting: 'update', 
 const STATUS_TIP = { connecting: '연결하는 중입니다', connected: '온라인: NAS에 연결돼 있습니다', offline: '오프라인: NAS에 연결할 수 없습니다. 우클릭해 다시 연결하세요', login: '비밀번호나 OTP를 넣어야 합니다. 이름을 누르세요' }
 const CLOUD_TIP = { ...STATUS_TIP, connected: '온라인: 클라우드에 연결돼 있습니다', offline: '오프라인: 클라우드에 연결할 수 없습니다. 우클릭해 다시 연결하세요', login: '브라우저에서 다시 로그인해야 합니다. 이름을 누르세요' }
 export const Status = ({ status: s, cloud }: { status: ConnectionStatus; cloud?: boolean }) => <small className={`status ${s}`} data-tip={t((cloud ? CLOUD_TIP : STATUS_TIP)[s])}><Icon name={STATUS_ICON[s]} size={14} />{t(STATUS[s])}</small>
-type Props = { connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void; drop: (at: Place) => DropProps; over?: Place }
+type Props = { folded?: boolean; connections: ConnectionView[]; place: Place; version: number; dark: boolean; follow: boolean; showHidden: boolean; go: (p: Place) => void; onNas: (id: string) => void; onMenu: (e: React.MouseEvent, c: ConnectionView) => void; onAdd: () => void; drop: (at: Place) => DropProps; over?: Place }
 
 export const nasColor = (c: ConnectionView | undefined, dark: boolean) => NAS_COLORS[c?.color ?? 0]?.[dark ? 'dark' : 'light']
 
@@ -54,6 +54,17 @@ export function Sidebar(p: Props) {
     })
     if (other) p.onNas(id)
   }
+  // 접으면 드라이브 아이콘만 세로로 둔다. 누르면 그 드라이브로 간다
+  if (p.folded) return (
+    <aside className="side folded" aria-label={t('NAS 목록')}>
+      {p.connections.map((c) => (
+        <div key={c.id} className={`node nas${c.status === 'connected' ? '' : ' off'}${p.place.conn === c.id ? ' on' : ''}${p.over?.conn === c.id && p.over.path === '/' ? ' over' : ''}`} onContextMenu={(e) => p.onMenu(e, c)} {...(c.status === 'connected' ? p.drop({ conn: c.id, path: '/' }) : {})}>
+          <button type="button" className="go" aria-label={c.name} data-tip={c.id === LOCAL ? c.name : `${c.name}\n${t(STATUS[c.status])}`} onClick={() => p.onNas(c.id)}><PlaceIcon of={c} size={22} dark={p.dark} /></button>
+        </div>
+      ))}
+      <button type="button" className="new" aria-label={t('드라이브 추가')} data-tip={t('Synology NAS나 클라우드를 목록에 추가합니다')} onClick={p.onAdd}><Icon name="plus" size={16} /></button>
+    </aside>
+  )
   return (
     <aside className="side" aria-label={t('NAS 목록')}>
       {p.connections.map((c) => {

@@ -391,6 +391,27 @@ export const UI: Record<string, string> = {
   "가운데 경계를 끌면 너비가 바뀌고, 두 번 누르면 반으로 나눕니다. 두 칸으로 볼지와 오른쪽 칸의 위치는 다음에 켤 때도 그대로입니다.": "Drag the divider to resize; double-click it to split evenly. Two-pane mode and the right pane's location are kept for next time.",
   "두 칸 사이 오가기": "Switch between panes",
   "반대쪽 칸에 복사, 옮기기": "Copy or move to the other pane",
+  "드라이브 고르기": "Choose a drive",
+  "하위 폴더 고르기": "Choose a subfolder",
+  "안에 폴더가 없습니다": "No folders inside",
+  "{0}, 드라이브 고르기": "{0}, choose a drive",
+  "이 칸에서 볼 드라이브를 고릅니다": "Choose the drive to show in this pane",
+  "이 폴더 안의 폴더로 갑니다": "Go to a folder inside this one",
+  "사이드바 접기": "Collapse sidebar",
+  "사이드바 펼치기": "Expand sidebar",
+  "내 컴퓨터 보기": "Show This computer",
+  "{0} · {1}, {2} 이상 · 묶음 {3}개": "{0} · {1}, {2} or larger · {3} groups",
+  "이름과 크기": "Name and size",
+  "크기만": "Size only",
+  "저장한 결과": "Saved results",
+  "찾은 결과는 자동으로 저장됩니다": "Results are saved automatically",
+  "고르세요": "Choose one",
+  "이 결과 지우기": "Delete this result",
+  "{0}에 찾음": "found: {0}",
+  "왼쪽 드라이브 목록을 아이콘만 남기고 접습니다. 다시 누르면 펼칩니다.": "Collapses the drive list on the left to icons only. Click again to expand it.",
+  "칸 위쪽 줄의 드라이브 이름을 누르면 그 칸에서 볼 드라이브나 즐겨찾기를 고릅니다. 경로의 폴더 이름을 누르면 그 폴더로, 끝의 화살표를 누르면 안에 있는 폴더로 갑니다.": "Click the drive name in a pane's header to choose a drive or favorite for that pane. Click a folder name in the path to go there, or the arrow at the end to go into a folder inside.",
+  "찾은 결과는 자동으로 저장됩니다. 도구를 다시 열면 가장 최근 결과가 나오고, 저장한 결과에서 지난 결과를 고를 수 있습니다. 지운 파일은 저장한 결과에서도 빠지므로 여러 번에 나눠 정리할 수 있습니다. 최근 20개까지 남깁니다.": "Results are saved automatically. Reopening the tool shows the latest result, and you can pick earlier ones under Saved results. Deleted files are removed from the saved result too, so you can clean up over several sessions. The 20 most recent results are kept.",
+  "사이드바 접고 펼치기": "Collapse or expand the sidebar",
 }
 /** 메인 프로세스와 NAS 쪽에서 한국어로 만들어지는 말. 화면으로 보내기 전에 tr()로 바꾼다 */
 export const MESSAGES: Record<string, string> = {
@@ -428,4 +449,5 @@ export const MESSAGES: Record<string, string> = {
   "로그인을 받을 준비를 하지 못했습니다": "Couldn't get ready to receive the sign-in",
   "파일이나 폴더를 찾을 수 없습니다": "File or folder not found",
   "파일의 그 부분을 읽을 수 없습니다": "Can't read that part of the file",
+  "저장한 결과를 찾을 수 없습니다": "Can't find the saved result",
 }

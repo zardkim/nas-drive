@@ -23,6 +23,7 @@ import { Jobs } from './jobs.ts'
 import { Media } from './media.ts'
 import { pack, read } from './portable.ts'
 import { Search } from './search.ts'
+import { SavedResults } from './saved.ts'
 import { Store } from './store.ts'
 import { downloadJob, localName, relayJob, uploadJob } from './transfer.ts'
 import { GITHUB, target, Updater } from './update.ts'
@@ -54,6 +55,7 @@ let updater: Updater
 let media: Media
 let ffmpeg: string
 let search: Search
+let savedDups: SavedResults
 const staged = new Map<string, { kind: 'upload'; paths: string[] } | { kind: 'download'; id: string; items: FileItem[]; folder: string } | { kind: 'import'; file: ReturnType<typeof read> }>()
 
 // ---- 화면에 상태 보내기 ----
@@ -91,6 +93,7 @@ async function start(): Promise<void> {
   local = connections.local = new LocalProvider(() => systemRoots(places, process.platform, userInfo().username), (path) => shell.trashItem(path))
   // 켜자마자 여러 NAS의 색인을 한꺼번에 만들면 화면의 목록이 늦어진다
   search = new Search(join(app.getPath('userData'), 'index'), (id) => connections.provider(id), changed, app.isPackaged ? 60_000 : 0)
+  savedDups = new SavedResults(join(app.getPath('userData'), 'duplicates'))
   ffmpeg = app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : join(root, '..', 'vendor', 'ffmpeg', `${process.platform}-${process.arch}`)
   media = new Media(join(ffmpeg, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), (id, run) => connections.use(id, run))
   jobs = new Jobs(changed)
@@ -121,9 +124,11 @@ async function start(): Promise<void> {
   setTray()
   ipcMain.handle('api', call)
   // 자동 시작이면 트레이에서 기다린다
-  if (!process.argv.includes('--hidden') || !tray) openWindow()
-  void connections.startAll()
-  void search.tidy(store.data.connections.map((c) => c.id)).catch(() => {}).then(() => { for (const c of store.data.connections) void search.open(c.id).catch(() => {}) })
+  // 창을 먼저 띄우고, 화면을 다 그린 뒤에 드라이브에 연결한다. 연결과 색인 열기가 창을 그리는 일과 겹치면 창이 늦게 뜬다
+  if (!process.argv.includes('--hidden') || !tray) {
+    openWindow()
+    setTimeout(startDrives, 5000) // 화면이 알려 주지 못해도 연결은 한다
+  } else startDrives()
   setInterval(() => {
     if (store.data.settings.autoIndex) for (const c of connections.views()) if (c.status === 'connected') void search.auto(c.id).catch(() => {})
   }, 3600_000)
@@ -146,6 +151,15 @@ async function start(): Promise<void> {
     if (now && !online) connections.retryNow()
     online = now
   }, 3000).unref()
+}
+
+let drivesStarted = false
+/** 저장된 드라이브에 연결하고 색인을 연다. 한 번만 한다 */
+function startDrives(): void {
+  if (drivesStarted) return
+  drivesStarted = true
+  void connections.startAll()
+  void search.tidy(store.data.connections.map((c) => c.id)).catch(() => {}).then(() => { for (const c of store.data.connections) void search.open(c.id).catch(() => {}) })
 }
 
 /** 내 컴퓨터의 이미지와 영상은 Windows와 Mac이 만드는 미리보기를 쓴다. HEIC도 된다 */
@@ -333,12 +347,12 @@ const spots = (x: unknown, max: number) => {
 const SETTING: { [K in keyof Settings]: (x: unknown) => Settings[K] } = {
   language: (x) => oneOf(x, 'auto', 'ko', 'en'), infoWidth: (x) => Math.round(Math.max(180, Math.min(900, Number(x) || 232))),
   skin: (x) => oneOf(x, 'auto', 'win', 'mac'), mode: (x) => oneOf(x, 'system', 'light', 'dark'), view: (x) => oneOf(x, 'list', 'tile'), closeToTray: bool,
-  startTabs: (x) => oneOf(x, 'first', 'last'), openWith: (x) => oneOf(x, 'double', 'single'), treeFollow: bool, showExt: bool, showHidden: bool, foldersFirst: bool, checkboxes: bool, compact: bool,
+  startTabs: (x) => oneOf(x, 'local', 'nas', 'last'), openWith: (x) => oneOf(x, 'double', 'single'), treeFollow: bool, showExt: bool, showHidden: bool, foldersFirst: bool, checkboxes: bool, compact: bool,
   relativeDate: bool, infoPane: bool, openIn: (x) => oneOf(x, 'app', 'outside'), confirmDelete: bool, warnExt: bool, autoUpdate: bool, sortKey: (x) => oneOf(x, 'name', 'mtime', 'kind', 'size'), sortDesc: bool, searchIn: (x) => oneOf(x, 'folder', 'nas', 'all'), autoIndex: bool,
   // 폴더는 고르는 창으로만 정한다. 화면에서는 기본 폴더나 매번 묻기로만 바꿀 수 있다
   downloadFolder: (x) => oneOf(x, '', 'ask'),
   lastTabs: (x) => spots(x, 50), favorites: (x) => spots(x, 200),
-  split: bool, splitAt: (x) => spots(x, 1), splitRatio: (x) => Math.round(Math.max(20, Math.min(80, Number(x) || 50))),
+  split: bool, leftPane: bool, splitAt: (x) => spots(x, 1), splitRatio: (x) => Math.round(Math.max(20, Math.min(80, Number(x) || 50))),
 }
 let peek: AbortController | undefined
 let signing: AbortController | undefined
@@ -365,6 +379,8 @@ async function pickFolder(title: string, buttonLabel: string): Promise<string | 
 
 const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: string[] }> } = {
   state: async () => state(),
+  // 그린 화면이 보일 틈을 조금 준다
+  shown: async () => void setTimeout(startDrives, 100),
   async setSettings(p) {
     const s: Settings = store.data.settings
     for (const k of Object.keys(p)) {
@@ -581,8 +597,18 @@ const api: Api & { stagePaths(paths: string[]): Promise<{ token: string; names: 
     const known = new Set(connections.views().map((c) => c.id))
     const ids = Array.isArray(q?.ids) ? texts(q.ids).filter((x) => known.has(x)) : []
     const min = Number.isFinite(q?.min) ? Number(q.min) : 1 << 20
-    return search.duplicates({ by, min, ids }, store.data.settings.showHidden)
+    const found = await search.duplicates({ by, min, ids }, store.data.settings.showHidden)
+    // 너무 많아 한 번에 정리하지 못할 수 있으니 늘 남겨 둔다
+    const saved = await savedDups.save({ by, min, ids }, found).catch(() => undefined)
+    return { ...found, saved }
   },
+  savedDuplicates: () => savedDups.list(),
+  openDuplicates: (id) => savedDups.open(text(id)),
+  async pruneDuplicates(id, gone) {
+    const list = Array.isArray(gone) ? gone.filter((g) => typeof g?.conn === 'string' && typeof g.path === 'string').map((g) => ({ conn: g.conn, path: g.path })) : []
+    await savedDups.prune(text(id), list)
+  },
+  forgetDuplicates: (id) => savedDups.remove(text(id)),
   async buildIndex(id) {
     if (text(id) === LOCAL) throw new Error('잘못된 요청입니다')
     connections.provider(id)

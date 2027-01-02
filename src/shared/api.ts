@@ -19,7 +19,8 @@ export type Settings = {
   mode: 'system' | 'light' | 'dark'
   view: 'list' | 'tile'
   closeToTray: boolean
-  startTabs: 'first' | 'last'
+  /** local: 내 컴퓨터, nas: 첫 번째 드라이브, last: 지난번 탭 */
+  startTabs: 'local' | 'nas' | 'last'
   openWith: 'double' | 'single'
   treeFollow: boolean
   showExt: boolean
@@ -45,6 +46,8 @@ export type Settings = {
   favorites: Place[]
   /** 목록을 왼쪽과 오른쪽 두 칸으로 나눠 본다 */
   split: boolean
+  /** 사이드바를 펼쳐 보인다. 접으면 드라이브 아이콘만 남는다 */
+  leftPane: boolean
   /** 오른쪽 칸이 보던 곳. 비어 있으면 처음 나눌 때 다른 드라이브를 연다 */
   splitAt: Place[]
   /** 왼쪽 칸의 너비. 목록 전체의 백분율 */
@@ -63,7 +66,9 @@ export type Found = FileItem & { conn: string }
 /** by: name은 이름과 크기가, size는 크기만 같으면 같은 파일로 본다 */
 export type DupQuery = { by: 'name' | 'size'; min: number; ids: string[] }
 /** wasted: 하나만 남기면 비울 수 있는 크기 */
-export type Duplicates = { groups: { size: number; items: Found[] }[]; more: boolean; files: number; wasted: number }
+export type Duplicates = { groups: { size: number; items: Found[] }[]; more: boolean; files: number; wasted: number; /** 저장한 결과의 id */ saved?: string }
+/** 저장해 둔 중복 찾기 결과. 수는 아직 남은 것이다 */
+export type SavedDup = { id: string; at: number; query: DupQuery; groups: number; files: number; wasted: number }
 export type MediaPlan = { mode: 'direct' | 'copy' | 'encode'; duration: number; video?: string; audio?: string }
 /** 정보 창에 보여 줄 문서의 앞부분. note는 보여 줄 수 없는 이유 */
 export type DocPreview = { text?: string; rows?: string[][]; image?: string; note?: string }
@@ -122,6 +127,8 @@ export type Link = 'source' | 'wiki' | 'issues' | 'changes' | 'chromium' | Setup
 
 export type Api = {
   state(): Promise<State>
+  /** 화면을 처음 그렸다. 그 뒤에 드라이브에 연결한다 */
+  shown(): Promise<void>
   setSettings(patch: Partial<Settings>): Promise<void>
   connect(input: ConnectionInput): Promise<ConnectResult>
   /** 기본 브라우저에서 로그인한다. 로그인을 마치거나 취소할 때까지 기다린다 */
@@ -159,7 +166,13 @@ export type Api = {
   search(q: string, id?: string): Promise<{ items: Found[]; more: boolean }>
   buildIndex(id: string): Promise<void>
   /** 색인에서 같은 파일을 찾는다. 색인이 없는 드라이브는 건너뛴다 */
+  /** 찾은 결과는 저장하고, 그 id를 saved에 넣어 돌려준다 */
   duplicates(q: DupQuery): Promise<Duplicates>
+  savedDuplicates(): Promise<SavedDup[]>
+  openDuplicates(id: string): Promise<Duplicates & { at: number; query: DupQuery }>
+  /** 지운 파일을 저장한 결과에서 뺀다 */
+  pruneDuplicates(id: string, gone: { conn: string; path: string }[]): Promise<void>
+  forgetDuplicates(id: string): Promise<void>
   /** 압축 파일 안의 목록 */
   archive(id: string, path: string, size: number): Promise<ArchiveList>
   stopIndex(id: string): Promise<void>

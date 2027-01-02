@@ -11,7 +11,7 @@ import { FileInfo } from './Preview.tsx'
 import { HelpPage, type HelpPageName } from './Help.tsx'
 import { Results } from './Results.tsx'
 import { SettingsPage } from './Settings.tsx'
-import { localView, placeAddress, PlaceIcon, Sidebar, tabTint } from './Sidebar.tsx'
+import { localView, placeAddress, PlaceIcon, Sidebar, STATUS, tabTint } from './Sidebar.tsx'
 import { Tooltips } from './Tooltip.tsx'
 import { KIND, percent, Transfers } from './Transfers.tsx'
 import { ArchiveDialog } from './Archive.tsx'
@@ -198,7 +198,9 @@ export function App({ first }: { first: State }) {
   // ---- 탭과 위치 ----
   const [tabs, setTabs] = useState<Tab[]>(() => {
     const last = first.settings.startTabs === 'last' ? first.settings.lastTabs.filter((x) => x.conn === LOCAL || first.connections.some((c) => c.id === x.conn)) : []
-    return (last.length ? last : [{ conn: first.connections[0]?.id ?? '', path: '/' }]).map((at) => ({ key: nextTab++, at, back: [], next: [] }))
+    // 드라이브가 하나도 없으면 추가하라는 화면을 먼저 보인다
+    const nas = first.connections[0]?.id ?? ''
+    return (last.length ? last : [{ conn: first.settings.startTabs === 'nas' || !nas ? nas : LOCAL, path: '/' }]).map((at) => ({ key: nextTab++, at, back: [], next: [] }))
   })
   // 지난번 탭 복원에 쓴다. 폴더를 옮길 때마다 쓰지 않고 잠시 모은다
   const lastTabs = JSON.stringify(tabs.filter((t) => t.at.conn).map((t) => t.at))
@@ -448,6 +450,7 @@ export function App({ first }: { first: State }) {
     if (mod && k === 'x' && can.some) return done(() => act.copy(true))
     if (mod && k === 'v' && can.paste) return done(act.paste)
     if (mod && k === 't') return done(() => addTab())
+    if (mod && k === 'b') return done(() => setSettings({ leftPane: !settings.leftPane }))
     if (mod && k === 'w' && tabs.length > 1 && !s) return done(() => closeTab(front.key))
     if (e.key === 'F1') return done(() => setHelpOpen(true))
     // 두 칸으로 볼 때 F5와 F6은 반대쪽 칸으로 복사하고 옮긴다. 고른 것이 없으면 F5는 새로 고침이다
@@ -670,6 +673,28 @@ export function App({ first }: { first: State }) {
         onSort={(k: SortKey) => setSettings({ sortKey: k, sortDesc: settings.sortKey === k ? !settings.sortDesc : false })} onPick={pickIn(q)} onOpen={act.open} onMenu={fileMenu} onColumns={q.onColumns} />
     )
   }
+  // ---- 칸 머리의 드라이브와 폴더 고르기 ----
+  /** 그 칸에서 바로 간다. 왼쪽 칸은 지금 탭을 바꾼다 */
+  const paneGo = (at: Side, place: Place) => { setSide(at); go(place, at ? RIGHT : front.key) }
+  const paneCrumbs = (p: string): [string, string][] => (p === '/' ? [] : p.slice(1).split('/').map((n, i, all) => [n, `/${all.slice(0, i + 1).join('/')}`]))
+  const driveMenu = (e: MouseEvent, q: Pane, at: Side) => {
+    if (menuWasOpen.current) return void (menuWasOpen.current = false)
+    const r = e.currentTarget.getBoundingClientRect()
+    const here = (f: Place) => f.conn === q.conn && f.path === q.path
+    setMenu({ x: r.left, y: r.bottom + 4, label: t('드라이브 고르기'), items: [
+      ...places.map((c): MenuItem => ({ label: c.name, icon: c.id === LOCAL ? 'computer' : c.cloud ? 'cloud' : 'nas', keys: c.status === 'connected' ? undefined : t(STATUS[c.status]), off: here({ conn: c.id, path: '/' }), run: () => paneGo(at, { conn: c.id, path: '/' }) })),
+      ...settings.favorites.flatMap((f, i): MenuItem[] => { const c = places.find((x) => x.id === f.conn); return c ? [...(i ? [] : [null]), { label: nameOf(f.path), icon: 'starred', keys: c.name, off: here(f), run: () => paneGo(at, f) }] : [] }),
+    ] })
+  }
+  const folderMenu = (e: MouseEvent, q: Pane, at: Side) => {
+    if (menuWasOpen.current) return void (menuWasOpen.current = false)
+    const r = e.currentTarget.getBoundingClientRect()
+    const dirs = q.loaded?.at === q.here ? sorted(q.loaded.items.filter((i) => i.isDir && (settings.showHidden || !isHidden(i.name))), 'name', false) : []
+    setMenu({ x: r.left, y: r.bottom + 4, label: t('하위 폴더 고르기'), items: [
+      ...(q.path === '/' ? [] : [{ label: t('위로'), icon: 'up' as const, run: () => paneGo(at, { conn: q.conn, path: parentOf(q.path) }) }, null]),
+      ...(dirs.length ? dirs.map((d): MenuItem => ({ label: d.name, icon: 'folder', run: () => paneGo(at, { conn: q.conn, path: d.path }) })) : [{ label: q.ready ? t('안에 폴더가 없습니다') : t('불러오는 중입니다'), icon: 'info' as const, off: true, run: () => {} }]),
+    ] })
+  }
   /** 칸 하나. 두 칸으로 볼 때는 위에 그 칸이 보는 곳을 적는다 */
   const paneOf = (q: Pane, at: Side) => (
     <section key={at} className={`pane${split && at === s ? ' on' : ''}`} aria-label={split ? (at ? t('오른쪽 칸') : t('왼쪽 칸')) : undefined} style={split && !at ? { flexBasis: `${settings.splitRatio}%` } : undefined}
@@ -677,7 +702,12 @@ export function App({ first }: { first: State }) {
       {...(split ? dropTo({ conn: q.conn, path: q.path }) : {})}>
       {split && (
         <div className="pane-head" data-tip={at === s ? t('지금 다루는 칸입니다') : t('누르면 이 칸을 다룹니다 (Tab)')} style={tabTint(q.connection, dark)}>
-          <PlaceIcon of={q.connection} size={15} dark={dark} /><b className="clip">{q.connection?.name ?? ''}</b><span className="clip">{q.path === '/' ? '' : q.path}</span>
+          <button type="button" className="drive" aria-haspopup="menu" aria-label={t('{0}, 드라이브 고르기', q.connection?.name ?? '')} data-tip={t('이 칸에서 볼 드라이브를 고릅니다')} onPointerDown={() => { menuWasOpen.current = !!menu }} onClick={(e) => driveMenu(e, q, at)}>
+            <PlaceIcon of={q.connection} size={15} dark={dark} /><b className="clip">{q.connection?.name ?? ''}</b><Icon name="chevron" size={10} />
+          </button>
+          <span className="trail">{paneCrumbs(q.path).map(([name, to]) => <span key={to} className="crumb"><span aria-hidden="true">›</span><button type="button" data-tip={to} onClick={() => paneGo(at, { conn: q.conn, path: to })}><span className="clip">{name}</span></button></span>)}
+            <button type="button" className="sub-folders" aria-haspopup="menu" aria-label={t('하위 폴더 고르기')} data-tip={t('이 폴더 안의 폴더로 갑니다')} onPointerDown={() => { menuWasOpen.current = !!menu }} onClick={(e) => folderMenu(e, q, at)}><Icon name="chevron" size={10} /></button>
+          </span>
           <small>{q.searching ? t('{0}개 찾음', count(q.foundCount)) : q.ready ? t('{0}개 항목{1}', count(q.items.length), q.picked.length ? t(', {0}개 선택', count(q.picked.length)) : '') : ''}</small>
         </div>
       )}
@@ -703,6 +733,7 @@ export function App({ first }: { first: State }) {
         {connections.length > 0 && <button type="button" className="plain add" aria-label={t('새 탭')} data-tip={t('새 탭')} onClick={() => addTab()}><Icon name="plus" size={14} /></button>}
       </header>
       <div className="address">
+        <IconButton className="fold" icon="sidebar" label={settings.leftPane ? t('사이드바 접기') : t('사이드바 펼치기')} tip={`${settings.leftPane ? t('사이드바 접기') : t('사이드바 펼치기')} (${K('Ctrl+B', '⌘B')})`} aria-pressed={settings.leftPane} onClick={() => setSettings({ leftPane: !settings.leftPane })} />
         {([[t('뒤로'), 'back', tab.back.length > 0, goBack, K('Alt+←', '⌘[')], [t('앞으로'), 'forward', tab.next.length > 0, goNext, K('Alt+→', '⌘]')], [t('위로'), 'up', path !== '/', goUp, K('Alt+↑', '⌘↑')]] as [string, IconName, boolean, () => void, string][]).map(([label, icon, on, run, keys]) => (
           <IconButton key={label} icon={icon} label={label} tip={`${label} (${keys})`} disabled={!on} onClick={run} />
         ))}
@@ -723,7 +754,7 @@ export function App({ first }: { first: State }) {
         <IconButton icon="settings" label={t('설정')} onClick={() => setSettingsOpen(true)} />
       </div>
       <div className="body" ref={body} style={{ '--info': `${settings.infoWidth}px` } as CSSProperties}>
-        <Sidebar connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} drop={dropTo} over={over} />
+        <Sidebar folded={!settings.leftPane} connections={places} place={tab.at} version={version} dark={dark} follow={settings.treeFollow} showHidden={settings.showHidden} go={(at) => goNas(at.conn, at.path)} onNas={(id) => goNas(id)} onMenu={nasMenu} onAdd={() => openConnect()} drop={dropTo} over={over} />
         <main ref={main} className={split ? 'split' : undefined} tabIndex={-1} onContextMenu={blankMenu} onMouseDown={(e) => { if (!(e.target as HTMLElement).closest('button')) { /* 끌 수 있는 줄에서 막으면 끌기가 시작되지 않는다 */ if (!(e.target as HTMLElement).closest('[draggable=true]')) e.preventDefault(); main.current!.focus() } }}
           {...dropTo({ conn, path })}>
           <div className="commands">

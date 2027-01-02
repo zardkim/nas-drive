@@ -572,6 +572,13 @@ try {
     await group.getByRole('button', { name: '성산일출봉_01.jpg 위치 열기' }).first().click()
     await tools.waitFor({ state: 'detached' })
     await page.locator('.row.sel', { hasText: '성산일출봉_01.jpg' }).waitFor()
+    // 찾은 결과는 저장돼 있어, 다시 열면 찾지 않아도 그대로 나온다
+    await button('도구').click()
+    await page.getByRole('menuitem', { name: '중복 파일 찾기' }).click()
+    await tools.getByText(/1개 묶음, 파일 2개/).waitFor()
+    assert.equal(await tools.getByRole('combobox', { name: '저장한 결과' }).locator('option').count(), 1)
+    await page.keyboard.press('Escape')
+    await tools.waitFor({ state: 'detached' })
   })
   await step('전송 목록: 취소, 다시 시도, 다시 다운로드, 지우기', async () => {
     await page.getByLabel('NAS 목록').getByRole('button', { name: '별장 NAS' }).click()
@@ -676,6 +683,23 @@ try {
     await side.getByRole('button', { name: '내 컴퓨터' }).click()
     await row('보낼 것').waitFor()
   })
+  await step('사이드바를 접으면 아이콘만 남고, 눌러서 드라이브로 가고, 다시 펼친다', async () => {
+    const side = page.getByLabel('NAS 목록')
+    const wide = (await side.boundingBox())!.width
+    await button('사이드바 접기').click()
+    await page.locator('.side.folded').waitFor()
+    assert.ok((await side.boundingBox())!.width < wide / 3)
+    await side.getByRole('button', { name: '사무실 NAS' }).click()
+    await page.locator('.tab.on', { hasText: '사무실 NAS' }).waitFor()
+    await shot('사이드바 접기')
+    await until(async () => JSON.parse(await readFile(join(work, 'profile', 'config.json'), 'utf8')).settings.leftPane === false)
+    await page.locator('main').click({ position: { x: 5, y: 60 } })
+    await page.keyboard.press('ControlOrMeta+b')
+    await page.locator('.side.folded').waitFor({ state: 'detached' })
+    await button('사이드바 접기').waitFor()
+    await side.getByRole('button', { name: '내 컴퓨터' }).click()
+    await row('보낼 것').waitFor()
+  })
   await step('끌어 놓기: 같은 NAS의 폴더로 옮기고, 다른 NAS의 탭에 복사하고, Shift로 사이드바에 옮긴다', async () => {
     const side = page.getByLabel('NAS 목록')
     const center = async (l: Locator) => { const b = (await l.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const }
@@ -744,7 +768,7 @@ try {
     // 왼쪽 칸은 사무실 NAS의 test
     await L.locator('.pane-head').click()
     await side.locator(':scope > div').filter({ hasText: '사무실 NAS' }).getByRole('button', { name: 'test', exact: true }).click()
-    await L.locator('.pane-head', { hasText: '/test' }).waitFor()
+    await L.locator('.pane-head .crumb button', { hasText: 'test' }).waitFor()
     await button('새로 고침').click()
     await inPane(L, '왼쪽.txt').waitFor()
     assert.equal(await inPane(R, '왼쪽.txt').count(), 0)
@@ -779,6 +803,25 @@ try {
     await until(async () => existsSync(join(cabin.root, 'photo', '끌기.txt')))
     assert.ok(existsSync(join(office.root, 'test', '끌기.txt')))
     await page.locator('.pane.on .pane-head', { hasText: '사무실 NAS' }).waitFor()
+
+    // 칸 머리의 드라이브 이름을 눌러 드라이브를, 끝의 화살표를 눌러 폴더를 고른다
+    await R.locator('.pane-head .drive').click()
+    await page.getByRole('menuitem', { name: '사무실 NAS' }).first().click()
+    await R.locator('.pane-head .drive', { hasText: '사무실 NAS' }).waitFor()
+    await page.locator('.pane.on .pane-head', { hasText: '사무실 NAS' }).waitFor()
+    assert.equal(await R.getAttribute('class'), 'pane on')
+    await R.locator('.pane-head .sub-folders').click()
+    await page.getByRole('menuitem', { name: 'test', exact: true }).click()
+    await inPane(R, '왼쪽.txt').waitFor()
+    await shot('두 칸-폴더 고르기')
+    await R.locator('.pane-head .drive').click()
+    await page.getByRole('menuitem', { name: '별장 NAS' }).first().click()
+    await R.locator('.pane-head .drive', { hasText: '별장 NAS' }).waitFor()
+    await R.locator('.pane-head .sub-folders').click()
+    await page.getByRole('menuitem', { name: 'photo', exact: true }).click()
+    await inPane(R, '끌기.txt').waitFor()
+    await R.locator('.pane-head .crumb button', { hasText: 'photo' }).waitFor()
+    assert.equal(await L.locator('.pane-head .drive', { hasText: '사무실 NAS' }).count(), 1) // 왼쪽 칸은 그대로
 
     // 다시 누르면 한 칸으로 돌아오고, 오른쪽 칸의 위치는 기억한다
     await button('두 칸으로 보기').click()

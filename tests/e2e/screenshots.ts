@@ -116,9 +116,9 @@ for (const lang of ['ko', 'en'] as const) {
     await shot('main')
     await numbered('screen', ['.tab.on', '.address', '.side', '.commands', '.scroll', '.info', 'footer', 'footer>button'])
     const bar = (n: number) => `.address>button:nth-of-type(${n})`
-    const left = [bar(1), bar(2), bar(3), bar(4), bar(5), '.crumbs>button', '.crumbs .star', '.crumbs .star+.copypath']
+    const left = [bar(1), bar(2), bar(3), bar(4), bar(5), bar(6), '.crumbs>button', '.crumbs .star', '.crumbs .star+.copypath']
     await numbered('address', left, { ...(await around(left)), x: 0 })
-    const right = ['.search', '.search select', bar(6), bar(7), bar(8)]
+    const right = ['.search', '.search select', bar(7), bar(8), bar(9)]
     await numbered('address2', right, await around(right))
     const tools = [...Array.from({ length: 7 }, (_, i) => `.commands>button:nth-of-type(${i + 1})`), ...[1, 2, 3, 4].map((i) => `.commands .toggle:nth-of-type(${i})`), '.commands .seg button:nth-of-type(1)', '.commands .seg button:nth-of-type(2)']
     await numbered('commands', tools, await around(tools))
